@@ -31,6 +31,17 @@
 using namespace std;
 using namespace lightspark;
 
+constexpr Twips Twips::roundToEvenPx() const
+{
+	#if __has_builtin(__builtin_roundeven)
+	return __builtin_roundeven(toPx());
+	#else
+	if (FLT_ROUNDS != FE_TONEAREST)
+		std::fesetround(FE_TONEAREST);
+	return std::nearbyint(toPx());
+	#endif
+}
+
 tokensVector::~tokensVector()
 {
 	if (nvgctxt)

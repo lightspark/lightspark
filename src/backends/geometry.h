@@ -81,6 +81,89 @@ std::ostream& operator<<(std::ostream& s, const Vector2Tmpl<T>& v)
 	return s;
 }
 
+// Based on Ruffle's `swf::types::twips::Twips`.
+class Twips
+{
+private:
+	using ValType = int32_t;
+	ValType twips;
+public:
+	// 1px = 20 twips.
+	static constexpr ValType twipsPerPx = 20;
+	// A `Twips` object with a value of 1px.
+	static constexpr Twips onePx(twipsPerPx);
+	// A `Twips` object with a value of 0.5px.
+	static constexpr Twips halfPx(twipsPerPx / 2);
+
+	constexpr Twips() : twips(0) {}
+	constexpr Twips(ValType _twips) : twips(_twips) {}
+	template<typename T, EnableIf<IsFloat<T>::value, bool> = false>
+	constexpr Twips(T px) : twips(px * twipsPerPx) {}
+	constexpr const ValType& getTwips() const { return twips; }
+
+	// Converts the supplied pixels into twips.
+	// NOTE: This conversion may be lossy; any value smaller than a twip
+	// (0.05px) will be truncated.
+	template<typename T, EnableIf<IsArith<T>::value, bool> = false>
+	constexpr Twips fromPx(T px) { return ValType(px * twipsPerPx); }
+
+	// Converts `Twips` into pixels.
+	// NOTE: This is a lossless conversion.
+	template<typename T = double, EnableIf<IsFloat<T>::value, bool> = false>
+	constexpr T toPx() const { return twips / T(twipsPerPx); }
+
+	// Truncates the `Twips` to a pixel.
+	constexpr Twips truncToPx() const
+	{
+		#if 1
+		return twips - twips % twipsPerPx;
+		#else
+		return twips / twipsPerPx * twipsPerPx;
+		#endif
+	}
+
+	// Rounds the `Twips` to the nearest pixel.
+	// NOTE: This rounds halfway cases to the nearest even pixel.
+	constexpr Twips roundToEvenPx() const;
+
+	#define BIN_OP(op) \
+	constexpr Twips operator op(const Twips& other) const \
+	{ \
+		return Twips(twips op other.twips); \
+	} \
+	constexpr Twips& operator op=(const Twips& other) \
+	{ \
+		twips op= other.twips; \
+		return *this; \
+	}
+
+	#define BIN_OP_INT(op) \
+	template<typename T, EnableIf<IsInt<T>::value, bool> = false> \
+	constexpr Twips operator op(T other) const \
+	{ \
+		return Twips(twips op other); \
+	} \
+	template<typename T, EnableIf<IsInt<T>::value, bool> = false> \
+	constexpr Twips& operator op=(T other) \
+	{ \
+		twips op= other; \
+		return *this; \
+	}
+
+	BIN_OP(+);
+	BIN_OP(-);
+	BIN_OP_INT(*);
+	BIN_OP_INT(/);
+	constexpr Twips operator-() const { return Twips(-twips); }
+
+	#undef BIN_OP_INT
+	#undef BIN_OP
+	template<typename T = ValType, EnableIf<IsInt<T>::value, bool> = false>
+	constexpr operator T() const { return twips; }
+	template<typename T = double, EnableIf<IsFloat<T>::value, bool> = false>
+	constexpr operator T() const { return toPx(); }
+};
+
 struct RectF
 {
 	Vector2f min;
@@ -136,6 +219,11 @@ struct RectF
 	template<typename T>
 	RectF& operator/=(const T& value) { return *this = *this / value; }
 };
+
+std::ostream& operator<<(std::ostream& s, const Twips& twips)
+{
+	return s << twips.toPx();
+}
 
 enum GEOM_TOKEN_TYPE { STRAIGHT=0, CURVE_QUADRATIC, MOVE, SET_FILL, SET_STROKE, CLEAR_FILL, CLEAR_STROKE, CURVE_CUBIC, FILL_KEEP_SOURCE, FILL_TRANSFORM_TEXTURE };
 

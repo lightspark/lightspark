@@ -164,65 +164,152 @@ public:
 	constexpr operator T() const { return toPx(); }
 };
 
-struct RectF
+std::ostream& operator<<(std::ostream& s, const Twips& twips)
 {
-	Vector2f min;
-	Vector2f max;
-	Vector2f tl() const { return min; }
-	Vector2f tr() const { return Vector2f(max.x, min.y); }
-	Vector2f bl() const { return Vector2f(min.x, max.y); }
-	Vector2f br() const { return max; }
-	Vector2f size() const { return max - min; }
-	RectF _union(const RectF& r) const
+	return s << twips.toPx();
+}
+
+template<typename T, typename = void>
+struct Coord;
+
+template<typename T>
+struct Coord<T, EnableIf<IsFloat<T>::value>>
+{
+	static constexpr T invalid = std::numeric_limits<T>::quiet_NaN();
+}
+
+template<>
+struct Coord<Twips, void> { static constexpr Twips invalid(0x7fffffff); };
+
+template<typename T>
+struct Rect
+{
+	using VecType = Vector2Tmpl<T>;
+	static constexpr T invalidVal = Coord<T>::invalid;
+	static constexpr VecType invPoint(invalidVal, invalidVal);
+	static constexpr Rect invalid(invalidPoint, invalidPoint);
+	static constexpr Rect zero(VecType(), VecType());
+
+	VecType min;
+	VecType max;
+
+	constexpr Rect() : Rect(invalid) {}
+	template<typename U = T>
+	constexpr Rect
+	(
+		const Vector2Tmpl<U>& _min,
+		const Vector2Tmpl<U>& _max
+	) : min(_min), max(_max) {}
+
+	template<typename U = T>
+	constexpr Rect
+	(
+		const U& minX,
+		const U& minY,
+		const U& maxX,
+		const U& maxY
+	) : min(minX, minY), max(maxX, maxY) {}
+
+	template<typename U>
+	constexpr Rect(const Rect<U>& other) :
+	min(other.min),
+	max(other.max) {}
+
+	constexpr VecType tl() const { return min; }
+	constexpr VecType tr() const { return VecType(max.x, min.y); }
+	constexpr VecType bl() const { return VecType(min.x, max.y); }
+	constexpr VecType br() const { return max; }
+	constexpr VecType size() const { return max - min; }
+	constexpr bool isValid() const { return min.x != invalidVal; }
+	constexpr bool isPoint() const { return min == max; }
+	template<typename U>
+	constexpr Vector2Tmpl<U> clamp(const Vector2Tmpl<U>& point) const
 	{
-		return RectF {
-				Vector2f(
-					dmin(min.x, r.min.x),
-					dmin(min.y, r.min.y)
-				),
-				Vector2f(
-					dmax(max.x, r.max.x),
-					dmax(max.y, r.max.y)
-				)
-		};
+		return !isValid() ? point : Vector2Tmpl<U>
+		(
+			clampTmpl<T>(point.x, min.x, max.x),
+			clampTmpl<T>(point.y, min.y, max.y)
+		);
 	}
-	bool intersects(const RectF& r) const
+
+	template<typename U>
+	constexpr Rect encompass(const Vector2Tmpl<U>& point) const
 	{
-		return
-			(
-				min.x <= r.max.x &&
-				max.x >= r.min.x &&
-				min.y <= r.max.y &&
-				max.y >= r.min.y
-			);
+		return !isValid() ? Rect(point, point) : Rect
+		(
+			minTmpl<T>(min.x, point.x),
+			minTmpl<T>(min.y, point.y)
+			maxTmpl<T>(max.x, point.x),
+			maxTmpl<T>(max.y, point.y)
+		);
 	}
-	RectF operator*(const MATRIX& r) const
+
+	template<typename U>
+	constexpr Rect _union(const Rect<U>& r) const
+	{
+		return !isValid() ? r : Rect
+		(
+			minTmpl<T>(min.x, r.min.x),
+			minTmpl<T>(min.y, r.min.y)
+			maxTmpl<T>(max.x, r.max.x),
+			maxTmpl<T>(max.y, r.max.y)
+		);
+	}
+
+	template<typename U>
+	constexpr bool intersects(const Rect<U>& r) const
+	{
+		return isValid() &&
+		(
+			min.x <= r.max.x &&
+			max.x >= r.min.x &&
+			min.y <= r.max.y &&
+			max.y >= r.min.y
+		);
+	}
+
+	template<typename U>
+	constexpr Rect grow(const U& amount) const
+	{
+		return !isValid() ? *this : Rect
+		(
+			min - amount,
+			max + amount
+		);
+	}
+
+	constexpr Rect operator*(const MATRIX& r) const
 	{
 		auto p0 = r.multiply2D(tl());
 		auto p1 = r.multiply2D(bl());
 		auto p2 = r.multiply2D(tr());
 		auto p3 = r.multiply2D(br());
-		return RectF {
-					Vector2f(
-						dmin(dmin(p0.x, p1.x), dmin(p2.x, p3.x)),
-						dmin(dmin(p0.y, p1.y), dmin(p2.y, p3.y))
-					),
-					Vector2f(
-						dmax(dmax(p0.x, p1.x), dmax(p2.x, p3.x)),
-						dmax(dmax(p0.y, p1.y), dmax(p2.y, p3.y))
-					)
-		};
+		return Rect
+		(
+			minTmpl(minTmpl(p0.x, p1.x), minTmpl(p2.x, p3.x)),
+			minTmpl(minTmpl(p0.y, p1.y), minTmpl(p2.y, p3.y))
+			maxTmpl(maxTmpl(p0.x, p1.x), maxTmpl(p2.x, p3.x)),
+			maxTmpl(maxTmpl(p0.y, p1.y), maxTmpl(p2.y, p3.y))
+		);
 	}
-	RectF& operator*=(const MATRIX& r) { return *this = *this * r; }
-	template<typename T>
-	RectF operator/(const T& value) { return RectF { min / value, max / value }; }
-	template<typename T>
-	RectF& operator/=(const T& value) { return *this = *this / value; }
+
+	Rect& operator*=(const MATRIX& r) { return *this = *this * r; }
+	template<typename U>
+	Rect operator/(const U& value) const { return Rect(min / value, max / value); }
+	template<typename U>
+	Rect& operator/=(const U& value) { return *this = *this / value; }
 };
 
-std::ostream& operator<<(std::ostream& s, const Twips& twips)
+using RectF = Rect<double>;
+
+template<typename T>
+std::ostream& operator<<(std::ostream& s, const Rect<T>& rect)
 {
-	return s << twips.toPx();
+	return
+	(
+		s << "{ " << rect.min.x << ", " << rect.min.y << ", " <<
+		rect.max.x << ", " << rect.max.y << ", " << " }"
+	);
 }
 
 enum GEOM_TOKEN_TYPE { STRAIGHT=0, CURVE_QUADRATIC, MOVE, SET_FILL, SET_STROKE, CLEAR_FILL, CLEAR_STROKE, CURVE_CUBIC, FILL_KEEP_SOURCE, FILL_TRANSFORM_TEXTURE };

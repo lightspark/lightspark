@@ -475,7 +475,7 @@ public:
 	//
 	// NOTE: The index read is in terms of `T`, not `U`, but shouldn't
 	// perform an unaligned read, due to reading it out as bytes.
-	template<typename U, EnableIf<std::is_arithmetic<U>::value, bool> = false>
+	template<typename U, EnableIf<IsArith<U>::value, bool> = false>
 	constexpr U atLE(SizeType idx) const
 	{
 		auto byteIdx = idx * sizeof(T);
@@ -508,7 +508,7 @@ public:
 	{
 		static_assert
 		(
-			std::is_arithmetic<ElemType>::value,
+			IsArith<ElemType>::value,
 			"Span::atLE(): `ElemType` must be an arithmetic type."
 		);
 
@@ -526,7 +526,7 @@ public:
 	//
 	// NOTE: The index read is in terms of `T`, not `U`, but shouldn't
 	// perform an unaligned read, due to reading it out as bytes.
-	template<typename U, EnableIf<std::is_arithmetic<U>::value, bool> = false>
+	template<typename U, EnableIf<IsArith<U>::value, bool> = false>
 	constexpr U atBE(SizeType idx) const
 	{
 		auto byteIdx = idx * sizeof(T);
@@ -559,7 +559,7 @@ public:
 	{
 		static_assert
 		(
-			std::is_arithmetic<ElemType>::value,
+			IsArith<ElemType>::value,
 			"Span::atBE(): `ElemType` must be an arithmetic type."
 		);
 
@@ -589,6 +589,191 @@ public:
 	{
 		EXPECT(std::length_error, !empty());
 		return getData()[getSize() - 1];
+	}
+
+	constexpr Span& read(Ref out)
+	{
+		out = read();
+		return *this;
+	}
+
+	template<typename U, EnableIf<
+	(
+		N == dynExtent &&
+		sizeof(U) >= sizeof(T)
+	), bool> = false>
+	constexpr Span& read(U& out)
+	{
+		out = read<U>();
+		return *this;
+	}
+
+	constexpr Span read(Ref out) const
+	{
+		out = front();
+		return subSpan(1);
+	}
+
+	template<typename U, EnableIf<(sizeof(U) >= sizeof(T)), bool> = false>
+	constexpr Span read(U& out) const
+	{
+		out = as<U>().front();
+		return subSpan(sizeof(U) / sizeof(T));
+	}
+
+	constexpr ConstRef read()
+	{
+		static_assert
+		(
+			N == dynExtent,
+			"Span::read(): Non-`const` version requires a dynamic extent."
+		);
+		auto& ret = front();
+		*this = subSpan(1);
+		return ret;
+	}
+
+	template<typename U, EnableIf<
+	(
+		N == dynExtent &&
+		sizeof(U) <= sizeof(T)
+	), bool> = false>
+	constexpr const U& read()
+	{
+		auto& ret = as<U>().front();
+		*this = subSpan(sizeof(U) / sizeof(T));
+		return ret;
+	}
+
+	constexpr Span& readLE(Ref out)
+	{
+		out = readLE();
+		return *this;
+	}
+
+	template<typename U, EnableIf<
+	(
+		N == dynExtent &&
+		sizeof(U) >= sizeof(T)
+	), bool> = false>
+	constexpr Span& readLE(U& out)
+	{
+		out = readLE<U>();
+		return *this;
+	}
+
+	constexpr Span readLE(Ref out) const
+	{
+		out = atLE(0);
+		return subSpan(1);
+	}
+
+	template<typename U, EnableIf<(sizeof(U) >= sizeof(T)), bool> = false>
+	constexpr Span readLE(U& out) const
+	{
+		out = atLE<U>(0);
+		return subSpan(sizeof(U) / sizeof(T));
+	}
+
+	constexpr ElemType readLE()
+	{
+		static_assert
+		(
+			N == dynExtent,
+			"Span::readLE(): Non-`const` version requires a dynamic "
+			"extent."
+		);
+		auto ret = atLE(0);
+		*this = subSpan(1);
+		return ret;
+	}
+
+	template<typename U, EnableIf<
+	(
+		N == dynExtent &&
+		IsArith<U>::value &&
+		sizeof(U) <= sizeof(T)
+	), bool> = false>
+	constexpr U readLE()
+	{
+		auto ret = atLE<U>(0);
+		*this = subSpan(sizeof(U) / sizeof(T));
+		return ret;
+	}
+
+	template<EnableIf<N == dynExtent, bool> = false>
+	constexpr Span& readBE(Ref out)
+	{
+		out = readBE();
+		return *this;
+	}
+
+	template<typename U, EnableIf<
+	(
+		N == dynExtent &&
+		sizeof(U) >= sizeof(T)
+	), bool> = false>
+	constexpr Span& readBE(U& out)
+	{
+		out = readBE<U>();
+		return *this;
+	}
+
+	constexpr Span readBE(Ref out) const
+	{
+		out = atBE(0);
+		return subSpan(1);
+	}
+
+	template<typename U, EnableIf<(sizeof(U) >= sizeof(T)), bool> = false>
+	constexpr Span readBE(U& out) const
+	{
+		out = atBE<U>(0);
+		return subSpan(sizeof(U) / sizeof(T));
+	}
+
+	constexpr ElemType readBE()
+	{
+		static_assert
+		(
+			N == dynExtent,
+			"Span::readBE(): Non-`const` version requires a dynamic "
+			"extent."
+		);
+		auto ret = atBE(0);
+		*this = subSpan(1);
+		return ret;
+	}
+
+	template<typename U, EnableIf<
+	(
+		N == dynExtent &&
+		IsArith<U>::value &&
+		sizeof(U) <= sizeof(T)
+	), bool> = false>
+	constexpr U readBE()
+	{
+		auto ret = atBE<U>(0);
+		*this = subSpan(sizeof(U) / sizeof(T));
+		return ret;
+	}
+
+	constexpr Span<uint8_t> readBytes(size_t size) const
+	{
+		return asBytes().getFirst(size);
+	}
+
+	constexpr Span<uint8_t> readBytes(size_t size)
+	{
+		static_assert
+		(
+			N == dynExtent,
+			"Span::readBytes(): Non-`const` version requires a dynamic "
+			"extent."
+		);
+		auto ret = asBytes().getFirst(size);
+		*this = subSpan(size / sizeof(ElemType));
+		return ret;
 	}
 
 	constexpr Ptr getData() const noexcept

@@ -226,7 +226,7 @@ protected:
 	template<typename U = T, EnableIf<!isOptStorage<U>::value, bool> = false>
 	void constructValue(U&& value)
 	{
-		static_assert(std::is_lvalue_reference<U>::value, "U must be an lvalue");
+		static_assert(IsLValRef<U>::value, "U must be an lvalue");
 		data = std::addressof(value);
 	}
 public:
@@ -236,7 +236,7 @@ public:
 	template<typename U = T, EnableIf<!isOptStorage<U>::value, bool> = false>
 	constexpr OptionalStorage(U&& value) noexcept : data(std::addressof(value))
 	{
-		static_assert(std::is_lvalue_reference<U>::value, "U must be an lvalue");
+		static_assert(IsLValRef<U>::value, "U must be an lvalue");
 	}
 
 	~OptionalStorage() = default;

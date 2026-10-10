@@ -66,6 +66,10 @@ using IsPtr = std::is_pointer<T>;
 template<typename T>
 using IsRef = std::is_reference<T>;
 template<typename T>
+using IsLValRef = std::is_lvalue_reference<T>;
+template<typename T>
+using IsRValRef = std::is_rvalue_reference<T>;
+template<typename T>
 using IsArray = std::is_array<T>;
 template<typename T>
 using IsEnum = std::is_enum<T>;

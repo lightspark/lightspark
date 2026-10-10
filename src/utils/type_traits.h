@@ -69,6 +69,12 @@ template<typename T>
 using IsArray = std::is_array<T>;
 template<typename T>
 using IsEnum = std::is_enum<T>;
+template<typename T>
+using IsArith = std::is_arithmetic<T>;
+template<typename T>
+using IsFloat = std::is_floating_point<T>;
+template<typename T>
+using IsInt = std::is_integral<T>;
 
 template<typename T>
 using HasDtor = std::is_destructible<T>;

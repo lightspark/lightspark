@@ -115,6 +115,27 @@ using HasTrivialMoveCtor = std::is_trivially_move_constructible<T>;
 template<typename T>
 using HasNothrowMoveCtor = std::is_nothrow_move_constructible<T>;
 
+template<typename T, typename... Args>
+using HasAssign = std::is_assignable<T, Args...>;
+template<typename T, typename... Args>
+using HasTrivialAssign = std::is_trivially_assignable<T, Args...>;
+template<typename T, typename... Args>
+using HasNothrowAssign = std::is_nothrow_assignable<T, Args...>;
+
+template<typename T>
+using HasCopyAssign = std::is_copy_assignable<T>;
+template<typename T>
+using HasTrivialCopyAssign = std::is_trivially_copy_assignable<T>;
+template<typename T>
+using HasNothrowCopyAssign = std::is_nothrow_copy_assignable<T>;
+
+template<typename T>
+using HasMoveAssign = std::is_move_assignable<T>;
+template<typename T>
+using HasTrivialMoveAssign = std::is_trivially_move_assignable<T>;
+template<typename T>
+using HasNothrowMoveAssign = std::is_nothrow_move_assignable<T>;
+
 template<typename T, template<typename...> class U>
 struct IsSpecializationOf : std::false_type {};
 

@@ -362,7 +362,7 @@ public:
 
 	Optional& operator=(Optional&& other) noexcept(noexcept
 	(
-		std::is_nothrow_move_assignable<T>::value &&
+		HasNothrowMoveAssign<T>::value
 		HasNothrowMoveCtor<T>::value
 	))
 	{
@@ -502,7 +502,7 @@ public:
 
 	void swap(Optional& other) noexcept
 	(
-		std::is_nothrow_move_constructible<T>::value &&
+		HasNothrowMoveCtor<T>::value &&
 		IsNothrowSwappable<T>::value
 	)
 	{

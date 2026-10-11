@@ -161,6 +161,7 @@ Stage::Stage
 InteractiveObject(Type::Stage, sys, name),
 movie(_movie),
 loaderInfo(nullptr),
+gcCtx(*this),
 focus(nullptr),
 avm1Focus(nullptr),
 root(nullptr),
@@ -194,6 +195,37 @@ contentsScaleFactor(1)
 
 	nativeWindow = _MR(Class<NativeWindow>::getInstanceSNoArgs(wrk));
 	nativeWindow->setRefConstant();
+}
+
+void Stage::markReachableResources()
+{
+	auto trySetReachable = [](DisplayObject& obj)
+	{
+		auto obj = obj.tryToAVM1Object();
+		if (obj.isNull())
+			return;
+		obj->setReachable();
+	};
+
+	cleanupRemovedDisplayObjects();
+	cleanupDeadHiddenObjects();
+	forEachChild(trySetReachable);
+	forEachHiddenObject(trySetReachable);
+	{
+		Locker l(avm1ListenerMutex);
+		for (auto& obj : avm1KeyListeners)
+			trySetReachable(obj);
+		for (auto& obj : avm1MouseListeners)
+			trySetReachable(obj);
+		for (const auto& pair : avm1EventListeners)
+			pair.first->setReachable();
+		for (auto obj : avm1ResizeListeners)
+			obj->setReachable();
+	}
+
+	auto focusTarget = getAVM1FocusTarget();
+	if (focusTarget != nullptr)
+		trySetReachable(*focusTarget);
 }
 
 Vector2 Stage::getStageSize() const

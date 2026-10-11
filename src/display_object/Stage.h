@@ -28,7 +28,9 @@
 #include "backends/graphics.h"
 #include "display_object/DisplayObjectContainer.h"
 #include "display_object/InteractiveObject.h"
+#include "gc/context.h"
 #include "gc/ptr.h"
+#include "gc/root.h"
 #include "smartrefs.h"
 #include "swftypes.h"
 #include "utils/optional.h"
@@ -87,7 +89,10 @@ enum class Quality
 	High16x16Linear,
 };
 
-class Stage : public InteractiveObject, public DisplayObjectContainer
+class Stage :
+public InteractiveObject,
+public DisplayObjectContainer,
+public GcRoot
 {
 	template<typename T>
 	using RefWrapper = std::reference_wrapper<T>;
@@ -99,6 +104,7 @@ public:
 private:
 	SWFMovie& movie;
 	LoaderInfo* loaderInfo;
+	GcContext gcCtx;
 
 	Mutex avm1ListenerMutex;
 	Mutex avm1DisplayObjectMutex;
@@ -147,6 +153,7 @@ public:
 		Optional<const tiny_string&> name = {}
 	);
 
+	void markReachableResources() override;
 	void render(RenderContext& ctx, const MATRIX* startMatrix);
 	void defaultEventBehavior(_R<Event> e) override {}
 	void forceInvalidation();
@@ -182,6 +189,7 @@ public:
 	const SWFMovie& getMovie() const override { return movie; }
 	LoaderInfo* getLoaderInfo() const override { return loaderInfo; }
 	void setLoaderInfo(LoaderInfo* info) { loaderInfo = info; }
+	GcContext& getGcCtx() { return gcCtx; }
 
 	bool isFullscreen() const;
 

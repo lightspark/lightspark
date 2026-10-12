@@ -869,66 +869,134 @@ public:
 class RGB
 {
 public:
-	RGB(){}
-	RGB(int r,int g, int b):Red(r),Green(g),Blue(b){}
-	RGB(uint32_t color):Red((color>>16)&0xFF),Green((color>>8)&0xFF),Blue(color&0xFF){}
-	//Parses a color from hex triplet string #RRGGBB
-	RGB(const tiny_string& colorstr);
 	UI8 Red;
 	UI8 Green;
 	UI8 Blue;
-	uint32_t toUInt() const { return Blue + (Green<<8) + (Red<<16); }
+
+	RGB() {}
+	RGB(uint8_t r, uint8_t g, uint8_t b) : Red(r), Green(g), Blue(b) {}
+	RGB(uint32_t color) : RGB
+	(
+		(color >> 16) & 0xff,
+		(color >> 8) & 0xff,
+		color & 0xff
+	) {}
+
+	//Parses a color from hex triplet string #RRGGBB
+	RGB(const tiny_string& colorstr);
+	uint32_t toUInt() const { return Blue | (Green<<8) | (Red<<16); }
 	//Return a string representation in #RRGGBB format
 	tiny_string toString() const;
+	bool operator==(const RGB& r) const
+	{
+		return
+		(
+			Red == r.Red &&
+			Green == r.Green &&
+			Blue == r.Blue
+		);
+	}
+
+	#define BIN_OP(op) \
+	RGB operator op(const RGB& other) const \
+	{ \
+		return RGB \
+		( \
+			Red op other.Red, \
+			Green op other.Green, \
+			Blue op other.Blue \
+		); \
+	} \
+	RGB operator op(uint8_t val) const \
+	{ \
+		return RGB(Red op val, Green op val, Blue op val); \
+	} \
+	RGB& operator op##=(const RGB& r) { return *this = *this op r; } \
+	RGB& operator op##=(uint8_t val) { return *this = *this op val; }
+	BIN_OP(+);
+	BIN_OP(-);
+	BIN_OP(*);
+	BIN_OP(/);
+	#undef BIN_OP
 };
 
 class RGBA
 {
 public:
-	RGBA():Red(0),Green(0),Blue(0),Alpha(255){}
-	RGBA(int r, int g, int b, int a):Red(r),Green(g),Blue(b),Alpha(a){}
-	RGBA(uint32_t color, int a):Red((color>>16)&0xFF),Green((color>>8)&0xFF),Blue(color&0xFF),Alpha(a){}
 	UI8 Red;
 	UI8 Green;
 	UI8 Blue;
 	UI8 Alpha;
+
+	RGBA() : Alpha(255) {}
+	RGBA
+	(
+		uint8_t r,
+		uint8_t g,
+		uint8_t b,
+		uint8_t a
+	) : Red(r), Green(g), Blue(b), Alpha(a) {}
+
+	RGBA(uint32_t color, uint8_t a) : RGBA
+	(
+		(color >> 16) & 0xff,
+		(color >> 8) & 0xff,
+		color & 0xff,
+		a
+	) {}
+
+	RGBA(uint32_t color) : RGBA
+	(
+		(color >> 16) & 0xff,
+		(color >> 8) & 0xff,
+		color & 0xff,
+		(color >> 24) & 0xff
+	) {}
+
+	RGBA(const RGB& r, uint8_t a = 0xff) : RGBA
+	(
+		r.Red,
+		r.Green,
+		r.Blue,
+		a
+	) {}
+
+	uint32_t toUInt() const
+	{
+		return Blue | (Green << 8) | (Red << 16) | (Alpha << 24);
+	}
+
 	RGBA& operator=(const RGB& r)
 	{
-		Red=r.Red;
-		Green=r.Green;
-		Blue=r.Blue;
-		Alpha=255;
+		Red = r.Red;
+		Green = r.Green;
+		Blue = r.Blue;
+		Alpha = 255;
 		return *this;
 	}
+
 	bool operator==(const RGBA& r) const
 	{
-		return Red==r.Red && Green==r.Green && Blue==r.Blue && Alpha==r.Alpha;
+		return
+		(
+			Red == r.Red &&
+			Green == r.Green &&
+			Blue == r.Blue &&
+			Alpha == r.Alpha
+		);
 	}
-	float rf() const
-	{
-		float ret=Red;
-		ret/=255;
-		return ret;
-	}
-	float gf() const
-	{
-		float ret=Green;
-		ret/=255;
-		return ret;
-	}
-	float bf() const
-	{
-		float ret=Blue;
-		ret/=255;
-		return ret;
-	}
-	float af() const
-	{
-		float ret=Alpha;
-		ret/=255;
-		return ret;
-	}
+
+	bool operator==(const RGB& r) const { return toRGB() == r; }
+	float rf() const { return Red / 255.f; }
+	float gf() const { return Green / 255.f; }
+	float bf() const { return Blue / 255.f; }
+	float af() const { return Alpha / 255.f; }
 	tiny_string toString(bool includeAlpha) const;
+	RGB toRGB() const { return RGB(Red, Green, Blue); }
+	RGBA premul(uint8_t alpha) const;
+	RGBA premul() const { return premul(Alpha); }
+	RGBA unPremul(uint8_t alpha) const;
+	RGBA unPremul() const { return unPremul(Alpha); }
 };
 
 typedef UI8 LANGCODE;

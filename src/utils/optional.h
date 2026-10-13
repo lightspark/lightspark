@@ -35,20 +35,21 @@ class Optional;
 template<typename T>
 using IsOptional = IsSpecializationOf<T, Optional>;
 
-template<typename T, typename = void>
-class OptionalStorage;
-
-template<typename T>
-using IsOptional = IsSpecializationOf<T, OptionalStorage>;
-
 struct BadOptionalAccess : public std::logic_error
 {
 	BadOptionalAccess() : std::logic_error("BadOptionalAccess exception") {}
 	virtual ~BadOptionalAccess() noexcept {}
 };
 
+template<typename T, typename = void>
+class OptionalStorage;
+
 template<typename T>
-class OptionalStorage<T, EnableIf<!HasTrivialDtor<T>::value>>
+class OptionalStorage<T, EnableIf
+<
+	!IsRef<T>::value &&
+	!HasTrivialDtor<T>::value
+>>
 {
 private:
 	alignas(T) uint8_t data[sizeof(T)];
@@ -89,6 +90,18 @@ public:
 	OptionalStorage(InPlaceTag, std::initializer_list<U> list, Args&&... args) : exists(true)
 	{
 		new (&data) T { list, std::forward<Args>(args)... };
+	}
+
+	OptionalStorage(const OptionalStorage& other) : exists(other.exists)
+	{
+		if (exists)
+			new (&data) T(other.getValue());
+	}
+
+	OptionalStorage(OptionalStorage&& other) : exists(other.exists)
+	{
+		if (exists)
+			new (&data) T(std::move(other.getValue()));
 	}
 
 	~OptionalStorage() { clear(); }
@@ -132,7 +145,11 @@ public:
 };
 
 template<typename T>
-class OptionalStorage<T, EnableIf<HasTrivialDtor<T>::value>>
+class OptionalStorage<T, EnableIf
+<
+	!IsRef<T>::value &&
+	HasTrivialDtor<T>::value
+>>
 {
 private:
 	alignas(T) uint8_t data[sizeof(T)];
@@ -180,6 +197,18 @@ public:
 		new (&data) T { list, std::forward<Args>(args)... };
 	}
 
+	OptionalStorage(const OptionalStorage& other) : exists(other.exists)
+	{
+		if (exists)
+			new (&data) T(other.getValue());
+	}
+
+	OptionalStorage(OptionalStorage&& other) : exists(other.exists)
+	{
+		if (exists)
+			new (&data) T(std::move(other.getValue()));
+	}
+
 	~OptionalStorage() = default;
 	void clear() { exists = false; }
 	constexpr explicit operator bool() const { return exists; }
@@ -218,12 +247,13 @@ template<typename T>
 class OptionalStorage<T&, void>
 {
 private:
+	using Self = OptionalStorage;
 	template<typename U>
 	using IsOptStorage = IsSpecializationOf<Decay<U>, OptionalStorage>;
 
 	T* data;
 protected:
-	template<typename U = T, EnableIf<!isOptStorage<U>::value, bool> = false>
+	template<typename U = T, EnableIf<!IsOptStorage<U>::value, bool> = false>
 	void constructValue(U&& value)
 	{
 		static_assert(IsLValRef<U>::value, "U must be an lvalue");
@@ -233,7 +263,9 @@ public:
 	using ValueType = T;
 
 	constexpr OptionalStorage() noexcept : data(nullptr) {}
-	template<typename U = T, EnableIf<!isOptStorage<U>::value, bool> = false>
+	constexpr OptionalStorage(const Self& other) noexcept = default;
+	constexpr OptionalStorage(Self&& other) = default;
+	template<typename U = T, EnableIf<!IsOptStorage<U>::value, bool> = false>
 	constexpr OptionalStorage(U&& value) noexcept : data(std::addressof(value))
 	{
 		static_assert(IsLValRef<U>::value, "U must be an lvalue");
@@ -285,25 +317,20 @@ class Optional : public OptionalStorage<T>
 {
 	using Base = OptionalStorage<T>;
 public:
+	using typename Base::ValueType;
+	using Base::constructValue;
+	using Base::clear;
+	using Base::hasValue;
+	using Base::getValue;
+
 	constexpr Optional() noexcept {}
+	Optional(const Optional& other) = default;
 	constexpr Optional(NullOpt) noexcept {}
-	constexpr Optional(const T& value) : Base(value) {}
-	constexpr Optional(T&& value) noexcept
+	constexpr Optional(const ValueType& value) : Base(value) {}
+	constexpr Optional(ValueType&& value) noexcept
 	(
-		HasNothrowCtor<T>::value
+		HasNothrowCtor<ValueType>::value
 	) : Base(std::move(value)) {}
-
-	Optional(const Optional& other) : Base()
-	{
-		if (other.hasValue())
-			constructValue(*other);
-	}
-
-	Optional(Optional&& other) : Base()
-	{
-		if (other.hasValue())
-			constructValue(std::move(*other));
-	}
 
 	template<typename... Args, EnableIf<HasCtor
 	<
@@ -329,9 +356,9 @@ public:
 		Args&&... args
 	) : Base(tag, list, std::forward<Args>(args)...) {}
 
-	template<typename U = T, EnableIf<
+	template<typename U = ValueType, EnableIf<
 	(
-		HasCtor<T, U&&>::value &&
+		HasCtor<ValueType, U&&>::value &&
 		!IsSame<RemoveCVRef<U>, InPlaceTag>::value &&
 		!IsSame<RemoveCVRef<U>, Optional>::value
 	), bool> = false>
@@ -362,8 +389,8 @@ public:
 
 	Optional& operator=(Optional&& other) noexcept(noexcept
 	(
-		HasNothrowMoveAssign<T>::value
-		HasNothrowMoveCtor<T>::value
+		HasNothrowMoveAssign<ValueType>::value &&
+		HasNothrowMoveCtor<ValueType>::value
 	))
 	{
 		if (!hasValue() && !other.hasValue())
@@ -377,7 +404,7 @@ public:
 		return *this;
 	}
 
-	template<typename U, EnableIf<IsSame<Decay<U>, T>::value, bool> = false>
+	template<typename U, EnableIf<IsSame<Decay<U>, ValueType>::value, bool> = false>
 	Optional& operator=(U&& value)
 	{
 		if (hasValue())
@@ -387,7 +414,7 @@ public:
 		return *this;
 	}
 
-	T releaseValue()
+	ValueType releaseValue()
 	{
 		if (!hasValue())
 			throw BadOptionalAccess();
@@ -396,12 +423,13 @@ public:
 		return releasedValue;
 	}
 
-	T* operator->() { return &getValue(); }
-	T* operator->() const { return &getValue(); }
-	T& operator*() & { return getValue(); }
-	const T& operator*() const& { return getValue(); }
-	T&& operator*() && { return getValue(); }
-	const T&& operator*() const&& { return getValue(); }
+	ValueType* operator->() { return &getValue(); }
+	ValueType* operator->() const { return &getValue(); }
+	ValueType& operator*() & { return getValue(); }
+	const ValueType& operator*() const& { return getValue(); }
+	ValueType&& operator*() && { return getValue(); }
+	const ValueType&& operator*() const&& { return getValue(); }
+	template<typename U = T, EnableIf<!IsRef<U>::value, bool> = false>
 	constexpr Optional<T&> asRef()
 	{
 		if (hasValue())
@@ -409,6 +437,7 @@ public:
 		return Optional<T&>(nullOpt);
 	}
 
+	template<typename U = T, EnableIf<!IsRef<U>::value, bool> = false>
 	constexpr Optional<const T&> asRef() const
 	{
 		if (hasValue())
@@ -502,8 +531,8 @@ public:
 
 	void swap(Optional& other) noexcept
 	(
-		HasNothrowMoveCtor<T>::value &&
-		IsNothrowSwappable<T>::value
+		HasNothrowMoveCtor<ValueType>::value &&
+		IsNothrowSwappable<ValueType>::value
 	)
 	{
 		if (!hasValue() && !other.hasValue())

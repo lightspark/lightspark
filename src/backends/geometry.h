@@ -91,9 +91,9 @@ public:
 	// 1px = 20 twips.
 	static constexpr ValType twipsPerPx = 20;
 	// A `Twips` object with a value of 1px.
-	static constexpr Twips onePx(twipsPerPx);
+	static constexpr Twips onePx() { return twipsPerPx; }
 	// A `Twips` object with a value of 0.5px.
-	static constexpr Twips halfPx(twipsPerPx / 2);
+	static constexpr Twips halfPx() { return twipsPerPx / 2; }
 
 	constexpr Twips() : twips(0) {}
 	constexpr Twips(ValType _twips) : twips(_twips) {}
@@ -131,9 +131,9 @@ public:
 	{ \
 		return Twips(twips op other.twips); \
 	} \
-	constexpr Twips& operator op=(const Twips& other) \
+	constexpr Twips& operator op##=(const Twips& other) \
 	{ \
-		twips op= other.twips; \
+		twips op##= other.twips; \
 		return *this; \
 	}
 
@@ -144,9 +144,9 @@ public:
 		return Twips(twips op other); \
 	} \
 	template<typename T, EnableIf<IsInt<T>::value, bool> = false> \
-	constexpr Twips& operator op=(T other) \
+	constexpr Twips& operator op##=(T other) \
 	{ \
-		twips op= other; \
+		twips op##= other; \
 		return *this; \
 	}
 
@@ -176,19 +176,19 @@ template<typename T>
 struct Coord<T, EnableIf<IsFloat<T>::value>>
 {
 	static constexpr T invalid = std::numeric_limits<T>::quiet_NaN();
-}
+};
 
 template<>
-struct Coord<Twips, void> { static constexpr Twips invalid(0x7fffffff); };
+struct Coord<Twips, void> { static constexpr Twips invalid = 0x7fffffff; };
 
 template<typename T>
 struct Rect
 {
 	using VecType = Vector2Tmpl<T>;
 	static constexpr T invalidVal = Coord<T>::invalid;
-	static constexpr VecType invPoint(invalidVal, invalidVal);
-	static constexpr Rect invalid(invalidPoint, invalidPoint);
-	static constexpr Rect zero(VecType(), VecType());
+	static constexpr VecType invPoint = { invalidVal, invalidVal };
+	static constexpr Rect invalid() { return { invPoint, invPoint }; }
+	static constexpr Rect zero() { return { VecType(), VecType() }; }
 
 	VecType min;
 	VecType max;
@@ -238,7 +238,7 @@ struct Rect
 		return !isValid() ? Rect(point, point) : Rect
 		(
 			minTmpl<T>(min.x, point.x),
-			minTmpl<T>(min.y, point.y)
+			minTmpl<T>(min.y, point.y),
 			maxTmpl<T>(max.x, point.x),
 			maxTmpl<T>(max.y, point.y)
 		);
@@ -250,7 +250,7 @@ struct Rect
 		return !isValid() ? r : Rect
 		(
 			minTmpl<T>(min.x, r.min.x),
-			minTmpl<T>(min.y, r.min.y)
+			minTmpl<T>(min.y, r.min.y),
 			maxTmpl<T>(max.x, r.max.x),
 			maxTmpl<T>(max.y, r.max.y)
 		);
@@ -287,7 +287,7 @@ struct Rect
 		return Rect
 		(
 			minTmpl(minTmpl(p0.x, p1.x), minTmpl(p2.x, p3.x)),
-			minTmpl(minTmpl(p0.y, p1.y), minTmpl(p2.y, p3.y))
+			minTmpl(minTmpl(p0.y, p1.y), minTmpl(p2.y, p3.y)),
 			maxTmpl(maxTmpl(p0.x, p1.x), maxTmpl(p2.x, p3.x)),
 			maxTmpl(maxTmpl(p0.y, p1.y), maxTmpl(p2.y, p3.y))
 		);

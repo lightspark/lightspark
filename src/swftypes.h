@@ -1277,8 +1277,10 @@ public:
 	}
 };
 
+template<typename T>
+class Rect;
+using RectF = Rect<double>;
 
-struct RectF;
 class RECT
 {
 	friend std::ostream& operator<<(std::ostream& s, const RECT& r);
@@ -1304,9 +1306,11 @@ public:
 	operator RectF() const;
 };
 
+class Twips;
 template<class T> class Vector2Tmpl;
 typedef Vector2Tmpl<int32_t> Vector2;
 typedef Vector2Tmpl<double> Vector2f;
+using Vector2Twips = Vector2Tmpl<Twips>;
 
 class MATRIX
 {

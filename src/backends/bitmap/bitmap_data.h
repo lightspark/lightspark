@@ -25,7 +25,6 @@
 #include <utility>
 
 #include "backends/geometry.h"
-#include "interfaces/backends/bitmap/IBitmapDrawable.h"
 #include "smartrefs.h"
 #include "utils/optional.h"
 #include "utils/span.h"
@@ -39,7 +38,7 @@ class BitmapContainer;
 class DisplayObject;
 class SystemState;
 
-class BitmapData : public IBitmapDrawable
+class BitmapData
 {
 private:
 	SystemState* sys;

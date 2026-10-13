@@ -29,10 +29,10 @@
 namespace lightspark
 {
 
-template<typename T>
+template<typename T/*, typename = void*/>
 class GcPtr;
 class GcResource;
-template<typename T>
+template<typename T/*, typename = void*/>
 class NullableGcPtr;
 
 
@@ -44,17 +44,13 @@ constexpr GcPtr<T> makeGcPtr(T* ptr);
 template<typename T>
 constexpr NullableGcPtr<T> makeNullableGcPtr(T* ptr);
 
+// TODO: Figure out some way to require `T` to be a `GcResource`, but
+// without also requiring `T` to be a complete type.
 // A non-null garbage collected pointer.
 template<typename T>
-class GcPtr
+class GcPtr/*<T, EnableIf<std::is_base_of<GcResource, T>::value>>*/
 {
 private:
-	static_assert
-	(
-		std::is_base_of<GcResource, T>::value,
-		"GcPtr: `T` must be a base of `GcResource`"
-	);
-
 	template<typename U>
 	using CanConvert = std::is_convertible<U, T>;
 
@@ -138,17 +134,13 @@ public:
 	constexpr NullableGcPtr<T> asNullable() const;
 };
 
+// TODO: Figure out some way to require `T` to be a `GcResource`, but
+// without also requiring `T` to be a complete type.
 // A garbage collected pointer.
 template<typename T>
-class NullableGcPtr
+class NullableGcPtr/*<T, EnableIf<std::is_base_of<GcResource, T>::value>>*/
 {
 private:
-	static_assert
-	(
-		std::is_base_of<GcResource, T>::value,
-		"NullableGcPtr: `T` must be a base of `GcResource`"
-	);
-
 	template<typename U>
 	using CanConvert = std::is_convertible<U, T>;
 
@@ -206,8 +198,8 @@ public:
 	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
 	constexpr bool operator!=(U* _ptr) const { return ptr != _ptr; }
 
-	constexpr bool operator==(NullGcType) const { ptr == nullptr; }
-	constexpr bool operator!=(NullGcType) const { ptr != nullptr; }
+	constexpr bool operator==(NullGcType) const { return ptr == nullptr; }
+	constexpr bool operator!=(NullGcType) const { return ptr != nullptr; }
 
 	// Needed for `std::map`, and other sorted map containers.
 	constexpr bool operator<(const NullableGcPtr& _ptr) const
@@ -261,7 +253,7 @@ public:
 template<typename T>
 using _GC = GcPtr<T>;
 template<typename T>
-using _NGC = GcPtr<T>;
+using _NGC = NullableGcPtr<T>;
 #define _MGC(ptr) makeGcPtr(ptr)
 #define _MNGC(ptr) makeNullableGcPtr(ptr)
 

@@ -65,43 +65,44 @@ public:
 
 	constexpr GcPtr(const GcPtr& _ptr) : ptr(_ptr.getPtr()) {}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr GcPtr(const GcPtr<U>& _ptr) : ptr(_ptr.getPtr()) {}
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr GcPtr(const NullableGcPtr<U>& _ptr);
 
 	~GcPtr() {}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	constexpr GcPtr& operator=(const GcPtr& _ptr) = default;
+	template<typename U>
 	constexpr GcPtr& operator=(const GcPtr<U>& _ptr)
 	{
 		ptr = _ptr.getPtr();
 		return *this;
 	}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr GcPtr& operator=(const NullableGcPtr<U>& _ptr);
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr bool operator==(const GcPtr<U>& _ptr) const
 	{
 		return ptr == _ptr.getPtr();
 	}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr bool operator!=(const GcPtr<U>& _ptr) const
 	{
 		return ptr != _ptr.getPtr();
 	}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr bool operator==(const NullableGcPtr<U>& _ptr) const;
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr bool operator!=(const NullableGcPtr<U>& _ptr) const;
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr bool operator==(U* _ptr) const { return ptr == _ptr; }
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr bool operator!=(U* _ptr) const { return ptr != _ptr; }
 
 	// Needed for `std::map`, and other sorted map containers.
@@ -110,17 +111,13 @@ public:
 		return ptr < _ptr.getPtr();
 	}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr GcPtr<U> cast() const
 	{
 		return makeGcPtr(static_cast<U*>(ptr));
 	}
 
-	template<typename U, EnableIf<Conj
-	<
-		CanConvert<U>,
-		std::is_const<U>
-	>, bool> = false>
+	template<typename U, EnableIf<std::is_const<U>::value, bool> = false>
 	constexpr GcPtr<RemoveCV<U>> constCast() const
 	{
 		return makeGcPtr(const_cast<RemoveCV<U*>>(ptr));
@@ -152,50 +149,51 @@ public:
 	constexpr NullableGcPtr(const NullableGcPtr& _ptr) :
 	ptr(_ptr.getPtr()) {}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr NullableGcPtr(const NullableGcPtr<U>& _ptr) :
 	ptr(_ptr.getPtr()) {}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr NullableGcPtr(const GcPtr<U>& _ptr) :
 	ptr(_ptr.getPtr()) {}
 
 	~NullableGcPtr() {}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	constexpr NullableGcPtr& operator=(const NullableGcPtr& _ptr) = default;
+	template<typename U>
 	constexpr NullableGcPtr& operator=(const NullableGcPtr<U>& _ptr)
 	{
 		ptr = _ptr.getPtr();
 		return *this;
 	}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr bool operator==(const NullableGcPtr<U>& _ptr) const
 	{
 		return ptr == _ptr.getPtr();
 	}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr bool operator!=(const NullableGcPtr<U>& _ptr) const
 	{
 		return ptr != _ptr.getPtr();
 	}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr bool operator==(const GcPtr<U>& _ptr) const
 	{
 		return ptr == _ptr.getPtr();
 	}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr bool operator!=(const GcPtr<U>& _ptr) const
 	{
 		return ptr != _ptr.getPtr();
 	}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr bool operator==(U* _ptr) const { return ptr == _ptr; }
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr bool operator!=(U* _ptr) const { return ptr != _ptr; }
 
 	constexpr bool operator==(NullGcType) const { return ptr == nullptr; }
@@ -207,17 +205,13 @@ public:
 		return ptr < _ptr.getPtr();
 	}
 
-	template<typename U, EnableIf<CanConvert<U>::value, bool> = false>
+	template<typename U>
 	constexpr NullableGcPtr<U> cast() const
 	{
 		return makeNullableGcPtr(static_cast<U*>(ptr));
 	}
 
-	template<typename U, EnableIf<Conj
-	<
-		CanConvert<U>,
-		std::is_const<U>
-	>, bool> = false>
+	template<typename U, EnableIf<std::is_const<U>::value, bool> = false>
 	constexpr NullableGcPtr<RemoveCV<U>> constCast() const
 	{
 		return makeNullableGcPtr(const_cast<RemoveCV<U*>>(ptr));
@@ -285,7 +279,7 @@ constexpr _NGC<T> makeNullableGcPtr(T* ptr)
 }
 
 template<typename T>
-template<typename U, EnableIf<std::is_convertible<U, T>::value, bool>>
+template<typename U>
 constexpr GcPtr<T>::GcPtr(const _NGC<U>& _ptr) : ptr(_ptr.getPtr())
 {
 	if (ptr != nullptr)
@@ -294,7 +288,7 @@ constexpr GcPtr<T>::GcPtr(const _NGC<U>& _ptr) : ptr(_ptr.getPtr())
 }
 
 template<typename T>
-template<typename U, EnableIf<std::is_convertible<U, T>::value, bool>>
+template<typename U>
 constexpr GcPtr<T>& GcPtr<T>::operator=(const _NGC<U>& _ptr)
 {
 	if (!_ptr.isNull())
@@ -306,14 +300,14 @@ constexpr GcPtr<T>& GcPtr<T>::operator=(const _NGC<U>& _ptr)
 }
 
 template<typename T>
-template<typename U, EnableIf<std::is_convertible<U, T>::value, bool>>
+template<typename U>
 constexpr bool GcPtr<T>::operator==(const _NGC<U>& _ptr) const
 {
 	return ptr == _ptr.getPtr();
 }
 
 template<typename T>
-template<typename U, EnableIf<std::is_convertible<U, T>::value, bool>>
+template<typename U>
 constexpr bool GcPtr<T>::operator!=(const _NGC<U>& _ptr) const
 {
 	return ptr != _ptr.getPtr();

@@ -21,6 +21,7 @@
 #define UTILS_SPAN_H 1
 
 #include <array>
+#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <initializer_list>
@@ -129,15 +130,15 @@ template<typename T>
 struct IsStdArray : std::false_type {};
 template<typename T, size_t N>
 struct IsStdArray<std::array<T, N>> : std::true_type {};
+template<typename T>
+using DataT = decltype(Detail::data(std::declval<T>()));
+template<typename T>
+using SizeT = decltype(Detail::size(std::declval<T>()));
 
 template<typename, typename = void>
 struct HasSizeAndData : std::false_type {};
 template<typename T>
-struct HasSizeAndData<T, Void
-<
-	decltype(Detail::size(std::declval<T>())),
-	decltype(Detail::data(std::declval<T>()))
->> : std::true_type {};
+struct HasSizeAndData<T, VoidT<SizeT<T>, DataT<T>>> : std::true_type {};
 
 template<typename T, typename U = RemoveCVRef<T>>
 struct IsContainer : Conj
@@ -148,18 +149,15 @@ struct IsContainer : Conj
 	HasSizeAndData<T>
 > {};
 
-template<typename T, typename E, typename U = RemoveCVRef<T>>
-struct IsValidElemType : Conj
+template<typename T, typename E, typename = void>
+struct IsValidElemType : std::false_type {};
+
+template<typename T, typename E>
+struct IsValidElemType<T, E, EnableIf
 <
-	Neg<IsSame<RemoveCV
-	<
-		decltype(Detail::data(std::declval<T>()))
-	>, void>>,
-	std::is_convertible<RemovePtr
-	<
-		decltype(Detail::data(std::declval<T>()))
-	> (*)[], E (*)[]>
-> {};
+	!IsSame<RemoveCV<DataT<T>>, void>>::value &&
+	std::is_convertible<RemovePtr<DataT<T>> (*)[], E (*)[]>::value
+> : std::true_type {};
 
 template<typename, typename = size_t>
 struct IsComplete : std::false_type {};
@@ -263,7 +261,7 @@ public:
 
 	static constexpr SizeType extent = N;
 
-	typename<size_t M = N, EnableIf<
+	template<size_t M = N, EnableIf<
 	(
 		M == dynExtent ||
 		M <= 0
@@ -327,7 +325,7 @@ public:
 	(
 		E == dynExtent &&
 		Detail::IsContainer<U>::value &&
-		Detail::IsValidElemType<U&, T>::value
+		Detail::IsValidElemType<U&, ElemType>::value
 	), bool> = false>
 	constexpr Span(U& cont) : storage
 	(
@@ -339,7 +337,7 @@ public:
 	(
 		E == dynExtent &&
 		Detail::IsContainer<U>::value &&
-		Detail::IsValidElemType<const U&, T>::value
+		Detail::IsValidElemType<const U&, ElemType>::value
 	), bool> = false>
 	constexpr Span(const U& cont) : storage
 	(
@@ -428,6 +426,7 @@ public:
 		return storage.getSize();
 	}
 
+	constexpr SizeType size() const noexcept { return getSize(); }
 	template<typename U>
 	constexpr SizeType getSizeAs() const noexcept
 	{
@@ -468,7 +467,7 @@ public:
 			sizeof(U) / sizeof(T),
 			1
 		);
-		return subSpan(i, size).as<U>().front();
+		return subSpan(i, size).template as<U>().front();
 	}
 
 	// Performs a little endian read of type `U` at the specified index.
@@ -599,7 +598,7 @@ public:
 
 	template<typename U, EnableIf<
 	(
-		N == dynExtent &&
+		(N == dynExtent || N <= 0) &&
 		sizeof(U) >= sizeof(T)
 	), bool> = false>
 	constexpr Span& read(U& out)
@@ -625,7 +624,7 @@ public:
 	{
 		static_assert
 		(
-			N == dynExtent,
+			N == dynExtent || N <= 0,
 			"Span::read(): Non-`const` version requires a dynamic extent."
 		);
 		auto& ret = front();
@@ -635,8 +634,8 @@ public:
 
 	template<typename U, EnableIf<
 	(
-		N == dynExtent &&
-		sizeof(U) <= sizeof(T)
+		(N == dynExtent || N <= 0) &&
+		sizeof(U) >= sizeof(T)
 	), bool> = false>
 	constexpr const U& read()
 	{
@@ -653,7 +652,7 @@ public:
 
 	template<typename U, EnableIf<
 	(
-		N == dynExtent &&
+		(N == dynExtent || N <= 0) &&
 		sizeof(U) >= sizeof(T)
 	), bool> = false>
 	constexpr Span& readLE(U& out)
@@ -679,7 +678,7 @@ public:
 	{
 		static_assert
 		(
-			N == dynExtent,
+			N == dynExtent || N <= 0,
 			"Span::readLE(): Non-`const` version requires a dynamic "
 			"extent."
 		);
@@ -690,9 +689,9 @@ public:
 
 	template<typename U, EnableIf<
 	(
-		N == dynExtent &&
+		(N == dynExtent || N <= 0) &&
 		IsArith<U>::value &&
-		sizeof(U) <= sizeof(T)
+		sizeof(U) >= sizeof(T)
 	), bool> = false>
 	constexpr U readLE()
 	{
@@ -701,7 +700,6 @@ public:
 		return ret;
 	}
 
-	template<EnableIf<N == dynExtent, bool> = false>
 	constexpr Span& readBE(Ref out)
 	{
 		out = readBE();
@@ -710,7 +708,7 @@ public:
 
 	template<typename U, EnableIf<
 	(
-		N == dynExtent &&
+		(N == dynExtent || N <= 0) &&
 		sizeof(U) >= sizeof(T)
 	), bool> = false>
 	constexpr Span& readBE(U& out)
@@ -736,7 +734,7 @@ public:
 	{
 		static_assert
 		(
-			N == dynExtent,
+			N == dynExtent || N <= 0,
 			"Span::readBE(): Non-`const` version requires a dynamic "
 			"extent."
 		);
@@ -747,9 +745,9 @@ public:
 
 	template<typename U, EnableIf<
 	(
-		N == dynExtent &&
+		(N == dynExtent || N <= 0) &&
 		IsArith<U>::value &&
-		sizeof(U) <= sizeof(T)
+		sizeof(U) >= sizeof(T)
 	), bool> = false>
 	constexpr U readBE()
 	{
@@ -767,7 +765,7 @@ public:
 	{
 		static_assert
 		(
-			N == dynExtent,
+			N == dynExtent || N <= 0,
 			"Span::readBytes(): Non-`const` version requires a dynamic "
 			"extent."
 		);
@@ -781,6 +779,7 @@ public:
 		return storage.getData();
 	}
 
+	constexpr Ptr data() const noexcept { return getData(); }
 	constexpr Iter begin() const noexcept { return getData(); }
 	constexpr Iter end() const noexcept
 	{
@@ -790,11 +789,7 @@ public:
 	RevIter rbegin() const noexcept { return RevIter(end()); }
 	RevIter rend() const noexcept { return RevIter(begin()); }
 
-	template<typename U, EnableIf<std::is_convertible
-	<
-		U,
-		ValueType
-	>::value, bool> = false>
+	template<typename U>
 	using AsSpan = Span<U,
 	(
 		N != dynExtent ?
@@ -803,12 +798,13 @@ public:
 	)>;
 
 	using ByteSpan = AsSpan<uint8_t>;
+	using ConstByteSpan = AsSpan<const uint8_t>;
 
-	constexpr ByteSpan asBytes() const noexcept
+	constexpr ConstByteSpan asBytes() const noexcept
 	{
 		return
 		{
-			reinterpret_cast<uint8_t*>(getData()),
+			reinterpret_cast<const uint8_t*>(getData()),
 			getByteSize()
 		};
 	}

@@ -27,34 +27,34 @@ using namespace lightspark;
 
 AMF0Value Amf0Deserializer::parseNumber(Span<const uint8_t>& data)
 {
-	return AMF0Value(data.readBE<number_t>());
+	return data.readBE<number_t>();
 }
 
 AMF0Value Amf0Deserializer::parseBool(Span<const uint8_t>& data)
 {
-	return AMF0Value(data.read() != 0);
+	return data.read() != 0;
 }
 
 AMF0Value Amf0Deserializer::parseStringVal(Span<const uint8_t>& data)
 {
-	return AMF0Value(parseString(data));
+	return parseString(data);
 }
 
 AMF0Value Amf0Deserializer::parseObject(Span<const uint8_t>& data)
 {
-	return AMF0Value(AMF0Object(parseArrayElem(data)));
+	return AMF0Value(makeSpan(parseArrayElem(data)));
 }
 
 AMF0Value Amf0Deserializer::parseRef(Span<const uint8_t>& data)
 {
-	return AMF0Ref(data.readBE<uint16_t>());
+	return data.readBE<uint16_t>();
 }
 
 AMF0Value Amf0Deserializer::parseECMAArray(Span<const uint8_t>& data)
 {
 
 	size_t size = data.readBE<uint32_t>();
-	return AMF0Value(parseArrayElem(data), size);
+	return AMF0Value(makeSpan(parseArrayElem(data)), size);
 }
 
 AMF0Value Amf0Deserializer::parseStrictArray(Span<const uint8_t>& data)
@@ -98,7 +98,7 @@ AMF0Value Amf0Deserializer::parseXML(Span<const uint8_t>& data)
 AMF0Value Amf0Deserializer::parseTypedObject(Span<const uint8_t>& data)
 {
 	auto name = parseString(data);
-	return AMF0Value(name, parseArrayElem(data));
+	return AMF0Value(name, makeSpan(parseArrayElem(data)));
 }
 
 AMFValue Amf0Deserializer::parseAMF3Value(Span<const uint8_t>& data)
@@ -106,7 +106,7 @@ AMFValue Amf0Deserializer::parseAMF3Value(Span<const uint8_t>& data)
 	return amf3Deserializer.parseValue(data);
 }
 
-AMFValue Amf0Deserializer::parseValue(Span<const uint8_t>& data)
+AMF0Value Amf0Deserializer::parseValue(Span<const uint8_t>& data)
 {
 	auto type = data.read<AMF0TypeMarker>();
 	switch (type)
@@ -131,15 +131,15 @@ AMFValue Amf0Deserializer::parseValue(Span<const uint8_t>& data)
 	}
 }
 
-AMFElement Amf0Deserializer::parseElement(Span<const uint8_t>& data)
+AMF0Element Amf0Deserializer::parseElement(Span<const uint8_t>& data)
 {
 	auto name = parseString(data);
-	return AMFElement(name, parseValue(data));
+	return AMF0Element(name, parseValue(data));
 }
 
-std::vector<AMFElement> Amf0Deserializer::parseBody(Span<const uint8_t>& data)
+std::vector<AMF0Element> Amf0Deserializer::parseBody(Span<const uint8_t>& data)
 {
-	std::vector<AMFElement> ret;
+	std::vector<AMF0Element> ret;
 	while (!data.empty())
 	{
 		ret.push_back(parseElement(data));
@@ -246,7 +246,7 @@ void Amf0Serializer::addRef(void* ptr, uint16_t ref)
 void Amf0Serializer::addElem
 (
 	const tiny_string& name,
-	const AMFValue& val,
+	const AMF0Value& val,
 	bool incRef
 )
 {
@@ -280,7 +280,7 @@ void Amf0Serializer::writeString(IAMFWriter& writer, const tiny_string& str)
 void Amf0Serializer::writeObject
 (
 	IAMFWriter& writer,
-	Span<const AMFElement> elems
+	Span<const AMF0Element> elems
 )
 {
 	writer.writeUInt8(AMF0TypeMarker::Object);
@@ -300,7 +300,7 @@ void Amf0Serializer::writeRef(IAMFWriter& writer, uint16_t ref)
 void Amf0Serializer::writeECMAArray
 (
 	IAMFWriter& writer,
-	Span<const AMFElement> elems,
+	Span<const AMF0Element> elems,
 	size_t size
 )
 {
@@ -368,7 +368,7 @@ void Amf0Serializer::writeTypedObject
 (
 	IAMFWriter& writer,
 	const tiny_string& name,
-	Span<const AMFElement> elems
+	Span<const AMF0Element> elems
 )
 {
 	writer.writeUInt8(AMF0TypeMarker::TypedObject);
@@ -456,7 +456,7 @@ LSO Amf0Serializer::makeLSO(const tiny_string& name)
 void Amf0ObjectSerializer::addElem
 (
 	const tiny_string& name,
-	const AMFValue& val,
+	const AMF0Value& val,
 	bool incRef
 )
 {
@@ -471,7 +471,7 @@ void Amf0ObjectSerializer::commit(const tiny_string& name)
 void Amf0ArraySerializer::addElem
 (
 	const tiny_string& name,
-	const AMFValue& val,
+	const AMF0Value& val,
 	bool incRef
 )
 {

@@ -54,11 +54,11 @@ private:
 	AMF0Value parseXML(Span<const uint8_t>& data);
 	AMF0Value parseTypedObject(Span<const uint8_t>& data);
 	AMFValue parseAMF3Value(Span<const uint8_t>& data);
-	std::vector<AMFElement> parseArrayElem(Span<const uint8_t>& data);
+	std::vector<AMF0Element> parseArrayElem(Span<const uint8_t>& data);
 public:
-	AMFValue parseValue(Span<const uint8_t>& data);
-	AMFElement parseElement(Span<const uint8_t>& data);
-	std::vector<AMFElement> parseBody(Span<const uint8_t>& data);
+	AMF0Value parseValue(Span<const uint8_t>& data);
+	AMF0Element parseElement(Span<const uint8_t>& data);
+	std::vector<AMF0Element> parseBody(Span<const uint8_t>& data);
 	static tiny_string parseString(Span<const uint8_t>& data);
 };
 
@@ -86,7 +86,7 @@ protected:
 	virtual void addElem
 	(
 		const tiny_string& name,
-		const AMFValue& val,
+		const AMF0Value& val,
 		bool incRef = true
 	) = 0;
 
@@ -111,7 +111,7 @@ protected:
 class Amf0Serializer : public Amf0SerializerBase
 {
 private:
-	std::vector<AMFElement> elems;
+	std::vector<AMF0Element> elems;
 	uint16_t curRef;
 	tsl::ordered_map<void*, uint16_t> refs;
 
@@ -122,14 +122,14 @@ private:
 	static void writeObject
 	(
 		IAMFWriter& writer,
-		Span<const AMFElement> elems
+		Span<const AMF0Element> elems
 	);
 
 	static void writeRef(IAMFWriter& writer, uint16_t ref);
 	static void writeECMAArray
 	(
 		IAMFWriter& writer,
-		Span<const AMFElement> elems,
+		Span<const AMF0Element> elems,
 		size_t size
 	);
 
@@ -154,7 +154,7 @@ private:
 	(
 		IAMFWriter& writer,
 		const tiny_string& name,
-		Span<const AMFElement> elems
+		Span<const AMF0Element> elems
 	);
 
 	static void writeAMF3Value(IAMFWriter& writer, const AMF3Value& val);
@@ -171,7 +171,7 @@ protected:
 	void addElem
 	(
 		const tiny_string& name,
-		const AMFValue& val,
+		const AMF0Value& val,
 		bool incRef = true
 	) override;
 public:
@@ -183,7 +183,7 @@ class Amf0ObjectSerializer : public Amf0SerializerBase
 {
 	using Base = Amf0SerializerBase;
 private:
-	std::vector<AMFElement> elems;
+	std::vector<AMF0Element> elems;
 	Base& parent;
 protected:
 	uint16_t makeRef() override { return parent.makeRef(); }
@@ -200,7 +200,7 @@ protected:
 	void addElem
 	(
 		const tiny_string& name,
-		const AMFValue& val,
+		const AMF0Value& val,
 		bool incRef = true
 	) override;
 public:
@@ -212,7 +212,7 @@ class Amf0ArraySerializer : public Amf0SerializerBase
 {
 	using Base = Amf0SerializerBase;
 private:
-	std::vector<AMFElement> elems;
+	std::vector<AMF0Element> elems;
 	Base& parent;
 protected:
 	uint16_t makeRef() override { return parent.makeRef(); }
@@ -229,7 +229,7 @@ protected:
 	void addElem
 	(
 		const tiny_string& name,
-		const AMFValue& val,
+		const AMF0Value& val,
 		bool incRef = true
 	) override;
 public:

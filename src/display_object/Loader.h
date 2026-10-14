@@ -75,7 +75,7 @@ public:
 	(
 		AVM1Activation& _act,
 		_GC<AVM1MovieClipRef> _target,
-		_NGC<AVM1Object> _broadcaster
+		_NGC<AVM1MovieClipLoader> _broadcaster
 	) :
 	LoaderData(Type::AVM1),
 	act(_act),

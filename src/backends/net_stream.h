@@ -90,22 +90,30 @@ public:
 
 	_NGC<AVM1NetStream> getAVM1Obj() const
 	{
-		return isAVM1() ? avm1Obj : NullGc;
+		if (isAVM1())
+			return avm1Obj;
+		return NullGc;
 	}
 
 	_NGC<AVM1NetStream> getAVM1Obj()
 	{
-		return isAVM1() ? avm1Obj : NullGc;
+		if (isAVM1())
+			return avm1Obj;
+		return NullGc;
 	}
 
 	_NR<ASNetStream> getASObj() const
 	{
-		return isAVM2() ? asObj : NullRef;
+		if (isAVM2())
+			return asObj;
+		return NullRef;
 	}
 
 	_NR<ASNetStream> getASObj()
 	{
-		return isAVM2() ? asObj : NullRef;
+		if (isAVM2())
+			return asObj;
+		return NullRef;
 	}
 };
 

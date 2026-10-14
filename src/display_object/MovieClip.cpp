@@ -774,7 +774,7 @@ uint16_t MovieClip::getFramesLoaded() const
 	return std::min(frameContainer->getFramesLoaded(), 1);
 }
 
-Span<const Scene> MovieClip::getScenes() const
+std::vector<Scene> MovieClip::getScenes() const
 {
 	if (frameContainer == nullptr)
 		return {};

@@ -95,7 +95,7 @@ public:
 	const tiny_string& getURL() const { return url; }
 	size_t getBytesLoadedPublic() const { return bytesLoadedPublic; }
 	Span<uint8_t> getBytes();
-	Span<uint8_t> getBytesData() const { return makeSpan(bytesData); }
+	Span<const uint8_t> getBytesData() const { return makeSpan(bytesData); }
 	_NR<ApplicationDomain> getAppDomain() const { return appDomain; }
 	_NR<SecurityDomain> getSecDomain() const { return secDomain; }
 	_NR<EventDispatcher> getSharedEvents() const { return sharedEvents; }

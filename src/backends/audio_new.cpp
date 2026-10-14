@@ -76,7 +76,7 @@ mixingStarted(false),
 isDone(false),
 curVolume(1),
 unmuteVolume(1),
-playedtime(_playedtime),
+playedTime(_playedTime),
 mixerChannel(-1)
 {
 }

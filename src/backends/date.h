@@ -236,7 +236,7 @@ public:
 		(
 			hours * nsPerHour +
 			minutes * nsPerMin +
-			seconds * nsPerSec +
+			seconds * TimeSpec::nsPerSec +
 			nsecs
 		);
 	}

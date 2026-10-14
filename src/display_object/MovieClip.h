@@ -229,7 +229,7 @@ public:
 		FLAG_GETTER_SUFFIX(suffix, flag); \
 		FLAG_SETTER_SUFFIX_NO_ARG(suffix, flag, val)
 
-	#define FLAG_GETTER_SETTER_NO_ARG(flag) \
+	#define FLAG_GETTER_SETTER_NO_ARG(flag, val) \
 		FLAG_GETTER_SETTER_PREFIX_NO_ARG(get, flag, val)
 
 	FLAG_GETTER_SETTER_PREFIX_NO_ARG(is, Initialized, true);
@@ -287,7 +287,7 @@ public:
 	std::vector<tiny_string> getCurrentLabels() const;
 	uint16_t getTotalFrames() const { return totalFrames; }
 	uint16_t getFramesLoaded() const;
-	Span<const Scene> getScenes() const;
+	std::vector<Scene> getScenes() const;
 	Scene* getCurrentScene() const;
 	bool getIsPlaying() const { return !state.stop_FP; }
 	size_t getBytesTotal() const;

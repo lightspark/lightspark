@@ -186,8 +186,8 @@ struct Rect
 {
 	using VecType = Vector2Tmpl<T>;
 	static constexpr T invalidVal = Coord<T>::invalid;
-	static constexpr VecType invPoint = { invalidVal, invalidVal };
-	static constexpr Rect invalid() { return { invPoint, invPoint }; }
+	static constexpr VecType invPoint() { return VecType(invalidVal, invalidVal); }
+	static constexpr Rect invalid() { return { invPoint(), invPoint() }; }
 	static constexpr Rect zero() { return { VecType(), VecType() }; }
 
 	VecType min;

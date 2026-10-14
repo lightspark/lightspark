@@ -28,7 +28,9 @@
 #include <vector>
 
 #include "backends/geometry.h"
+#include "backends/graphics.h"
 #include "swftypes.h"
+#include "threading.h"
 
 // Based on Ruffle's `display_object::{TDisplayObject,Child}Container`.
 
@@ -126,12 +128,12 @@ public:
 	void markAsChanged();
 	void markBoundsRectDirty() { boundsRectVisibleDirty = true; }
 	void markBoundsRectDirtyChildren();
-	void cloneDisplayList(std::vector<DisplayObject&>& displayListCopy) const
+	void cloneDisplayList(std::vector<DisplayObjectRef>& displayListCopy) const
 	{
 		displayListCopy = cloneDisplayList();
 	}
 
-	std::vector<DisplayObject&> cloneDisplayList() const;
+	std::vector<DisplayObjectRef> cloneDisplayList() const;
 	bool isEmpty() const { return dynamicDisplayList.empty(); }
 	bool hasChildAt(int32_t depth) const;
 	// this does not test if a DisplayObject exists at the provided depth

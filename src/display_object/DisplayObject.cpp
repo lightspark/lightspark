@@ -1232,7 +1232,7 @@ void DisplayObject::avm1Unload()
 DisplayObject* DisplayObject::getAVM2Root() const
 {
 	if (isRoot() || (parent != nullptr && !parent->isAS3()))
-		return this;
+		return const_cast<DisplayObject*>(this);
 	return parent != nullptr ? parent->getAVM2Root() : nullptr;
 }
 
@@ -1263,7 +1263,7 @@ asAtom DisplayObject::toASAtomOrNull() const
 DisplayObject& DisplayObject::getAVM1Stage() const
 {
 	if (parent == nullptr)
-		return this;
+		return const_cast<DisplayObject&>(*this);
 
 	if (parent->is<Loader>() || parent->is<Stage>())
 		return parent;

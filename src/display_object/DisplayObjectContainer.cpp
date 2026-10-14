@@ -395,10 +395,10 @@ void DisplayObjectContainer::checkClipDepth()
 	}
 }
 
-std::vector<DisplayObject&> DisplayObjectContainer::cloneDisplayList() const
+std::vector<DisplayObjectRef> DisplayObjectContainer::cloneDisplayList() const
 {
 	Locker l(mutexDisplayList);
-	std::vector<DisplayObject&> ret(dynamicDisplayList);
+	std::vector<DisplayObjectRef> ret(dynamicDisplayList);
 	return ret;
 }
 

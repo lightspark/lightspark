@@ -34,6 +34,8 @@
 #include "smartrefs.h"
 #include "swftypes.h"
 #include "tiny_string.h"
+#include "utils/enum.h"
+#include "utils/optional.h"
 #include "utils/span.h"
 
 // Based on Ruffle's `avm1::display_object::DisplayObject`.
@@ -42,23 +44,24 @@ namespace lightspark
 {
 
 union asAtom;
-class AVM1Value;
-class AVM1Object;
 class ASObject;
+class AVM1Activation;
+class AVM1Object;
+class AVM1Value;
 class BitmapContainer;
 struct BitmapContainerRenderData;
 class CachedSurface;
+class DisplayObject;
 class DisplayObjectContainer;
 class Filter;
 class InvalidateQueue;
 class LoaderInfo;
 class Matrix3D;
-template<typename T>
-class Optional;
 class RenderContext;
 class RootMovieClip;
 class SWFMovie;
 class Stage;
+class TextField;
 
 class DisplayObject
 {
@@ -274,7 +277,7 @@ public:
 		Optional<const tiny_string&> _name = {}
 	);
 
-	bool hasFlag(const Flags& flag) const { return flags & flag; }
+	bool hasFlag(const Flags& flag) const { return bool(flags & flag); }
 	void setFlag(const Flags& flag, bool val)
 	{
 		if (val)
@@ -318,7 +321,7 @@ public:
 
 	number_t getRotaion() const;
 	void setRotation(number_t angle);
-	number_t getScaleX() const
+	number_t getScaleX() const;
 	void setScaleX(number_t val);
 	number_t getScaleY() const;
 	void setScaleY(number_t val);

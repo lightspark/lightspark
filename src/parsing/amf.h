@@ -34,10 +34,12 @@ class AMFValue;
 class AMF0Value;
 class AMF3Value;
 
-template<typename T = AMFValue>;
-using AMFElement = std::pair<tiny_string, T>;
-using AMF0Element = AMFElement<AMF0Value>;
-using AMF3Element = AMFElement<AMF3Value>;
+template<typename T = AMFValue>
+using AMFElem = std::pair<tiny_string, T>;
+using AMFElement = AMFElem<>;
+using AMF0Element = AMFElem<AMF0Value>;
+using AMF3Element = AMFElem<AMF3Value>;
+using number_t = double;
 
 enum class AMF0TypeMarker : uint8_t
 {
@@ -65,21 +67,13 @@ enum class AMF0TypeMarker : uint8_t
 struct AMF0Null {};
 struct AMF0Undefined {};
 struct AMF0Unsupported {};
-struct AMF0Object
-{
-	Span<const AMFElement> elems;
-};
 
 struct AMF0ECMAArray
 {
 	size_t size;
-	std::vector<AMFElement> elems;
+	std::vector<AMF0Element> elems;
 
-	AMF0ECMAArray
-	(
-		Span<const AMFElement> _elems,
-		size_t _size
-	) : size(_size), elems(_elems.begin(), _elems.end()) {}
+	AMF0ECMAArray(Span<AMF0Element> _elems, size_t _size);
 };
 
 struct AMF0Date
@@ -96,13 +90,13 @@ struct AMF0XML
 struct AMF0TypedObject
 {
 	tiny_string name;
-	std::vector<AMFElement> elems;
+	std::vector<AMF0Element> elems;
 
 	AMF0TypedObject
 	(
-		const tiny_string& _name
-		Span<const AMFElement> _elems
-	) : name(_name), elems(_elems.begin(), _elems.end()) {}
+		const tiny_string& _name,
+		Span<AMF0Element> _elems
+	);
 };
 
 class AMF0Value
@@ -132,7 +126,7 @@ private:
 		number_t num;
 		bool _bool;
 		tiny_string str;
-		std::vector<AMFElement> obj;
+		std::vector<AMF0Element> obj;
 		uint16_t ref;
 		AMF0ECMAArray arr;
 		std::vector<AMF0Value> strictArr;
@@ -149,34 +143,18 @@ public:
 	type(Type::String),
 	str(_str) {}
 
-	AMF0Value(Span<const AMFElement> _obj) :
-	type(Type::Object),
-	obj(_obj.begin(), _obj.end()) {}
-
+	AMF0Value(Span<const AMF0Element> _obj);
 	AMF0Value(uint16_t _ref) : type(Type::Ref), ref(_ref) {}
-	AMF0Value
-	(
-		Span<const AMFElement> elems,
-		size_t size
-	) : type(Type::ECMAArray), arr(elems, size) {}
-
-	AMF0Value(Span<const AMF0Value> elems) :
-	type(Type::StrictArray),
-	strictArr(elems.begin(), elems.end()) {}
-
+	AMF0Value(Span<const AMF0Element> elems, size_t size);
+	AMF0Value(Span<const AMF0Value> elems);
 	AMF0Value
 	(
 		number_t ms,
 		uint16_t timeZone
-	) : type(Type::Date), date(ms, timeZone) {}
+	) : type(Type::Date), date({ms, timeZone}) {}
 
 	AMF0Value(const AMF0XML& xml) : type(Type::XML), str(xml.data) {}
-	AMF0Value
-	(
-		const tiny_string& name,
-		Span<const AMFElement> elems
-	) : type(Type::TypedObject), typedObj(name, elems) {}
-
+	AMF0Value(const tiny_string& name, Span<const AMF0Element> elems);
 	AMF0Value(_R<AMF3Value> val) : type(Type::AMF3), amf3Val(val) {}
 
 	~AMF0Value();
@@ -185,6 +163,52 @@ public:
 	template<typename V>
 	constexpr auto visit(V&& visitor) const;
 };
+
+struct AMF0Object
+{
+	Span<AMF0Element> elems;
+};
+
+AMF0ECMAArray::AMF0ECMAArray(Span<const AMF0Element> _elems, size_t _size) :
+size(_size),
+elems(_elems.begin(), _elems.end())
+{
+}
+
+AMF0TypedObject::AMF0TypedObject
+(
+	const tiny_string& _name,
+	Span<const AMF0Element> _elems
+) : name(_name), elems(_elems.begin(), _elems.end())
+{
+}
+
+
+AMF0Value::AMF0Value(Span<const AMF0Element> _obj) : type(Type::Object), obj
+(
+	_obj.begin(),
+	_obj.end()
+)
+{
+}
+
+AMF0Value::AMF0Value(Span<const AMF0Element> elems, size_t size) :
+type(Type::ECMAArray),
+arr(elems, size)
+{
+}
+
+AMF0Value::AMF0Value(Span<const AMF0Value> elems) :
+type(Type::StrictArray),
+strictArr(elems.begin(), elems.end())
+{
+}
+
+AMF0Value::AMF0Value(const tiny_string& name, Span<const AMF0Element> elems) :
+type(Type::TypedObject),
+typedObj(name, elems)
+{
+}
 
 enum class AMF3TypeMarker : uint8_t
 {
@@ -225,18 +249,15 @@ struct AMF3Date
 struct AMF3Array
 {
 	size_t id;
-	std::vector<AMFElement> elems;
+	std::vector<AMF3Element> elems;
 	std::vector<AMF3Value> denseElems;
 
 	AMF3Array
 	(
 		size_t _id,
-		Span<const AMFElement> _elems,
-		Span<const AMF3Value> _denseElems
-	) :
-	id(_id),
-	elems(_elems.begin(), _elems.end()),
-	denseElems(_denseElems.begin(), _denseElems.end()) {}
+		Span<AMF3Element> _elems,
+		Span<AMF3Value> _denseElems
+	);
 };
 
 struct AMF3DenseArray
@@ -244,87 +265,50 @@ struct AMF3DenseArray
 	size_t id;
 	std::vector<AMF3Value> elems;
 
-	AMF3Array
-	(
-		size_t _id,
-		Span<const AMF3Value> _elems
-	) : id(_id), elems(_elems.begin(), _elems.end()) {}
+	AMF3DenseArray(size_t _id, Span<AMF3Value> _elems);
 };
 
 struct AMF3Object
 {
 	size_t id;
 	TraitsRef traits;
-	std::vector<AMFElement> props;
+	std::vector<AMF3Element> props;
 
 	AMF3Object
 	(
 		size_t _id,
 		const TraitsRef& _traits,
-		Span<const AMFElement> _props
-	) :
-	id(_id),
-	traits(_traits),
-	props(_props.begin(), _props.end()) {}
+		Span<AMF3Element> _props
+	);
 };
 
 struct AMF3CustomObject : AMF3Object
 {
-	std::vector<AMFElement> customProps;
+	std::vector<AMF3Element> customProps;
 
-	AMF3Object
+	AMF3CustomObject
 	(
 		size_t _id,
 		const TraitsRef& _traits,
-		Span<const AMFElement> _props,
-		Span<const AMFElement> _customProps,
-	) : AMF3Object(_id, _traits, _props), customProps
-	(
-		_customProps.begin(),
-		_customProps.end()
-	) {}
+		Span<AMF3Element> _props,
+		Span<AMF3Element> _customProps,
+	);
 };
 
 template<typename T>
 struct AMF3Vec
 {
+	static constexpr AMF3TypeMarker getTypeMarker();
 	static constexpr AMF3TypeMarker typeMarker = getTypeMarker();
 
 	std::vector<T> elems;
 	bool fixedLen;
 
-	AMF3Vec(Span<const T> _elems, bool _fixedLen) : elems
+	AMF3Vec(Span<T> _elems, bool _fixedLen) : elems
 	(
 		_elems.begin(),
 		_elems.end()
 	), fixedLen(_fixedLen) {}
-
-	static constexpr AMF3TypeMarker getTypeMarker();
-};
-
-template<>
-struct AMF3Vec<AMF3Value>
-{
-	static constexpr AMF3TypeMarker typeMarker = getTypeMarker();
-
-	size_t id;
-	std::vector<_R<AMF3Value>> elems;
-	bool fixedLen;
-
-	AMF3Vec
-	(
-		size_t _id,
-		Span<const _R<AMF3Value>> _elems,
-		bool _fixedLen
-	) :
-	id(_id),
-	elems(_elems.begin(), _elems.end()),
-	fixedLen(_fixedLen) {}
-
-	static constexpr AMF3TypeMarker getTypeMarker()
-	{
-		return AMF3TypeMarker::VectorObject;
-	}
 };
 
 template<>
@@ -358,15 +342,7 @@ struct AMF3Dict
 	std::vector<DictPair> elems;
 	bool weakKeys;
 
-	AMFDict
-	(
-		size_t _id,
-		Span<const DictPair> _elems,
-		bool _weakKeys
-	) :
-	id(_id),
-	elems(_elems.begin(), _elems.end()),
-	weakKeys(_weakKeys) {}
+	AMF3Dict(size_t _id, Span<DictPair> _elems, bool _weakKeys);
 };
 
 class AMF3Value : public RefCountable
@@ -438,67 +414,55 @@ public:
 	AMF3Value
 	(
 		size_t id,
-		Span<const AMFElement> elems,
-		Span<const AMF3Value> denseElems
-	) : type(Type::Array), arr(id, elems, denseElems) {}
+		Span<AMF3Element> elems,
+		Span<AMF3Value> denseElems
+	);
 
+	AMF3Value(size_t id, Span<AMF3Value> elems);
 	AMF3Value
 	(
 		size_t id,
-		Span<const AMF3Value> elems
-	) : type(Type::DenseArray), denseArr(id, elems) {}
+		const TraitRef& traits,
+		Span<AMF3Element> props
+	);
 
 	AMF3Value
 	(
 		size_t id,
 		const TraitRef& traits,
-		Span<const AMFElement> props
-	) : type(Type::Object), obj(id, traits, props) {}
+		Span<AMF3Element> props,
+		Span<AMF3Element> customProps
+	);
 
-	AMF3Value
-	(
-		size_t id,
-		const TraitRef& traits,
-		Span<const AMFElement> props,
-		Span<const AMFElement> customProps
-	) :
-	type(Type::CustomObj),
-	customObj(id, traits, props, customProps) {}
-
-	AMF3Value(Span<const uint8_t> data) :
+	AMF3Value(Span<uint8_t> data) :
 	type(Type::ByteArray),
 	byteArr(data.begin(), data.end()) {}
 
 	AMF3Value
 	(
-		Span<const int32_t> elems,
+		Span<int32_t> elems,
 		bool fixedLen
 	) : type(Type::VectorInt), intVec(elems, fixedLen) {}
 
 	AMF3Value
 	(
-		Span<const uint32_t> elems,
+		Span<uint32_t> elems,
 		bool fixedLen
 	) : type(Type::VectorUInt), uintVec(elems, fixedLen) {}
 
 	AMF3Value
 	(
-		Span<const number_t> elems,
+		Span<number_t> elems,
 		bool fixedLen
 	) : type(Type::VectorNumber), numVec(elems, fixedLen) {}
 
-	AMF3Value
-	(
-		Span<const _R<AMF3Value>> elems,
-		bool fixedLen
-	) : type(Type::VectorObject), objVec(id, elems, fixedLen) {}
-
+	AMF3Value(size_t id, Span<_R<AMF3Value>> elems, bool fixedLen);
 	AMF3Value
 	(
 		size_t id,
-		Span<const AMF3Dict::DictPair> elems,
+		Span<AMF3Dict::DictPair> elems,
 		bool weakKeys
-	) : type(Type::Dict), dict(id, elems, weakKeys) {}
+	);
 
 	AMF3Value(size_t _ref) : type(Type::Ref), ref(_ref) {}
 
@@ -508,6 +472,134 @@ public:
 	template<typename V>
 	constexpr auto visit(V&& visitor) const;
 };
+
+template<>
+struct AMF3Vec<AMF3Value>
+{
+	static constexpr AMF3TypeMarker typeMarker = getTypeMarker();
+
+	size_t id;
+	std::vector<_R<AMF3Value>> elems;
+	bool fixedLen;
+
+	AMF3Vec
+	(
+		size_t _id,
+		Span<_R<AMF3Value>> _elems,
+		bool _fixedLen
+	) :
+	id(_id),
+	elems(_elems.begin(), _elems.end()),
+	fixedLen(_fixedLen) {}
+
+	static constexpr AMF3TypeMarker getTypeMarker()
+	{
+		return AMF3TypeMarker::VectorObject;
+	}
+};
+
+AMF3Array::AMF3Array
+(
+	size_t _id,
+	Span<AMF3Element> _elems,
+	Span<AMF3Value> _denseElems
+) :
+id(_id),
+elems(_elems.begin(), _elems.end()),
+denseElems(_denseElems.begin(), _denseElems.end())
+{
+}
+
+AMF3DenseArray::AMF3DenseArray(size_t _id, Span<AMF3Value> _elems) :
+id(_id),
+elems(_elems.begin(), _elems.end())
+{
+}
+
+AMF3Object::AMF3Object
+(
+	size_t _id,
+	const TraitsRef& _traits,
+	Span<AMF3Element> _props
+) :
+id(_id),
+traits(_traits),
+props(_props.begin(), _props.end())
+{
+}
+
+AMF3CustomObject::AMF3CustomObject
+(
+	size_t _id,
+	const TraitsRef& _traits,
+	Span<AMF3Element> _props,
+	Span<AMF3Element> _customProps,
+) : AMF3Object(_id, _traits, _props), customProps
+(
+	_customProps.begin(),
+	_customProps.end()
+)
+{
+}
+
+AMF3Dict::AMF3Dict(size_t _id, Span<DictPair> _elems, bool _weakKeys) :
+id(_id),
+elems(_elems.begin(), _elems.end()),
+weakKeys(_weakKeys)
+{
+}
+
+AMF3Value::AMF3Value
+(
+	size_t id,
+	Span<AMF3Element> elems,
+	Span<AMF3Value> denseElems
+) : type(Type::Array), arr(id, elems, denseElems)
+{
+}
+
+AMF3Value::AMF3Value(size_t id, Span<AMF3Value> elems) :
+type(Type::DenseArray),
+denseArr(id, elems)
+{
+}
+
+AMF3Value::AMF3Value
+(
+	size_t id,
+	const TraitRef& traits,
+	Span<AMF3Element> props
+) : type(Type::Object), obj(id, traits, props)
+{
+}
+
+AMF3Value::AMF3Value
+(
+	size_t id,
+	const TraitRef& traits,
+	Span<AMF3Element> props,
+	Span<AMF3Element> customProps
+) : type(Type::CustomObj), customObj(id, traits, props, customProps)
+{
+}
+
+AMF3Value::AMF3Value
+(
+	size_t id,
+	Span<_R<AMF3Value>> elems,
+	bool fixedLen
+) : type(Type::VectorObject), objVec(id, elems, fixedLen)
+{
+}
+
+AMF3Value::AMF3Value
+(
+	size_t id,
+	Span<AMF3Dict::DictPair> elems,
+	bool weakKeys
+) : type(Type::Dict), dict(id, elems, weakKeys)
+{
+}
 
 class AMFValue
 {
@@ -556,7 +648,7 @@ AMF0Value::AMF0Value(const AMF0Value& other) : type(other.type)
 		case Type::Object:
 			new (&obj) std::vector<AMF0Element>(other.obj);
 			break;
-		case Type::Ref: ref = other.ref;
+		case Type::Ref: ref = other.ref; break;
 		case Type::ECMAArray:
 			new (&arr) AMF0ECMAArray(other.arr);
 			break;
@@ -566,7 +658,7 @@ AMF0Value::AMF0Value(const AMF0Value& other) : type(other.type)
 				AMF0Value
 			>(other.strictArr);
 			break;
-		case Type::Date: date = other.date;
+		case Type::Date: date = other.date; break;
 		case Type::TypedObject:
 			new (&typedObj) AMF0TypedObject(other.typedObj);
 			break;
@@ -582,9 +674,9 @@ AMF0Value::~AMF0Value()
 	{
 		case Type::XML:
 		case Type::String: str.~tiny_string(); break;
-		case Type::Object: obj.~vector; break;
+		case Type::Object: obj.~vector(); break;
 		case Type::ECMAArray: arr.~AMF0ECMAArray(); break;
-		case Type::StrictArray: strictArr.~vector; break;
+		case Type::StrictArray: strictArr.~vector(); break;
 		case Type::TypedObject: typedObj.~AMF0TypedObject(); break;
 		case Type::AMF3: amf3Val.~_R(); break;
 	}

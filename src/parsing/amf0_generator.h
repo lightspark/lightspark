@@ -53,7 +53,7 @@ private:
 	AMF0Value parseLongString(Span<const uint8_t>& data);
 	AMF0Value parseXML(Span<const uint8_t>& data);
 	AMF0Value parseTypedObject(Span<const uint8_t>& data);
-	AMFValue parseAMF3Value(Span<const uint8_t>& data);
+	AMF0Value parseAMF3Value(Span<const uint8_t>& data);
 	std::vector<AMF0Element> parseArrayElem(Span<const uint8_t>& data);
 public:
 	AMF0Value parseValue(Span<const uint8_t>& data);
@@ -80,6 +80,10 @@ public:
 		uint16_t
 	>;
 protected:
+	friend class Amf0ArraySerializer;
+	friend class Amf0ObjectSerializer;
+	friend class Amf0Serializer;
+
 	virtual uint16_t makeRef() = 0;
 	virtual Optional<uint16_t> tryGetRef(void* ptr) const  = 0;
 	virtual void addRef(void* ptr, uint16_t ref)  = 0;
@@ -106,6 +110,8 @@ protected:
 	);
 
 	void writeXML(const tiny_string& name, const tiny_string& str);
+public:
+	virtual ~Amf0SerializerBase() {}
 };
 
 class Amf0Serializer : public Amf0SerializerBase

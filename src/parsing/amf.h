@@ -23,6 +23,7 @@
 #include <cstdint>
 #include <vector>
 
+#include "exceptions.h"
 #include "smartrefs.h"
 #include "tiny_string.h"
 #include "utils/span.h"
@@ -40,6 +41,40 @@ using AMFElement = AMFElem<>;
 using AMF0Element = AMFElem<AMF0Value>;
 using AMF3Element = AMFElem<AMF3Value>;
 using number_t = double;
+
+class IAMFWriter
+{
+public:
+	virtual ~IAMFWriter() {}
+	virtual void writeUInt8(uint8_t val) = 0;
+	virtual void writeUInt16(uint16_t val) = 0;
+	virtual void writeUInt32(uint32_t val) = 0;
+	virtual void writeUInt29(uint32_t val) = 0;
+	virtual void writeDouble(double val) = 0;
+	virtual void writeString(const tiny_string& str, bool useU32Size = false) = 0;
+	virtual void writeBytes(Span<const uint8_t> data) = 0;
+};
+
+class AMFException : public LightsparkException
+{
+public:
+	AMFException(const std::string& c) : LightsparkException(c) {}
+	const char* what() const throw()
+	{
+		return
+		(
+			cause.length() ?
+			cause.c_str() :
+			"Lightspark AMF parsing error"
+		);
+	}
+};
+
+enum class AMFVersion : uint8_t
+{
+	AMF0 = 0,
+	AMF3 = 3,
+};
 
 enum class AMF0TypeMarker : uint8_t
 {
@@ -73,7 +108,7 @@ struct AMF0ECMAArray
 	size_t size;
 	std::vector<AMF0Element> elems;
 
-	AMF0ECMAArray(Span<AMF0Element> _elems, size_t _size);
+	AMF0ECMAArray(Span<const AMF0Element> _elems, size_t _size);
 };
 
 struct AMF0Date
@@ -95,7 +130,7 @@ struct AMF0TypedObject
 	AMF0TypedObject
 	(
 		const tiny_string& _name,
-		Span<AMF0Element> _elems
+		Span<const AMF0Element> _elems
 	);
 };
 
@@ -135,6 +170,9 @@ private:
 		_R<AMF3Value> amf3Val;
 	};
 public:
+	static AMF0Value nullVal;
+	static AMF0Value undefinedVal;
+
 	AMF0Value(const AMF0Value& other);
 	AMF0Value(const Type& _type) : type(_type) {}
 	AMF0Value(number_t val) : type(Type::Number), num(val) {}
@@ -291,7 +329,7 @@ struct AMF3CustomObject : AMF3Object
 		size_t _id,
 		const TraitsRef& _traits,
 		Span<AMF3Element> _props,
-		Span<AMF3Element> _customProps,
+		Span<AMF3Element> _customProps
 	);
 };
 
@@ -309,6 +347,28 @@ struct AMF3Vec
 		_elems.begin(),
 		_elems.end()
 	), fixedLen(_fixedLen) {}
+};
+
+template<>
+struct AMF3Vec<AMF3Value>
+{
+	static constexpr auto typeMarker = AMF3TypeMarker::VectorObject;
+
+	size_t id;
+	std::vector<_R<AMF3Value>> elems;
+	bool fixedLen;
+
+	AMF3Vec
+	(
+		size_t _id,
+		Span<_R<AMF3Value>> _elems,
+		bool _fixedLen
+	) :
+	id(_id),
+	elems(_elems.begin(), _elems.end()),
+	fixedLen(_fixedLen) {}
+
+	static constexpr AMF3TypeMarker getTypeMarker() { return typeMarker; }
 };
 
 template<>
@@ -473,31 +533,6 @@ public:
 	constexpr auto visit(V&& visitor) const;
 };
 
-template<>
-struct AMF3Vec<AMF3Value>
-{
-	static constexpr AMF3TypeMarker typeMarker = getTypeMarker();
-
-	size_t id;
-	std::vector<_R<AMF3Value>> elems;
-	bool fixedLen;
-
-	AMF3Vec
-	(
-		size_t _id,
-		Span<_R<AMF3Value>> _elems,
-		bool _fixedLen
-	) :
-	id(_id),
-	elems(_elems.begin(), _elems.end()),
-	fixedLen(_fixedLen) {}
-
-	static constexpr AMF3TypeMarker getTypeMarker()
-	{
-		return AMF3TypeMarker::VectorObject;
-	}
-};
-
 AMF3Array::AMF3Array
 (
 	size_t _id,
@@ -533,7 +568,7 @@ AMF3CustomObject::AMF3CustomObject
 	size_t _id,
 	const TraitsRef& _traits,
 	Span<AMF3Element> _props,
-	Span<AMF3Element> _customProps,
+	Span<AMF3Element> _customProps
 ) : AMF3Object(_id, _traits, _props), customProps
 (
 	_customProps.begin(),
@@ -665,6 +700,7 @@ AMF0Value::AMF0Value(const AMF0Value& other) : type(other.type)
 		case Type::AMF3:
 			new (&amf3Val) _R<AMF3Value>(other.amf3Val);
 			break;
+		default: break;
 	}
 }
 
@@ -679,6 +715,7 @@ AMF0Value::~AMF0Value()
 		case Type::StrictArray: strictArr.~vector(); break;
 		case Type::TypedObject: typedObj.~AMF0TypedObject(); break;
 		case Type::AMF3: amf3Val.~_R(); break;
+		default: break;
 	}
 }
 
@@ -698,7 +735,7 @@ constexpr auto AMF0Value::visit(V&& visitor) const
 		case Type::StrictArray: return visitor(makeSpan(strictArr));
 		case Type::Date: return visitor(date);
 		case Type::Unsupported: return visitor(AMF0Unsupported());
-		case Type::XML: return visitor(AMF0XML(str));
+		case Type::XML: return visitor(AMF0XML { str });
 		case Type::TypedObject: return visitor(typedObj);
 		case Type::AMF3: return visitor(*amf3Val);
 	}
@@ -739,6 +776,7 @@ AMF3Value::AMF3Value(const AMF3Value& other) : type(other.type)
 			new (&objVec) AMF3Vec<AMF3Value>(other.objVec);
 			break;
 		case Type::Dict: new (&dict) AMF3Dict(other.dict); break;
+		default: break;
 	}
 }
 
@@ -759,6 +797,7 @@ AMF3Value::~AMF3Value()
 		case Type::VectorNumber: numVec.~AMF3Vec(); break;
 		case Type::VectorObject: objVec.~AMF3Vec(); break;
 		case Type::Dict: dict.~AMF3Dict(); break;
+		default: break;
 	}
 
 }

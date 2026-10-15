@@ -163,6 +163,17 @@ std::false_type isIterableImpl(...);
 template<typename T>
 using IsIterable = decltype(isIterableImpl<T>(0));
 
+template<typename T, typename U>
+struct CVOfImpl { using type = RemoveCV<U>; };
+template<typename T, typename U>
+struct CVOfImpl<const T, U> { using type = const RemoveCV<U>; };
+template<typename T, typename U>
+struct CVOfImpl<volatile T, U> { using type = volatile RemoveCV<U>; };
+template<typename T, typename U>
+struct CVOfImpl<const volatile T, U> { using type = const volatile RemoveCV<U>; };
+template<typename T, typename U>
+using CVOf = typename CVOfImpl<T, U>::type;
+
 template<typename T>
 struct Neg : BoolConstant<!T::value> {};
 

@@ -155,9 +155,9 @@ struct IsValidElemType : std::false_type {};
 template<typename T, typename E>
 struct IsValidElemType<T, E, EnableIf
 <
-	!IsSame<RemoveCV<DataT<T>>, void>>::value &&
+	!IsSame<RemoveCV<DataT<T>>, void>::value &&
 	std::is_convertible<RemovePtr<DataT<T>> (*)[], E (*)[]>::value
-> : std::true_type {};
+>> : std::true_type {};
 
 template<typename, typename = size_t>
 struct IsComplete : std::false_type {};
@@ -180,6 +180,16 @@ public:
 	using ConstRef = const T&;
 	using Iter = Ptr;
 	using RevIter = std::reverse_iterator<Iter>;
+
+	template<typename U>
+	using AsSpan = Span<CVOf<T, U>,
+	(
+		N != dynExtent ?
+		(N * sizeof(T)) / sizeof(U) :
+		dynExtent
+	)>;
+
+	using ByteSpan = AsSpan<uint8_t>;
 private:
 	static_assert
 	(
@@ -223,7 +233,7 @@ private:
 
 		// Perform the little endian read by shifting in bytes to the
 		// left, which is both portable, and efficient.
-		(void)std::initializer_list<int> { (ret |= *it++ << (Is * CHAR_BIT), 0)... };
+		(void)std::initializer_list<int> { (ret |= ValueType(*it++) << (Is * CHAR_BIT), 0)... };
 		return ret;
 	}
 
@@ -243,7 +253,7 @@ private:
 
 		// Perform the big endian read by shifting in bytes to the left,
 		// which is both portable, and efficient.
-		(void)std::initializer_list<int> { (ret |= *it++ << (Is * CHAR_BIT), 0)... };
+		(void)std::initializer_list<int> { (ret |= ValueType(*it++) << (Is * CHAR_BIT), 0)... };
 		return ret;
 	}
 public:
@@ -457,7 +467,7 @@ public:
 		U,
 		ValueType
 	>::value, bool> = false>
-	constexpr U& atAs(SizeType i) const
+	constexpr CVOf<T, U>& atAs(SizeType i) const
 	{
 		auto byteIdx = i * sizeof(T);
 		if ((byteIdx / sizeof(U)) >= getSizeAs<U>())
@@ -474,8 +484,8 @@ public:
 	//
 	// NOTE: The index read is in terms of `T`, not `U`, but shouldn't
 	// perform an unaligned read, due to reading it out as bytes.
-	template<typename U, EnableIf<IsArith<U>::value, bool> = false>
-	constexpr U atLE(SizeType idx) const
+	template<typename U, EnableIf<IsInt<U>::value, bool> = false>
+	constexpr CVOf<T, U> atLE(SizeType idx) const
 	{
 		auto byteIdx = idx * sizeof(T);
 		if ((byteIdx / sizeof(U)) >= getSizeAs<U>())
@@ -488,18 +498,28 @@ public:
 		return subSpan(idx, size).template as<U>().atLE(0);
 	}
 
-	template<typename U, EnableIf<IsSame<U, float>::value, bool> = false>
+	template<typename U, EnableIf<IsSame<RemoveCV<U>, float>::value, bool> = false>
 	constexpr float atLE(SizeType idx) const
 	{
-		auto ret = atLE<uint32_t>(idx);
-		return *static_cast<float*>(&ret);
+		union
+		{
+			uint32_t from;
+			float to;
+		} ret;
+		ret.from = atLE<uint32_t>(idx);
+		return ret.to;
 	}
 
-	template<typename U, EnableIf<IsSame<U, double>::value, bool> = false>
+	template<typename U, EnableIf<IsSame<RemoveCV<U>, double>::value, bool> = false>
 	constexpr double atLE(SizeType idx) const
 	{
-		auto ret = atLE<uint64_t>(idx);
-		return *static_cast<double*>(&ret);
+		union
+		{
+			uint64_t from;
+			double to;
+		} ret;
+		ret.from = atLE<uint64_t>(idx);
+		return ret.to;
 	}
 
 	// Performs a little endian read at the specified index.
@@ -525,8 +545,8 @@ public:
 	//
 	// NOTE: The index read is in terms of `T`, not `U`, but shouldn't
 	// perform an unaligned read, due to reading it out as bytes.
-	template<typename U, EnableIf<IsArith<U>::value, bool> = false>
-	constexpr U atBE(SizeType idx) const
+	template<typename U, EnableIf<IsInt<U>::value, bool> = false>
+	constexpr CVOf<T, U> atBE(SizeType idx) const
 	{
 		auto byteIdx = idx * sizeof(T);
 		if ((byteIdx / sizeof(U)) >= getSizeAs<U>())
@@ -539,18 +559,28 @@ public:
 		return subSpan(idx, size).template as<U>().atBE(0);
 	}
 
-	template<typename U, EnableIf<IsSame<U, float>::value, bool> = false>
+	template<typename U, EnableIf<IsSame<RemoveCV<U>, float>::value, bool> = false>
 	constexpr float atBE(SizeType idx) const
 	{
-		auto ret = atBE<uint32_t>(idx);
-		return *static_cast<float*>(&ret);
+		union
+		{
+			uint32_t from;
+			float to;
+		} ret;
+		ret.from = atBE<uint32_t>(idx);
+		return ret.to;
 	}
 
-	template<typename U, EnableIf<IsSame<U, double>::value, bool> = false>
+	template<typename U, EnableIf<IsSame<RemoveCV<U>, double>::value, bool> = false>
 	constexpr double atBE(SizeType idx) const
 	{
-		auto ret = atBE<uint64_t>(idx);
-		return *static_cast<double*>(&ret);
+		union
+		{
+			uint64_t from;
+			double to;
+		} ret;
+		ret.from = atBE<uint64_t>(idx);
+		return ret.to;
 	}
 
 	// Performs a big endian read at the specified index.
@@ -620,14 +650,14 @@ public:
 		return subSpan(sizeof(U) / sizeof(T));
 	}
 
-	constexpr ConstRef read()
+	constexpr Ref read()
 	{
 		static_assert
 		(
 			N == dynExtent || N <= 0,
 			"Span::read(): Non-`const` version requires a dynamic extent."
 		);
-		auto& ret = front();
+		Ref ret = front();
 		*this = subSpan(1);
 		return ret;
 	}
@@ -637,11 +667,11 @@ public:
 		(N == dynExtent || N <= 0) &&
 		sizeof(U) >= sizeof(T)
 	), bool> = false>
-	constexpr const U& read()
+	constexpr CVOf<T, U>& read()
 	{
-		auto& ret = as<U>().front();
+		auto _span = as<U>();
 		*this = subSpan(sizeof(U) / sizeof(T));
-		return ret;
+		return _span.front();
 	}
 
 	constexpr Span& readLE(Ref out)
@@ -756,12 +786,12 @@ public:
 		return ret;
 	}
 
-	constexpr Span<uint8_t> readBytes(size_t size) const
+	constexpr ByteSpan readBytes(size_t size) const
 	{
 		return asBytes().getFirst(size);
 	}
 
-	constexpr Span<uint8_t> readBytes(size_t size)
+	constexpr ByteSpan readBytes(size_t size)
 	{
 		static_assert
 		(
@@ -789,59 +819,44 @@ public:
 	RevIter rbegin() const noexcept { return RevIter(end()); }
 	RevIter rend() const noexcept { return RevIter(begin()); }
 
-	template<typename U>
-	using AsSpan = Span<U,
-	(
-		N != dynExtent ?
-		(N * sizeof(T)) / sizeof(U) :
-		dynExtent
-	)>;
-
-	using ByteSpan = AsSpan<uint8_t>;
-	using ConstByteSpan = AsSpan<const uint8_t>;
-
-	constexpr ConstByteSpan asBytes() const noexcept
+	constexpr ByteSpan asBytes() const noexcept
 	{
-		return
+		using _Ptr = typename ByteSpan::Ptr;
+		return ByteSpan
 		{
-			reinterpret_cast<const uint8_t*>(getData()),
+			reinterpret_cast<_Ptr>(getData()),
 			getByteSize()
 		};
 	}
 
 	constexpr ByteSpan asBytes() noexcept
 	{
-		return
+		using _Ptr = typename ByteSpan::Ptr;
+		return ByteSpan
 		{
-			reinterpret_cast<uint8_t*>(getData()),
+			reinterpret_cast<_Ptr>(getData()),
 			getByteSize()
 		};
 	}
 
-	template<typename U, EnableIf<std::is_convertible
-	<
-		U,
-		ValueType
-	>::value, bool> = false>
+	template<typename U>
 	constexpr AsSpan<U> as() const noexcept
 	{
-		return
+		using _Ptr = typename AsSpan<U>::Ptr;
+		return AsSpan<U>
 		{
-			reinterpret_cast<U*>(getData()),
+			reinterpret_cast<_Ptr>(getData()),
 			getByteSize() / sizeof(U)
 		};
 	}
 
-	template<typename U, EnableIf<std::is_convertible
-	<
-		U,
-		ValueType
-	>::value, bool> = false>
+	template<typename U>
 	constexpr AsSpan<U> as() noexcept
 	{
-		return
+		using _Ptr = typename AsSpan<U>::Ptr;
+		return AsSpan<U>
 		{
-			reinterpret_cast<U*>(getData()),
+			reinterpret_cast<_Ptr>(getData()),
 			getByteSize() / sizeof(U)
 		};
 	}

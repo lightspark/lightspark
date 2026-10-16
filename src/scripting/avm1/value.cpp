@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -48,12 +48,29 @@ type(Type::String),
 str(getSys()->getUniqueStringId(_str, true)) {}
 #endif
 
+AVM1Value::AVM1Value(const AVM1Value& other) : type(other.type)
+{
+	switch (type)
+	{
+		case Type::Bool: _bool = other._bool; break;
+		case Type::Number: num = other.num; break;
+		case Type::Object: new(&obj) _GC<AVM1Object>(other.obj); break;
+		case Type::MovieClip: new(&clip) _GC<AVM1MovieClipRef>(other.clip); break;
+		#ifdef USE_STRING_ID
+		case Type::String: str = other.str; break;
+		#else
+		case Type::String: new(&str) tiny_string(other.str); break;
+		#endif
+		default: break;
+	}
+}
+
 AVM1Value::~AVM1Value()
 {
 	switch (type)
 	{
-		case Type::Object: obj.~_R<AVM1Object>(); break;
-		case Type::MovieClip: clip.~_R<AVM1MovieClipRef>(); break;
+		case Type::Object: obj.~_GC<AVM1Object>(); break;
+		case Type::MovieClip: clip.~_GC<AVM1MovieClipRef>(); break;
 		#ifndef USE_STRING_ID
 		case Type::String: str.~tiny_string(); break;
 		#endif
@@ -68,8 +85,8 @@ AVM1Value& AVM1Value::operator=(const AVM1Value& other)
 	{
 		case Type::Bool: _bool = other._bool; break;
 		case Type::Number: num = other.num; break;
-		case Type::Object: new(&obj) _R<AVM1Object>(other.obj); break;
-		case Type::MovieClip: new(&clip) _R<AVM1MovieClipRef>(other.clip); break;
+		case Type::Object: new(&obj) _GC<AVM1Object>(other.obj); break;
+		case Type::MovieClip: new(&clip) _GC<AVM1MovieClipRef>(other.clip); break;
 		#ifdef USE_STRING_ID
 		case Type::String: str = other.str; break;
 		#else
@@ -112,8 +129,8 @@ bool AVM1Value::operator==(const AVM1Value& other) const
 		#else
 		[&](const tiny_string& a) { return a == other.str; },
 		#endif
-		[&](const _R<AVM1Object>& a) { return a == other.obj; },
-		[&](const _R<AVM1MovieClipRef>& a)
+		[&](const _GC<AVM1Object>& a) { return a == other.obj; },
+		[&](const _GC<AVM1MovieClipRef>& a)
 		{
 			return a->getPath() == other.clip->getPath();
 		}
@@ -141,8 +158,8 @@ number_t AVM1Value::toNumber(AVM1Activation& activation, bool primitiveHint) con
 		#else
 		[&](const tiny_string& str) { return strToNum(str, swfVersion); },
 		#endif
-		[&](const _R<AVM1Object>&) { return objToNumber(*this); },
-		[&](const _R<AVM1MovieClipRef>&)
+		[&](const _GC<AVM1Object>&) { return objToNumber(*this); },
+		[&](const _GC<AVM1MovieClipRef>&)
 		{
 			return objToNum(toObject(activation));
 		}
@@ -153,7 +170,7 @@ AVM1Value AVM1Value::toPrimitiveNum(AVM1Activation& activation) const
 {
 	return visit(makeVisitor
 	(
-		[&](const _R<AVM1Object>& obj)
+		[&](const _GC<AVM1Object>& obj)
 		{
 			if (obj->is<AVM1StageObject>())
 				return *this;
@@ -435,7 +452,7 @@ tiny_string AVM1Value::toString(AVM1Activation& activation) const
 		#else
 		[&](const tiny_string& str) { return str; },
 		#endif
-		[&](const _R<AVM1Object>& obj)
+		[&](const _GC<AVM1Object>& obj)
 		{
 			auto dispObj = obj->as<DisplayObject>();
 			if (dispObj != nullptr)
@@ -470,7 +487,7 @@ tiny_string AVM1Value::toString(AVM1Activation& activation) const
 				return "[type Function]";
 			return "[type Object]";
 		},
-		[&](const _R<AVM1MovieClipRef>& clip)
+		[&](const _GC<AVM1MovieClipRef>& clip)
 		{
 			return clip->toString(activation);
 		}
@@ -509,8 +526,8 @@ bool AVM1Value::toBool(uint8_t swfVersion) const
 			auto num = strToNum(str, swfVersion);
 			return !std::isnan(num) && num != 0.0;
 		},
-		[&](const _R<AVM1Object>& obj) { return true; },
-		[&](const _R<AVM1MovieClipRef>& clip) { return true; }
+		[&](const _GC<AVM1Object>& obj) { return true; },
+		[&](const _GC<AVM1MovieClipRef>& clip) { return true; }
 	));
 }
 
@@ -527,15 +544,15 @@ tiny_string AVM1Value::typeOf() const
 		#else
 		[&](const tiny_string&) { return "string"; },
 		#endif
-		[&](const _R<AVM1Object>& obj)
+		[&](const _GC<AVM1Object>& obj)
 		{
 			return obj->is<AVM1Function>() ? "function" : "object";
 		},
-		[&](const _R<AVM1MovieClipRef>& clip) { return "movieclip"; }
+		[&](const _GC<AVM1MovieClipRef>& clip) { return "movieclip"; }
 	));
 }
 
-_R<AVM1Object> AVM1Value::toObject(AVM1Activation& activation) const
+_GC<AVM1Object> AVM1Value::toObject(AVM1Activation& activation) const
 {
 	if (!is<AVM1MovieClip>())
 		return AVM1ValueObject::boxValue(activation, *this);

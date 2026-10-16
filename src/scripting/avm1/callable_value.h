@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -76,7 +76,7 @@ private:
 	GcPtr<AVM1Object> _this;
 	AVM1Value value;
 public:
-	AVMCallable
+	AVM1Callable
 	(
 		const GcPtr<AVM1Object>& thisObj,
 		const AVM1Value& _value

@@ -72,14 +72,15 @@ public:
 	// Contructs/Creates an arbitrary scope.
 	AVM1Scope
 	(
-		const GcContext& ctx,
-		const GcPtr<AVM1Scope>& parent,
+		GcContext& ctx,
+		const NullableGcPtr<AVM1Scope>& _parent,
 		const AVM1ScopeClass& type,
 		const GcPtr<AVM1Object>& values
 	);
+
 	AVM1Scope
 	(
-		const GcPtr<AVM1Scope>& parent,
+		const NullableGcPtr<AVM1Scope>& parent,
 		const AVM1ScopeClass& type,
 		const GcPtr<AVM1Object>& values
 	);

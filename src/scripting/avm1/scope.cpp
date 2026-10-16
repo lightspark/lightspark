@@ -24,7 +24,7 @@
 #include "scripting/avm1/object/display_object.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
-#include "scripting/avm1/scope.h"
+#include "scripting/avm1/scope_new.h"
 #include "scripting/avm1/value.h"
 #include "scripting/avm1/toplevel/toplevel.h"
 #include "swf.h"
@@ -38,17 +38,17 @@ using namespace lightspark;
 
 AVM1Scope::AVM1Scope
 (
-	const GcContext& ctx,
-	const GcPtr<AVM1Scope>& parent,
+	GcContext& ctx,
+	const NullableGcPtr<AVM1Scope>& _parent,
 	const AVM1ScopeClass& type,
 	const GcPtr<AVM1Object>& _values
 ) : GcResource(ctx), parent(_parent), _class(type), values(_values)
 {
 }
 
-AVM1Scope
+AVM1Scope::AVM1Scope
 (
-	const GcPtr<AVM1Scope>& parent,
+	const NullableGcPtr<AVM1Scope>& parent,
 	const AVM1ScopeClass& type,
 	const GcPtr<AVM1Object>& values
 ) : AVM1Scope(values->getGcCtx(), parent, type, values)
@@ -115,7 +115,6 @@ Impl<AVM1CallableValue> AVM1Scope::resolveRecursive
 	if (ret->isCallable() || !ret->getValue().is<UndefinedVal>())
 		return ret;
 
-	auto clip = asAtomHandler::as<DisplayObject>(values);
 	if (!isTopLevel || ret->isCallable())
 		return ret;
 	if (!ret->getValue().is<UndefinedVal>() || values->hasOwnProp(act, name))

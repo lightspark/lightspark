@@ -145,6 +145,8 @@ private:
 public:
 	constexpr NullableGcPtr() : ptr(nullptr) {}
 	constexpr explicit NullableGcPtr(T* _ptr) : ptr(_ptr) {}
+	constexpr NullableGcPtr(std::nullptr_t) : ptr(nullptr) {}
+	constexpr NullableGcPtr(NullGcType) : ptr(nullptr) {}
 
 	constexpr NullableGcPtr(const NullableGcPtr& _ptr) :
 	ptr(_ptr.getPtr()) {}

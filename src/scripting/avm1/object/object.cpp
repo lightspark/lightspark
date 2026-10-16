@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -66,11 +66,9 @@ AVM1Value AVM1Watcher::call
 	);
 }
 
-AVM1Object::AVM1Object
-(
-	const GcContext& ctx,
-	const NullableGcPtr<AVM1Object>& proto
-) : GcResource(ctx)
+AVM1Object::AVM1Object(GcContext& ctx, const _NGC<AVM1Object>& proto) :
+GcResource(ctx),
+gcCtx(ctx)
 {
 	if (proto.isNull())
 		return;
@@ -81,6 +79,14 @@ AVM1Object::AVM1Object
 		proto,
 		AVM1PropFlags::DontEnum | AVM1PropFlags::DontDelete
 	);
+}
+
+AVM1Object::AVM1Object
+(
+	AVM1Activation& act,
+	const _NGC<AVM1Object>& proto
+) : AVM1Object(act.getGcCtx(), proto)
+{
 }
 
 AVM1Value AVM1Object::getData

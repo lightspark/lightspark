@@ -32,11 +32,13 @@ namespace lightspark
 
 class tiny_string;
 class AVM1Activation;
+class AVM1DeclContext;
 struct AVM1FuncArg;
 class AVM1MovieClipRef;
 class AVM1Scope;
+struct AVM1SystemClass;
 class AVM1Value;
-class GcContext
+class GcContext;
 template<typename T>
 class GcPtr;
 template<typename T>
@@ -45,7 +47,7 @@ class NullableGcPtr;
 // The signature of a native function in Lightspark's code.
 using AVM1NativeFunc = AVM1Value(*)(AVM1_FUNCTION_ARGS);
 
-// Indicates the reason for executing an `AVM1Execution`.
+// Indicates the reason for executing an `AVM1Executable`.
 enum class AVM1ExecutionReason
 {
 	// This execution is a normal function call from a script's bytecode.
@@ -63,6 +65,8 @@ enum class AVM1ExecutionReason
 class AVM1Executable
 {
 public:
+	virtual ~AVM1Executable() {}
+
 	// Execute the given code.
 	//
 	// NOTE: Execution isn't guaranteed to have completed when this
@@ -114,7 +118,7 @@ enum class AVM1FuncFlags : uint16_t
 
 // A function defined in the AVM1 runtime, done via
 // `ActionDefineFunction{,2}`.
-class AVM1Function : public AVM1Execution
+class AVM1Function : public AVM1Executable
 {
 private:
 	// The version of the SWF that generated this function.
@@ -124,7 +128,11 @@ private:
 	std::vector<uint8_t> data;
 
 	// The name of the function, if it isn't anonymous.
+	#ifdef USE_STRING_ID
 	uint32_t name;
+	#else
+	tiny_string name;
+	#endif
 
 	// The number of registers to allocate for this function's private
 	// register set. Any registers beyond this will be provided by the
@@ -213,7 +221,11 @@ public:
 	) const override;
 
 	uint8_t getSwfVersion() const { return swfVersion; }
+	#ifdef USE_STRING_ID
+	uint32_t getName() const { return name; }
+	#else
 	const tiny_string& getName() const { return name; }
+	#endif
 	const GcPtr<AVM1Scope>& getScope() const { return scope; }
 	uint8_t getRegCount() const { return regCount; }
 };
@@ -268,7 +280,7 @@ class AVM1FunctionObject : public AVM1Object
 {
 private:
 	// The function that'll be called when this object is called.
-	GcPtr<AVM1Execution> func;
+	GcPtr<AVM1Executable> func;
 
 	// The function that'll be called when this object is constructed.
 	//
@@ -278,13 +290,13 @@ private:
 	// If `ctor` is null, then it falls back to the underlying function
 	// itself.
 	#endif
-	AVM1NativeFunc ctor;
+	AVM1NativeFunc nativeCtor;
 public:
 	// Construct a function, without a prototype.
 	AVM1FunctionObject
 	(
 		AVM1Activation& activation,
-		const GcPtr<AVM1Execution>& _func,
+		const GcPtr<AVM1Executable>& _func,
 		const AVM1NativeFunc _ctor,
 		const GcPtr<AVM1Object>& funcProto
 	) : AVM1Object(activation, funcProto), func(_func), ctor(_ctor) {}
@@ -301,7 +313,7 @@ public:
 	AVM1FunctionObject
 	(
 		AVM1Activation& activation,
-		const GcPtr<AVM1Execution>& _func,
+		const GcPtr<AVM1Executable>& _func,
 		const AVM1NativeFunc _ctor,
 		const GcPtr<AVM1Object>& funcProto,
 		const GcPtr<AVM1Object>& proto
@@ -327,13 +339,13 @@ public:
 	AVM1FunctionObject
 	(
 		AVM1Activation& activation,
-		const GcPtr<AVM1Function>& func,
+		const GcPtr<AVM1Function>& _func,
 		const GcPtr<AVM1Object>& funcProto,
 		const GcPtr<AVM1Object>& proto
 	) : AVM1FunctionObject
 	(
 		activation,
-		func
+		_func
 		nullptr,
 		funcProto,
 		proto
@@ -344,13 +356,13 @@ public:
 	AVM1FunctionObject
 	(
 		AVM1Activation& activation,
-		const AVM1NativeFunc func,
+		const AVM1NativeFunc _func,
 		const GcPtr<AVM1Object>& funcProto,
 		const GcPtr<AVM1Object>& proto
 	) : AVM1FunctionObject
 	(
 		activation,
-		AVM1NativeFunction(func),
+		AVM1NativeFunction(_func),
 		nullptr,
 		funcProto,
 		proto
@@ -370,15 +382,15 @@ public:
 	AVM1FunctionObject
 	(
 		AVM1Activation& activation,
-		const AVM1NativeFunc ctor,
-		const AVM1NativeFunc func,
+		const AVM1NativeFunc _ctor,
+		const AVM1NativeFunc _func,
 		const GcPtr<AVM1Object>& funcProto,
 		const GcPtr<AVM1Object>& proto
 	) : AVM1FunctionObject
 	(
 		activation,
-		AVM1NativeFunction(func),
-		ctor,
+		AVM1NativeFunction(_func),
+		_ctor,
 		funcProto,
 		proto
 	) {}

@@ -25,6 +25,7 @@
 #include "gc/ptr.h"
 #include "gc/resource.h"
 #include "scripting/avm1/func_macros.h"
+#include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_map.h"
 #include "scripting/avm1/value.h"
 
@@ -38,10 +39,8 @@ class AVM1Activation;
 class AVM1DeclContext;
 class AVM1Executable;
 class AVM1Object;
-class AVM1Prop;
-enum AVM1PropFlags;
 class AVM1SystemClass;
-class GcContext
+class GcContext;
 template<typename T>
 class Optional;
 
@@ -65,22 +64,21 @@ public:
 		const AVM1Value& newValue,
 		const GcPtr<AVM1Object>& _this
 	) const;
-}
+};
 
 class AVM1Object : public GcResource
 {
 private:
 	using PropMapType = AVM1PropMap<AVM1Prop>::MapType;
 
+	GcContext& gcCtx;
 	AVM1PropMap<AVM1Prop> properties;
 	std::vector<GcPtr<AVM1Object>> interfaces;
 	AVM1PropMap<AVM1Watcher> watchers;
 public:
-	AVM1Object
-	(
-		const GcContext& ctx,
-		const NullableGcPtr<AVM1Object>& proto
-	);
+	AVM1Object(GcContext& ctx, const _NGC<AVM1Object>& proto);
+	AVM1Object(AVM1Activation& act, const _NGC<AVM1Object>& proto);
+	GcContext& getGcCtx() const { return gcCtx; }
 
 	// Gets the value of a data property on this object.
 	//
@@ -288,7 +286,7 @@ public:
 	(
 		const tiny_string& name,
 		const AVM1Value& value,
-		const AVM1PropFlags& flags
+		const AVM1PropFlags& flags = AVM1PropFlags()
 	);
 
 	// Set the flags of a given property
@@ -346,7 +344,7 @@ public:
 		AVM1Activation& activation,
 		const tiny_string& name,
 		AVM1Value& value,
-		const GcPtr<AVM1Object>& _this,
+		const GcPtr<AVM1Object>& _this
 	) const;
 
 	// Set the `watcher` of a given property.

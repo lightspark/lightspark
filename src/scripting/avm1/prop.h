@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -22,8 +22,8 @@
 
 #include <array>
 
+#include "gc/ptr.h"
 #include "scripting/avm1/value.h"
-#include "smartrefs.h"
 #include "utils/enum.h"
 #include "utils/optional.h"
 
@@ -78,8 +78,8 @@ class AVM1Prop
 private:
 	using ValueType = AVM1Value::Type;
 	AVM1Value data;
-	_NR<AVM1Object> getter;
-	_NR<AVM1Object> setter;
+	_NGC<AVM1Object> getter;
+	_NGC<AVM1Object> setter;
 	AVM1PropFlags flags;
 public:
 	// Constructs a stored property.
@@ -92,8 +92,8 @@ public:
 	// Constructs a virtual property.
 	AVM1Prop
 	(
-		const _R<AVM1Object>& _getter,
-		const _NR<AVM1Object>& _setter,
+		const _GC<AVM1Object>& _getter,
+		const _NGC<AVM1Object>& _setter,
 		const AVM1PropFlags& _flags
 	) :
 	data(AVM1Value::undefinedVal),
@@ -102,8 +102,8 @@ public:
 	flags(_flags) {}
 
 	const AVM1Value& getData() const { return data; }
-	const _NR<AVM1Object>& getGetter() const { return getter; }
-	const _NR<AVM1Object>& getSetter() const { return setter; }
+	const _NGC<AVM1Object>& getGetter() const { return getter; }
+	const _NGC<AVM1Object>& getSetter() const { return setter; }
 
 	// Store data on this property, ignoring virtual setters.
 	//
@@ -121,8 +121,8 @@ public:
 	// Make this property virtual, by attaching a getter/setter to it.
 	void setVirtual
 	(
-		const _R<AVM1Object>& _getter,
-		const _NR<AVM1Object>& _setter
+		const _GC<AVM1Object>& _getter,
+		const _NGC<AVM1Object>& _setter
 	)
 	{
 		getter = _getter;
@@ -130,14 +130,14 @@ public:
 	}
 
 	// Get the property's flags.
-	const AVM1PropFlags getFlags() const { return flags; }
+	const AVM1PropFlags& getFlags() const { return flags; }
 
 	// Redefine the property's flags.
 	void setFlags(const AVM1PropFlags& _flags) { flags = _flags; }
 
 	bool isEnumerable() const { return !(flags & AVM1PropFlags::DontEnum); }
 	bool isDeletable() const { return !(flags & AVM1PropFlags::DontDelete); }
-	bool isReadOnly() const { return flags & AVM1PropFlags::ReadOnly; }
+	bool isReadOnly() const { return bool(flags & AVM1PropFlags::ReadOnly); }
 	bool isWritable() const { return !(flags & AVM1PropFlags::ReadOnly); }
 	bool isVirtual() const { return !getter.isNull(); }
 
@@ -147,7 +147,7 @@ public:
 	{
 		if (swfVersion >= versionMasks.size())
 			return false;
-		return flags & versionMasks[swfVersion];
+		return bool(flags & versionMasks[swfVersion]);
 	}
 };
 

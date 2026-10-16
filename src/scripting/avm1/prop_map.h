@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -47,9 +47,13 @@ protected:
 	#else
 	using MapType = tsl::ordered_map<tiny_string, T, CaselessHash, std::equal_to<>>;
 	#endif
+	using KeyType = typename MapType::key_type;
+	using ValueType = typename MapType::value_type;
+
 	MapType& map;
 public:
-	virtual Optional<MapType::value_type> removeEntry() { return {}; }
+	virtual ~Entry() {}
+	virtual Optional<ValueType> removeEntry() { return {}; }
 	virtual Optional<const T&> getEntry() const { return {}; }
 	virtual Optional<T&> getEntry() { return {}; }
 	virtual Optional<T> insertEntry(const T& value) = 0;
@@ -62,6 +66,10 @@ class OccupiedEntry : public Entry<T>
 {
 private:
 	size_t index;
+protected:
+	using typename Entry<T>::MapType;
+	using typename Entry<T>::ValueType;
+	using Entry<T>::map;
 public:
 	OccupiedEntry
 	(
@@ -69,7 +77,7 @@ public:
 		size_t idx
 	) : Entry<T>(_map), index(idx) {}
 
-	Optional<MapType::value_type> removeEntry() override
+	Optional<ValueType> removeEntry() override
 	{
 		auto it = map.nth(index);
 		assert(it != map.end());
@@ -105,18 +113,22 @@ public:
 template<typename T>
 class VacantEntry : public Entry<T>
 {
+protected:
+	using typename Entry<T>::MapType;
+	using typename Entry<T>::KeyType;
+	using Entry<T>::map;
 private:
-	MapType::key_type key;
+	KeyType key;
 public:
 	VacantEntry
 	(
 		MapType& _map,
-		const MapType::key_type& _key
+		const KeyType& _key
 	) : Entry<T>(_map), key(_key) {}
 
 	Optional<T> insertEntry(const T& value) override
 	{
-		map.insert(std::make_pair(key, value));
+		map.emplace(key, value);
 		return {};
 	}
 
@@ -132,12 +144,15 @@ public:
 template<typename T>
 class AVM1PropMap
 {
-private:
+public:
 	#ifdef USE_STRING_ID
 	using MapType = tsl::ordered_map<uint32_t, T>;
 	#else
 	using MapType = tsl::ordered_map<tiny_string, T, CaselessHash, std::equal_to<>>;
 	#endif
+	using Iter = typename MapType::iterator;
+	using ConstIter = typename MapType::const_iterator;
+private:
 	MapType propMap;
 public:
 	AVM1PropMap() = default;
@@ -310,13 +325,13 @@ public:
 
 	// Returns an iterator to the beginning of the property map, in Flash
 	// Player's insertion order (most recently added first).
-	MapType::iterator begin() { return propMap.rbegin(); }
-	MapType::const_iterator cbegin() { return propMap.rcbegin(); }
+	Iter begin() { return propMap.rbegin(); }
+	ConstIter cbegin() { return propMap.rcbegin(); }
 
 	// Returns an iterator to the end of the property map, in Flash
 	// Player's insertion order (most recently added first).
-	MapType::iterator end() { return propMap.rend(); }
-	MapType::const_iterator end() { return propMap.rcend(); }
+	Iter end() { return propMap.rend(); }
+	ConstIter cend() { return propMap.rcend(); }
 
 	#ifdef USE_STRING_ID
 	Optional<T> removeProp(uint32_t key)

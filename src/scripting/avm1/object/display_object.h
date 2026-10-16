@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -35,7 +35,7 @@ class AVM1DeclContext;
 class AVM1SystemClass;
 class AVM1Value;
 class DisplayObject;
-class GcContext
+class GcContext;
 template<typename T>
 class Optional;
 
@@ -43,7 +43,7 @@ class Optional;
 class AVM1DisplayObject : public AVM1Object
 {
 private:
-	GcPtr<DisplayObject> dispObj;
+	DisplayObject& dispObj;
 
 	Optional<AVM1Value> resolvePathProp
 	(
@@ -69,7 +69,7 @@ public:
 	AVM1DisplayObject
 	(
 		AVM1Activation& activation,
-		const GcPtr<DisplayObject>& _dispObj,
+		DisplayObject& _dispObj,
 		const GcPtr<AVM1Object>& proto
 	) : AVM1Object(activation, proto), dispObj(_dispObj) {}
 
@@ -122,22 +122,19 @@ public:
 	static void removeDisplayObject
 	(
 		AVM1Activation& activation,
-		const GcPtr<DisplayObject>& _this
+		const DisplayObject& _this
 	);
 
-	operator const DisplayObject*() const { return dispObj; }
-	operator DisplayObject*() { return dispObj; }
-	operator const GcPtr<DisplayObject>&() const { return dispObj; }
-	operator GcPtr<DisplayObject>&() { return dispObj; }
+	operator const DisplayObject*() const { return &dispObj; }
+	operator DisplayObject*() { return &dispObj; }
 };
 
 #define AVM1_DISP_GETTER_ARGS AVM1_GETTER_TYPE_ARGS(DisplayObject)
 #define AVM1_DISP_SETTER_ARGS AVM1_SETTER_TYPE_ARGS(DisplayObject)
-
-#define AVM1_DISP_GETTER_DECL(name) \
-	static AVM1Value name(AVM1_DISP_GETTER_ARGS)
-#define AVM1_DISP_SETTER_DECL(name) \
-	static void name(AVM1_DISP_SETTER_ARGS)
+#define AVM1_DISP_GETTER_FUNC(name) AVM1Value name(AVM1_DISP_GETTER_ARGS)
+#define AVM1_DISP_SETTER_FUNC(name) void name(AVM1_DISP_SETTER_ARGS)
+#define AVM1_DISP_GETTER_DECL(name) static AVM1_DISP_GETTER_FUNC(name)
+#define AVM1_DISP_SETTER_DECL(name) static AVM1_DISP_SETTER_FUNC(name)
 
 using AVM1DisplayGetter = AVM1Value(*)(AVM1_DISP_GETTER_ARGS);
 using AVM1DisplaySetter = void(*)(AVM1_DISP_SETTER_ARGS);
@@ -154,12 +151,8 @@ private:
 	AVM1DisplayGetter getter;
 	AVM1DisplaySetter setter;
 public:
-	AVM1_DISP_GETTER_DECL(get) const
-	{
-		return getter(act, _this);
-	}
-
-	AVM1_DISP_SETTER_DECL(set) const
+	AVM1_DISP_GETTER_FUNC(get) const { return getter(act, _this); }
+	AVM1_DISP_SETTER_FUNC(set) const
 	{
 		if (setter == nullptr)
 			return;
@@ -181,7 +174,7 @@ public:
 
 	// Gets a property slot by name,
 	// Used by `Action{G,S}et{Variable,Member}`.
-	Optional<AVM1DisplayProp> getByName(const tiny_string& name) const
+	Optional<const AVM1DisplayProp&> getByName(const tiny_string& name) const
 	{
 		// NOTE: `DisplayObject` properties are *always* case insenstive,
 		// regardless of the SWF version.
@@ -192,7 +185,7 @@ public:
 	// The order is defined in the SWF spec.
 	// Used by `Action{G,S}etProperty`.
 	// SWF 19 spec pages. 85-86.
-	Optional<AVM1DisplayProp> getByIndex(size_t idx) const
+	Optional<const AVM1DisplayProp&> getByIndex(size_t idx) const
 	{
 		return propMap.getPropByIndex(idx);
 	}

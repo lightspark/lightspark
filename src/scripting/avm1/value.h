@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -22,7 +22,8 @@
 
 #include "forwards/scripting/flash/display/DisplayObject.h"
 #include "forwards/swftypes.h"
-#include "smartrefs.h"
+#include "gc/ptr.h"
+#include "utils/visitor.h"
 
 // Based on Ruffle's `avm1::Value`.
 
@@ -71,10 +72,11 @@ private:
 		#else
 		tiny_string str;
 		#endif
-		_R<AVM1Object> obj;
-		_R<AVM1MovieClipRef> clip;
+		_GC<AVM1Object> obj;
+		_GC<AVM1MovieClipRef> clip;
 	};
 public:
+	AVM1Value(const AVM1Value& other);
 	AVM1Value(const Type& _type) : type(_type)
 	{
 		assert(type == Type::Undefined || type == Type::Null);
@@ -90,8 +92,8 @@ public:
 	#else
 	AVM1Value(const tiny_string& _str) : type(Type::String), str(_str) {}
 	#endif
-	AVM1Value(const _R<AVM1Object>& _obj) : type(Type::Object), obj(_obj) {}
-	AVM1Value(const _R<AVM1MovieClipRef>& _clip) :
+	AVM1Value(const _GC<AVM1Object>& _obj) : type(Type::Object), obj(_obj) {}
+	AVM1Value(const _GC<AVM1MovieClipRef>& _clip) :
 	type(Type::MovieClip),
 	clip(_clip) {}
 
@@ -202,7 +204,7 @@ public:
 	#ifdef USE_STRING_ID
 	uint32_t typeOfId() const;
 	#endif
-	_R<AVM1Object> toObject(AVM1Activation& activation) const;
+	_GC<AVM1Object> toObject(AVM1Activation& activation) const;
 	Optional<AS_BLENDMODE> toBlendMode() const;
 
 	template<typename T>
@@ -229,7 +231,7 @@ public:
 	bool is<AVM1Undefined>() const { return type == Type::Undefined; }
 
 	template<typename V>
-	constexpr auto visit(V&& visitor)
+	constexpr auto visit(V&& visitor) const
 	{
 		switch (type)
 		{

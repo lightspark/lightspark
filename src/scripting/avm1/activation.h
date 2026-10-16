@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -29,6 +29,7 @@
 #include "gc/ptr.h"
 #include "scripting/avm1/value.h"
 #include "tiny_string.h"
+#include "utils/span.h"
 
 // Based on Ruffle's `avm1::activation::Activation`.
 
@@ -51,8 +52,6 @@ template<typename T>
 class Optional;
 class Request;
 enum RequestMethod;
-template<typename T, size_t N = SIZE_MAX>
-class Span;
 class Stage;
 enum TextEncoding;
 class SystemState;
@@ -64,7 +63,7 @@ public:
 	class Identifier
 	{
 	private:
-		Identifier* parent { nullptr };
+		const Identifier* parent { nullptr };
 		tiny_string name;
 		uint16_t depth { 0 };
 		uint16_t funcCount { 0 };
@@ -73,7 +72,7 @@ public:
 		Identifier
 		(
 			const Identifier* _parent,
-			const tiny_string& _name
+			const tiny_string& _name,
 			uint16_t _depth,
 			uint16_t _funcCount,
 			uint8_t _specialCount
@@ -99,12 +98,12 @@ public:
 
 		Identifier makeFuncID
 		(
-			const tiny_string& name
+			const tiny_string& name,
 			const AVM1ExecutionReason& reason,
 			uint16_t maxRecursionDepth
 		) const;
 
-		Identifier* getParent() const { return parent; }
+		const Identifier* getParent() const { return parent; }
 		const tiny_string& getName() const { return name; }
 		uint16_t getDepth() const { return depth; }
 		uint16_t getFuncCount() const { return funcCount; }
@@ -331,16 +330,16 @@ private:
 		const NullableGcPtr<AVM1Object>& _callee,
 		const std::vector<AVM1Value>& _localRegs = {}
 	) :
-	ctx(_ctx),
-	id(_id),
 	swfVersion(_swfVersion),
 	scope(_scope),
 	constPool(_constPool),
-	baseClip(_baseClip),
-	targetClip(_targetClip),
 	_this(thisVal),
 	callee(_callee),
-	localRegs(_localRegs) {}
+	localRegs(_localRegs),
+	baseClip(_baseClip),
+	targetClip(_targetClip),
+	ctx(_ctx),
+	id(_id) {}
 public:
 
 	AVM1Activation
@@ -354,15 +353,15 @@ public:
 		const AVM1Value& thisVal,
 		const NullableGcPtr<AVM1Object>& _callee
 	) :
-	ctx(_ctx),
-	id(_id),
 	swfVersion(_swfVersion),
 	scope(_scope),
 	constPool(_constPool),
+	_this(thisVal),
+	callee(_callee),
 	baseClip(_baseClip),
 	targetClip(_baseClip),
-	_this(thisVal),
-	callee(_callee) {}
+	ctx(_ctx),
+	id(_id) {}
 
 	// Create a new activation, to run a block of code with a given scope.
 	AVM1Activation withNewScope

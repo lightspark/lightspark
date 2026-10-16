@@ -150,12 +150,32 @@ public:
 		return *this; \
 	}
 
+	#define BOOL_BIN_OP(op) \
+	constexpr bool operator op(const Twips& other) const \
+	{ \
+		return twips op other.twips; \
+	} \
+	template<typename T, EnableIf<IsInt<T>::value, bool> = false> \
+	constexpr bool operator op(T other) const \
+	{ \
+		return twips op other; \
+	}
+
 	BIN_OP(+);
 	BIN_OP(-);
 	BIN_OP_INT(*);
 	BIN_OP_INT(/);
+	BOOL_BIN_OP(==);
+	BOOL_BIN_OP(!=);
+	BOOL_BIN_OP(<);
+	BOOL_BIN_OP(<=);
+	BOOL_BIN_OP(>);
+	BOOL_BIN_OP(>=);
+	constexpr bool operator!() const { return !twips; }
+	constexpr operator bool() const { return bool(twips); }
 	constexpr Twips operator-() const { return Twips(-twips); }
 
+	#undef BOOL_BIN_OP
 	#undef BIN_OP_INT
 	#undef BIN_OP
 	template<typename T = ValType, EnableIf<IsInt<T>::value, bool> = false>
@@ -193,7 +213,7 @@ struct Rect
 	VecType min;
 	VecType max;
 
-	constexpr Rect() : Rect(invalid) {}
+	constexpr Rect() : Rect(invalid()) {}
 	template<typename U = T>
 	constexpr Rect
 	(
@@ -211,9 +231,14 @@ struct Rect
 	) : min(minX, minY), max(maxX, maxY) {}
 
 	template<typename U>
-	constexpr Rect(const Rect<U>& other) :
-	min(other.min),
-	max(other.max) {}
+	constexpr Rect(const Rect<U>& r) : min(r.min), max(r.max) {}
+	template<typename U>
+	constexpr Rect& operator=(const Rect<U>& other)
+	{
+		min = other.min;
+		max = other.max;
+		return *this;
+	}
 
 	constexpr VecType tl() const { return min; }
 	constexpr VecType tr() const { return VecType(max.x, min.y); }
@@ -299,8 +324,6 @@ struct Rect
 	template<typename U>
 	Rect& operator/=(const U& value) { return *this = *this / value; }
 };
-
-using RectF = Rect<double>;
 
 template<typename T>
 std::ostream& operator<<(std::ostream& s, const Rect<T>& rect)

@@ -672,7 +672,7 @@ public:
 
 	bool hitTestBounds(const Vector2Twips& point) const
 	{
-		return getWorldsBounds().contains(point);
+		return getWorldBounds().contains(point);
 	}
 
 	bool hitTestObject(const DisplayObject& obj) const

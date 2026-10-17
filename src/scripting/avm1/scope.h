@@ -96,7 +96,7 @@ public:
 	);
 
 	// Constructs a child/local scope of another scope.
-	AVM1Scope(const GcPtr<AVM1Scope>& parent);
+	AVM1Scope(GcContext& ctx, const GcPtr<AVM1Scope>& parent);
 
 	// Constructs a `with` scope, used as the scope in a `with` block.
 	//

@@ -41,7 +41,7 @@ class AVM1CallableValue;
 class AVM1Context;
 class AVM1ExecutionReason;
 class AVM1Object;
-enum AVM1PropFlags;
+enum class AVM1PropFlags : uint16_t;
 class AVM1Scope;
 class DisplayObject;
 class DisplayObjectContainer;
@@ -51,9 +51,9 @@ class Impl;
 template<typename T>
 class Optional;
 class Request;
-enum RequestMethod;
+enum class RequestMethod;
 class Stage;
-enum TextEncoding;
+enum class TextEncoding;
 class SystemState;
 
 // Represents a single activation, of a given AVM1 function, or keyframe.

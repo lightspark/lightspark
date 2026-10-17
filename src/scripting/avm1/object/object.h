@@ -76,8 +76,8 @@ private:
 	std::vector<GcPtr<AVM1Object>> interfaces;
 	AVM1PropMap<AVM1Watcher> watchers;
 public:
-	AVM1Object(GcContext& ctx, const _NGC<AVM1Object>& proto);
-	AVM1Object(AVM1Activation& act, const _NGC<AVM1Object>& proto);
+	AVM1Object(GcContext& ctx, const _NGC<AVM1Object>& proto = NullGc);
+	AVM1Object(AVM1Activation& act, const _NGC<AVM1Object>& proto = NullGc);
 	GcContext& getGcCtx() const { return gcCtx; }
 
 	// Gets the value of a data property on this object.

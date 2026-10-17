@@ -39,6 +39,7 @@ class AVM1Null;
 class AVM1Object;
 class AVM1String;
 class AVM1Undefined;
+class MovieClip;
 template<typename T>
 class Optional;
 
@@ -109,7 +110,7 @@ public:
 	// to unbox the contained primitive.
 	bool isPrimitive() const
 	{
-		return !is<AVM1Object>() && !is<MovieClip>();
+		return type != Type::Object && type != Type::MovieClip;
 	}
 
 	// ECMA-262 2nd edition sec. 9.3. `ToNumber`.
@@ -217,19 +218,6 @@ public:
 		));
 	}
 
-	template<>
-	bool is<tiny_string>() const { return type == Type::String; }
-	template<>
-	bool is<AVM1MovieClip>() const { return type == Type::MovieClip; }
-	template<>
-	bool is<AVM1Null>() const { return type == Type::Null; }
-	template<>
-	bool is<AVM1Object>() const { return type == Type::Object; }
-	template<>
-	bool is<AVM1String>() const { return type == Type::String; }
-	template<>
-	bool is<AVM1Undefined>() const { return type == Type::Undefined; }
-
 	template<typename V>
 	constexpr auto visit(V&& visitor) const
 	{
@@ -250,6 +238,48 @@ public:
 	static AVM1Value undefinedVal;
 	static AVM1Value nullVal;
 };
+
+template<>
+bool AVM1Value::is<tiny_string>() const
+{
+	return type == Type::String;
+}
+
+template<>
+bool AVM1Value::is<AVM1MovieClip>() const
+{
+	return type == Type::MovieClip;
+}
+
+template<>
+bool AVM1Value::is<MovieClip>() const
+{
+	return type == Type::MovieClip;
+}
+
+template<>
+bool AVM1Value::is<AVM1Null>() const
+{
+	return type == Type::Null;
+}
+
+template<>
+bool AVM1Value::is<AVM1Object>() const
+{
+	return type == Type::Object;
+}
+
+template<>
+bool AVM1Value::is<AVM1String>() const
+{
+	return type == Type::String;
+}
+
+template<>
+bool AVM1Value::is<AVM1Undefined>() const
+{
+	return type == Type::Undefined;
+}
 
 // Converts a `tiny_string` to a `number_t`
 //

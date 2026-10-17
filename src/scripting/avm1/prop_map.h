@@ -156,7 +156,7 @@ private:
 	MapType propMap;
 public:
 	AVM1PropMap() = default;
-	AVM1PropMap& AVM1PropMap(const AVM1PropMap& other) = default;
+	AVM1PropMap(const AVM1PropMap& other) = default;
 
 	#ifdef USE_STRING_ID
 	bool hasKey(uint32_t key) const
@@ -214,7 +214,7 @@ public:
 	)
 	{
 		auto sys = getSys();
-		return getEntry<T>(sys->getUniqueStringId(key, caseSensitive));
+		return getEntry(sys->getUniqueStringId(key, caseSensitive));
 	}
 
 	Optional<const T&> getProp

@@ -54,7 +54,7 @@ private:
 	_NR<SoundChannel> soundchannel_OverUpToOverDown;
 	_NR<SoundChannel> soundchannel_OverDownToOverUp;
 
-	Rect<Twips> boundsRectWithTransformImpl(const MATRIX& mtx) override;
+	Rect<Twips> boundsRectWithTransformImpl(const MATRIX& mtx) const override;
 protected:
 	DefineButtonTag* tag;
 	bool statesDirty;
@@ -79,7 +79,7 @@ public:
 		Optional<const tiny_string&> name = {}
 	) : SimpleButton(sys, _movie, nullptr, name) {}
 
-	Optional<Rect<Twips>> tryBoundsRect(bool visibleOnly) override;
+	Optional<Rect<Twips>> tryBoundsRect(bool visibleOnly) const override;
 	bool hitTestShape
 	(
 		const Vector2Twips& globalPoint,

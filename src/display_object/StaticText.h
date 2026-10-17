@@ -59,7 +59,7 @@ public:
 		Optional<const tiny_string&> name = {}
 	) : StaticText(sys, _movie, nullptr, nullptr, name) {}
 
-	Optional<Rect<Twips>> tryBoundsRect(bool visibleOnly) override;
+	Optional<Rect<Twips>> tryBoundsRect(bool visibleOnly) const override;
 	bool hitTestShape
 	(
 		const Vector2Twips& globalPoint,

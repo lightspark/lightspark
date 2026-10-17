@@ -925,6 +925,11 @@ bool DisplayObject::hitTestShape
 	return (!skipInvis || isVisible()) && hitTestBounds(globalPoint);
 }
 
+bool DisplayObject::needsActionScript3() const
+{
+	return getMovie().isAS3();
+}
+
 // Based on Ruffle's `TDisplayObject::on_construction_complete()`.
 void DisplayObject::afterInitFrame()
 {
@@ -1182,13 +1187,13 @@ DisplayObject* DisplayObject::findCommonAncestor(DisplayObject* d, int& depth, b
 	return a->parent->findCommonAncestor(b, ++depth, false);
 }
 
-Rect<Twips> boundsRectWithTransform(const MATRIX& mtx)
+Rect<Twips> boundsRectWithTransform(const MATRIX& mtx) const
 {
 	if (!scrollRect.hasValue())
 		return boundsRectWithTransformImpl(mtx);
 	// NOTE: Scroll rects completely override a `DisplayObject`'s bounds,
 	// and can even be bigger than the actual content.
-	return mtx * Rect<Twips> { Vector2Twips(), scrollRect->size() };
+	return mtx * Rect<Twips>(Vector2Twips(), scrollRect->size());
 }
 
 // Compute the minimal, axis aligned bounding box in global
@@ -1258,6 +1263,11 @@ asAtom DisplayObject::toASAtomOrNull() const
 	if (obj.isNull())
 		return asAtomHandler::nullAtom;
 	return asAtomHandler::fromObject(obj.getPtr());
+}
+
+uint8_t DisplayObject::getSwfVersion() const
+{
+	return getMovie().getVersion();
 }
 
 DisplayObject& DisplayObject::getAVM1Stage() const

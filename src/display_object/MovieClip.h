@@ -361,8 +361,8 @@ public:
 		bool requiresButtonMode
 	) override;
 
-	Optional<Rect<Twips>> tryBoundsRect(bool visibleOnly) override;
-	Optional<Rect<Twips>> tryBoundsRectWithoutChildren(bool visibleOnly) override;
+	Optional<Rect<Twips>> tryBoundsRect(bool visibleOnly) const override;
+	Optional<Rect<Twips>> tryBoundsRectWithoutChildren(bool visibleOnly) const override;
 
 	void setupActions(const CLIPACTIONS& clipactions);
 

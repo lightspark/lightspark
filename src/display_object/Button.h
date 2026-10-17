@@ -68,6 +68,8 @@ private:
 	Rect<Twips> hitBounds;
 	std::vector<AVM1VarBinding> varBindings;
 	bool initialized;
+
+	Rect<Twips> boundsRectWithTransformImpl(const MATRIX& mtx) const override;
 public:
 	Button
 	(
@@ -84,7 +86,7 @@ public:
 		Optional<const tiny_string&> name = {}
 	) : Button(sys, _movie, nullptr, name) {}
 
-	Optional<Rect<Twips>> tryBoundsRect(bool visibleOnly) override;
+	Optional<Rect<Twips>> tryBoundsRect(bool visibleOnly) const override;
 	bool hitTestShape
 	(
 		const Vector2Twips& globalPoint,

@@ -86,7 +86,7 @@ useRichTextClipboard(false)
 		align = ALIGNMENT(_tag->Align + 1);
 }
 
-Optional<Rect<Twips>> TextField::tryBoundsRect(bool visibleOnly)
+Optional<Rect<Twips>> TextField::tryBoundsRect(bool visibleOnly) const
 {
 	if (visibleOnly && !isVisible())
 		return {};

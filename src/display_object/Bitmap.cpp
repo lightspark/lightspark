@@ -213,7 +213,7 @@ void Bitmap::refreshSurfaceState()
 		bitmapContainer->checkTextureForUpload(getSys());
 }
 
-Optional<Rect<Twips>> Bitmap::tryBoundsRect(bool visibleOnly) override;
+Optional<Rect<Twips>> Bitmap::tryBoundsRect(bool visibleOnly) const
 {
 	if (visibleOnly && !isVisible())
 		return {};

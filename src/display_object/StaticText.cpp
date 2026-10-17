@@ -40,7 +40,7 @@ uint32_t StaticText::getTagID() const
 	return tag != nullptr ? tag->getId() : UINT32_MAX;
 }
 
-Optional<Rect<Twips>> StaticText::tryBoundsRect(bool visibleOnly)
+Optional<Rect<Twips>> StaticText::tryBoundsRect(bool visibleOnly) const
 {
 	if (visibleOnly && !isVisible())
 		return {};

@@ -205,7 +205,7 @@ bool SimpleButton::handleEvent(const ClipEvent& ev)
 	return true;
 }
 
-Rect<Twips> boundsRectWithTransformImpl(const MATRIX& mtx)
+Rect<Twips> boundsRectWithTransformImpl(const MATRIX& mtx) const
 {
 	auto _bounds = mtx * boundsRect(false);
 	auto child = getStateObject(currentState);
@@ -218,7 +218,7 @@ Rect<Twips> boundsRectWithTransformImpl(const MATRIX& mtx)
 	));
 }
 
-Optional<Rect<Twips>> SimpleButton::tryBoundsRect(bool visibleOnly)
+Optional<Rect<Twips>> SimpleButton::tryBoundsRect(bool visibleOnly) const
 {
 	return {};
 }

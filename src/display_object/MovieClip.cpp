@@ -101,7 +101,7 @@ IDrawable* MovieClip::invalidate(bool smoothing)
 	));
 }
 
-Optional<Rect<Twips>> MovieClip::tryBoundsRect(bool visibleOnly)
+Optional<Rect<Twips>> MovieClip::tryBoundsRect(bool visibleOnly) const
 {
 	if (visibleOnly && !isVisible())
 		return {};
@@ -119,7 +119,7 @@ Optional<Rect<Twips>> MovieClip::tryBoundsRect(bool visibleOnly)
 	});
 }
 
-Optional<Rect<Twips>> MovieClip::tryBoundsRectWithoutChildren(bool visibleOnly)
+Optional<Rect<Twips>> MovieClip::tryBoundsRectWithoutChildren(bool visibleOnly) const
 {
 	if (visibleOnly && !isVisible())
 		return {};

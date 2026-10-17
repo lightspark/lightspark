@@ -99,7 +99,7 @@ public:
 	);
 
 	void refreshSurfaceState() override;
-	Optional<Rect<Twips>> tryBoundsRect(bool visibleOnly) override;
+	Optional<Rect<Twips>> tryBoundsRect(bool visibleOnly) const override;
 	bool hitTestShape
 	(
 		const Vector2Twips& globalPoint,

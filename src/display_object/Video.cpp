@@ -239,7 +239,7 @@ uint32_t Video::getTagID() const
 	return tag != nullptr ? tag->CharacterID : UINT32_MAX;
 }
 
-Optional<Rect<Twips>> Video::tryBoundsRect(bool visibleOnly)
+Optional<Rect<Twips>> Video::tryBoundsRect(bool visibleOnly) const
 {
 	if (visibleOnly && isVisible())
 		return {};

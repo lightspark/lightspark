@@ -33,6 +33,7 @@
 #include "exceptions.h"
 #include "smartrefs.h"
 #include "swftypes.h"
+#include "threading.h"
 #include "tiny_string.h"
 #include "utils/enum.h"
 #include "utils/optional.h"
@@ -48,20 +49,30 @@ class ASObject;
 class AVM1Activation;
 class AVM1Object;
 class AVM1Value;
+class Bitmap;
 class BitmapContainer;
 struct BitmapContainerRenderData;
+class Button;
 class CachedSurface;
 class DisplayObject;
 class DisplayObjectContainer;
 class Filter;
+class GcContext;
+class InteractiveObject;
 class InvalidateQueue;
+class Loader;
 class LoaderInfo;
 class Matrix3D;
+class MorphShape;
+class MovieClip;
 class RenderContext;
 class RootMovieClip;
 class SWFMovie;
+class Shape;
+class SimpleButton;
 class Stage;
 class TextField;
+class Video;
 
 class DisplayObject
 {
@@ -165,7 +176,7 @@ public:
 		Button,
 		SimpleButton,
 		TextField,
-		Graphic,
+		Shape,
 		MorphShape,
 		MovieClip,
 		Video,
@@ -255,7 +266,7 @@ private:
 
 	void fireAddedEvents();
 	void setOnParentField();
-	virtual Rect<Twips> boundsRectWithTransformImpl(const MATRIX& mtx)
+	virtual Rect<Twips> boundsRectWithTransformImpl(const MATRIX& mtx) const
 	{
 		return mtx * boundsRectWithoutChildren(false);
 	}
@@ -534,7 +545,7 @@ public:
 	bool hasSameFilters(const Span<Filter>& _filters) const;
 
 
-	virtual Optional<Rect<Twips>> tryBoundsRect(bool visibleOnly)
+	virtual Optional<Rect<Twips>> tryBoundsRect(bool visibleOnly) const
 	{
 		throw RunTimeException
 		(
@@ -543,17 +554,17 @@ public:
 		);
 	}
 
-	Rect<Twips> boundsRect(bool visibleOnly)
+	Rect<Twips> boundsRect(bool visibleOnly) const
 	{
 		return tryBoundsRect(visibleOnly).valueOr(Rect<Twips> {});
 	}
 
-	virtual Optional<Rect<Twips>> tryBoundsRectWithoutChildren(bool visibleOnly)
+	virtual Optional<Rect<Twips>> tryBoundsRectWithoutChildren(bool visibleOnly) const
 	{
 		return tryBoundsRect(visibleOnly);
 	}
 
-	Rect<Twips> boundsRectWithoutChildren(bool visibleOnly)
+	Rect<Twips> boundsRectWithoutChildren(bool visibleOnly) const
 	{
 		return tryBoundsRectWithoutChildren
 		(
@@ -561,7 +572,7 @@ public:
 		).valueOr(Rect<Twips> {});
 	}
 
-	Rect<Twips> boundsRectWithTransform(const MATRIX& mtx);
+	Rect<Twips> boundsRectWithTransform(const MATRIX& mtx) const;
 	Optional<Rect<Twips>> tryBoundsRectGlobal(bool fromCurrentRendering = true);
 	Rect<Twips> boundsRectGlobal(bool fromCurrentRendering = true)
 	{
@@ -696,7 +707,7 @@ public:
 	virtual void initFrame() {}
 	virtual void afterInitFrame();
 	virtual void executeFrameScript() {}
-	bool needsActionScript3() const { return getMovie().isAS3(); }
+	bool needsActionScript3() const;
 	bool isAS3() const { return needsActionScript3(); }
 	virtual void handleMouseCursor(bool rollover) {}
 	virtual bool allowAsMask() const { return true; }
@@ -727,7 +738,7 @@ public:
 
 	virtual _NR<ASObject> toASObject() const { return NullRef; }
 	asAtom toASAtomOrNull() const;
-	uint8_t getSwfVersion() const { return getMovie().getVersion(); }
+	uint8_t getSwfVersion() const;
 
 	// Get a named property from the AVM1 object.
 	//
@@ -781,9 +792,9 @@ bool DisplayObject::is<TextField>() const
 }
 
 template<>
-bool DisplayObject::is<Graphic>() const
+bool DisplayObject::is<Shape>() const
 {
-	return type == Type::Graphic;
+	return type == Type::Shape;
 }
 
 template<>

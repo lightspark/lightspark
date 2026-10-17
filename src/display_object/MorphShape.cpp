@@ -68,7 +68,7 @@ IDrawable* MorphShape::invalidate(bool smoothing)
 	return TokenContainer::invalidate(smoothMode, false, *tokens);
 }
 
-Optional<Rect<Twips>> MorphShape::tryBoundsRect(bool visibleOnly);
+Optional<Rect<Twips>> MorphShape::tryBoundsRect(bool visibleOnly) const
 {
 	if (visibleOnly && !isVisible())
 		return {};

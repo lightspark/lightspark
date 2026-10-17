@@ -30,7 +30,7 @@ bool Shape::hasGraphics() const
 	return graphics != nullptr && graphics->hasBounds();
 }
 
-Optional<Rect<Twips>> Shape::tryBoundsRect(bool visibleOnly)
+Optional<Rect<Twips>> Shape::tryBoundsRect(bool visibleOnly) const
 {
 	if (visibleOnly && !isVisible())
 		return {};

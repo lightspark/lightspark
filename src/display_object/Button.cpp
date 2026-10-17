@@ -236,7 +236,7 @@ InteractiveObject* Button::AVM1getMouseTarget
 	return nullptr;
 }
 
-Rect<Twips> Button::boundsRectWithTransformImpl(const MATRIX& mtx)
+Rect<Twips> Button::boundsRectWithTransformImpl(const MATRIX& mtx) const
 {
 	auto _bounds = mtx * boundsRect(false);
 	auto child = getStateObject(currentState);
@@ -249,7 +249,7 @@ Rect<Twips> Button::boundsRectWithTransformImpl(const MATRIX& mtx)
 	));
 }
 
-Optional<Rect<Twips>> Button::tryBoundsRect(bool visibleOnly)
+Optional<Rect<Twips>> Button::tryBoundsRect(bool visibleOnly) const
 {
 	return {};
 }

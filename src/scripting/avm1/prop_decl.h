@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -68,7 +68,7 @@ public:
 	// Flash Player's `playerglobals.swf`.
 	GcPtr<SysClass> makeClass
 	(
-		AVM1NativeFunc func,
+		const AVM1NativeFunc func,
 		const GcPtr<AVM1Object>& superProto
 	) const;
 
@@ -77,15 +77,15 @@ public:
 	// `playerglobals.swf`.
 	GcPtr<SysClass> makeNativeClass
 	(
-		AVM1NativeFunc ctor,
-		AVM1NativeFunc func,
+		const AVM1NativeFunc ctor,
+		const AVM1NativeFunc func,
 		const GcPtr<AVM1Object>& superProto
 	) const;
 
 	GcPtr<SysClass> makeNativeClassWithProto
 	(
-		AVM1NativeFunc ctor,
-		AVM1NativeFunc func,
+		const AVM1NativeFunc ctor,
+		const AVM1NativeFunc func,
 		const GcPtr<AVM1Object>& proto
 	) const;
 };

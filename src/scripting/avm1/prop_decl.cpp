@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -19,7 +19,7 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/function.h"
-#include "scripting/avm1/object.h"
+#include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop_decl.h"
 
 using namespace lightspark;
@@ -59,7 +59,7 @@ GcPtr<AVM1SystemClass> AVM1DeclContext::makeEmptyClass
 
 GcPtr<AVM1SystemClass> AVM1DeclContext::makeClass
 (
-	AVM1NativeFunc func,
+	const AVM1NativeFunc func,
 	const GcPtr<AVM1Object>& superProto
 ) const
 {
@@ -80,8 +80,8 @@ GcPtr<AVM1SystemClass> AVM1DeclContext::makeClass
 
 GcPtr<AVM1SystemClass> AVM1DeclContext::makeNativeClass
 (
-	AVM1NativeFunc ctor,
-	AVM1NativeFunc func,
+	const AVM1NativeFunc ctor,
+	const AVM1NativeFunc func,
 	const GcPtr<AVM1Object>& superProto
 ) const
 {
@@ -95,8 +95,8 @@ GcPtr<AVM1SystemClass> AVM1DeclContext::makeNativeClass
 
 GcPtr<AVM1SystemClass> AVM1DeclContext::makeNativeClassWithProto
 (
-	AVM1NativeFunc ctor,
-	AVM1NativeFunc func,
+	const AVM1NativeFunc ctor,
+	const AVM1NativeFunc func,
 	const GcPtr<AVM1Object>& proto
 ) const
 {

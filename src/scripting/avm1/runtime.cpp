@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -19,7 +19,7 @@
 
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/function.h"
-#include "scripting/avm1/object.h"
+#include "scripting/avm1/object/object.h"
 #include "scripting/avm1/runtime.h"
 #include "scripting/avm1/scope.h"
 #include "scripting/avm1/value.h"
@@ -69,6 +69,7 @@ sys(_sys),
 playerVersion(_playerVersion),
 halted(false),
 hasMouseListener(false),
+clipExecList(nullptr),
 useNewInvalidBounds(false)
 {
 	AVM1Global* globals;

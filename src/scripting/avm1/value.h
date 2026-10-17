@@ -43,6 +43,8 @@ class MovieClip;
 template<typename T>
 class Optional;
 
+using number_t = double;
+
 // Used by `visit()`.
 struct UndefinedVal {};
 struct NullVal {};
@@ -164,7 +166,7 @@ public:
 
 	// ECMA-262 2nd edition sec. 11.9.3. The abstract equality comparison
 	// algorithm.
-	AVM1Value isEqual(const AVM1Value& other, AVM1Activation& activation) const;
+	bool isEqual(const AVM1Value& other, AVM1Activation& activation) const;
 
 	uint8_t toUInt8(AVM1Activation& activation) const;
 

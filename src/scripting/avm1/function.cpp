@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -39,7 +39,7 @@ using namespace lightspark;
 
 
 #ifdef USE_STRING_ID
-AVM1Value AVM1Execution::exec
+AVM1Value AVM1Executable::exec
 (
 	AVM1Activation& act,
 	const tiny_string& name,
@@ -169,7 +169,7 @@ void AVM1Function::loadRoot(AVM1Activation& activation, uint8_t& preloadReg)
 	activation.setLocalReg
 	(
 		preloadReg++,
-		getBaseClip->getAVM1Root()->asAVM1Object(activation)
+		baseClip->getAVM1Root()->asAVM1Object(activation)
 	);
 }
 
@@ -272,16 +272,16 @@ AVM1Value AVM1Function::exec
 		);
 	}
 
-	bool inheritedThis = flags &
+	bool inheritedThis = !!(flags &
 	(
 		AVM1FuncFlags::PreloadThis |
 		AVM1FuncFlags::SuppressThis
-	);
+	));
 
 
 	AVM1Activation frame
 	(
-		ctx
+		ctx,
 		activation.getID().makeFunctionID
 		(
 			name,
@@ -337,15 +337,44 @@ AVM1_FUNCTION_BODY(AVM1NativeFunction, emptyFunc)
 
 AVM1FunctionObject::AVM1FunctionObject
 (
-	AVM1Activation& activation,
-	const GcPtr<AVM1Execution>& _func,
+	GcContext& ctx,
+	const GcPtr<AVM1Executable>& _func,
 	const AVM1NativeFunc _ctor,
 	const GcPtr<AVM1Object>& funcProto,
 	const GcPtr<AVM1Object>& proto
-) : AVM1FunctionObject(activation, _func, _ctor, funcProto)
+) : AVM1FunctionObject(ctx, _func, _ctor, funcProto)
 {
 	proto->defineValue("constructor", func, AVM1PropFlags::DontEnum);
 	proto->defineValue("prototype", proto, AVM1PropFlags(0));
+}
+
+AVM1FunctionObject::AVM1FunctionObject
+(
+	AVM1Activation& activation,
+	const GcPtr<AVM1Executable>& _func,
+	const AVM1NativeFunc _ctor,
+	const GcPtr<AVM1Object>& funcProto,
+	const GcPtr<AVM1Object>& proto
+) : AVM1FunctionObject(activation.getGcCtx(), _func, _ctor, funcProto)
+{
+}
+
+AVM1FunctionObject::AVM1FunctionObject
+(
+	AVM1Activation& act,
+	const AVM1NativeFunc _ctor,
+	const AVM1NativeFunc _func,
+	const GcPtr<AVM1Object>& funcProto,
+	const GcPtr<AVM1Object>& proto
+) : AVM1FunctionObject
+(
+	act,
+	NEW_GC_PTR(act.getGcCtx(), AVM1NativeFunction(act.getGcCtx(), _func)),
+	_ctor,
+	funcProto,
+	proto
+)
+{
 }
 
 AVM1Value AVM1FunctionObject::call
@@ -382,7 +411,14 @@ AVM1Value AVM1FunctionObject::callCtor
 	if (activation.getSwfVersion() < 7)
 		_this->defineValue("constructor", callee, AVM1PropFlags::DontEnum);
 
-	return asCtor->exec
+	const AVM1Executable& ctor =
+	(
+		isNativeCtor() ?
+		AVM1NativeFunction(nativeCtor) :
+		*func
+	);
+
+	return ctor->exec
 	(
 		activation,
 		"[ctor]",

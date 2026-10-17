@@ -106,6 +106,25 @@
 	return AVM1Value::undefinedVal; \
 }
 
+#define AVM1_FUNCTION_TYPE_PROTO(type, name, ...) \
+	AVM1Decl(#name, AVM1_TYPE_FUNC(type, name), ##__VA_ARGS__)
+
+#define AVM1_GETTER_TYPE_PROTO(type, name, funcName, ...) AVM1Decl \
+( \
+	#name, \
+	AVM1_TYPE_GETTER(type, funcName), \
+	nullptr, \
+	##__VA_ARGS__ \
+)
+
+#define AVM1_PROPERTY_TYPE_PROTO(type, name, funcName, ...) AVM1Decl \
+( \
+	#name, \
+	AVM1_TYPE_GETTER(type, funcName), \
+	AVM1_TYPE_SETTER(type, funcName), \
+	##__VA_ARGS__ \
+)
+
 #define AVM1_FUNCTION_PROTO(name, ...) \
 	AVM1Decl(#name, name, ##__VA_ARGS__)
 

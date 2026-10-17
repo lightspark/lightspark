@@ -20,7 +20,8 @@
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/avm1display.h"
 #include "scripting/avm1/function.h"
-#include "scripting/avm1/object.h"
+#include "scripting/avm1/movieclip_ref.h"
+#include "scripting/avm1/object/object.h"
 #include "scripting/avm1/runtime.h"
 #include "scripting/avm1/scope.h"
 #include "scripting/avm1/value.h"
@@ -265,7 +266,7 @@ AVM1Value AVM1Value::isLess(const AVM1Value& other, AVM1Activation& activation) 
 	return a < b;
 }
 
-AVM1Value AVM1Value::isEqual(const AVM1Value& other, AVM1Activation& activation) const
+bool AVM1Value::isEqual(const AVM1Value& other, AVM1Activation& activation) const
 {
 	auto swfVersion = activation.getSwfVersion();
 
@@ -290,7 +291,7 @@ AVM1Value AVM1Value::isEqual(const AVM1Value& other, AVM1Activation& activation)
 	// `bool` to `Value` comparison. Convert `bool` 0/1, and compare.
 	if (a.is<bool>() || b.is<bool>())
 	{
-		AVM1Value boolVal(number_t(a.is<bool> ? a._bool : b._bool));
+		AVM1Value boolVal(number_t(a.is<bool>() ? a._bool : b._bool));
 		auto val = a.is<bool>() ? b : a;
 		return val.isEqual(boolVal, activation);
 	}
@@ -317,7 +318,7 @@ AVM1Value AVM1Value::isEqual(const AVM1Value& other, AVM1Activation& activation)
 
 #define USE_REM_EUCLID
 #ifdef USE_REM_EUCLID
-template<typename T, EnableIf<std::is_floating_point<T>::value, bool> = false>
+template<typename T, EnableIf<IsFloat<T>::value, bool> = false>
 constexpr T remEuclid(const T& a, const T& b)
 {
 	auto ret = std::fmod(a, b);
@@ -326,9 +327,9 @@ constexpr T remEuclid(const T& a, const T& b)
 
 template<typename T, EnableIf<Conj
 <
-	std::is_integral<T>,
+	IsInt<T>,
 	std::is_signed<T>
->, bool> = false>
+>::value, bool> = false>
 constexpr T remEuclid(const T& a, const T& b)
 {
 	auto ret = a % b;
@@ -337,34 +338,34 @@ constexpr T remEuclid(const T& a, const T& b)
 
 template<typename T, EnableIf<Conj
 <
-	std::is_integral<T>,
+	IsInt<T>,
 	Neg<std::is_signed<T>>
->, bool> = false>
+>::value, bool> = false>
 constexpr T remEuclid(const T& a, const T& b)
 {
 	return a % b;
 }
 
-template<typename T, EnableIf<std::is_integral<T>::value, bool> = false>
+template<typename T, EnableIf<IsInt<T>::value, bool> = false>
 T toInt(const AVM1Value& val, AVM1Activation& activation)
 {
-	constexpr auto maxVal = std::numeric_limits<std::make_unsigned_t<T>>::max;
+	constexpr auto maxVal = std::numeric_limits<std::make_unsigned_t<T>>::max();
 	auto ret = val.toNumber(activation);
 	if (!std::isfinite(ret))
 		return 0;
-	return remEuclid(std::trunc(ret), number_t(maxVal + 1));
+	return remEuclid(std::trunc(ret), number_t(maxVal) + 1);
 }
 #else
 template<typename T, EnableIf<Conj
 <
 	std::is_integral<T>,
 	std::is_signed<T>
->, bool> = false>
+>::value, bool> = false>
 T toInt(const AVM1Value& val, AVM1Activation& activation)
 {
-	constexpr auto maxUVal = std::numeric_limits<std::make_unsigned_t<T>>::max;
-	constexpr auto maxVal = std::numeric_limits<T>::max;
-	constexpr auto minVal = std::numeric_limits<T>::min;
+	constexpr auto maxUVal = std::numeric_limits<std::make_unsigned_t<T>>::max();
+	constexpr auto maxVal = std::numeric_limits<T>::max();
+	constexpr auto minVal = std::numeric_limits<T>::min();
 
 	auto intVal = val.toNumber(activation);
 
@@ -373,12 +374,12 @@ T toInt(const AVM1Value& val, AVM1Activation& activation)
 
 	auto posInt = std::floor(std::fabs(intVal));
 	if (posInt > maxUVal)
-		posInt = std::fmod(posInt, number_t(maxUVal + 1));
+		posInt = std::fmod(posInt, number_t(maxUVal) + 1);
 
-	if (posInt < number_t(maxVal + 1))
-		return ret < 0.0 ? -posInt : posInt;
+	if (posInt < number_t(maxVal) + 1)
+		return intVal < 0.0 ? -posInt : posInt;
 
-	T ret(posInt - number_t(maxVal + 1));
+	T ret(posInt - number_t(maxVal) + 1);
 	return intVal < 0.0 ? minVal - ret : minVal + ret;
 }
 
@@ -386,10 +387,10 @@ template<typename T, EnableIf<Conj
 <
 	std::is_integral<T>,
 	Neg<std::is_signed<T>>
->, bool> = false>
+>::value, bool> = false>
 T toInt(const AVM1Value& val, AVM1Activation& activation)
 {
-	constexpr auto maxVal = std::numeric_limits<T>::max;
+	constexpr auto maxVal = std::numeric_limits<T>::max();
 	auto intVal = val.toNumber(activation);
 
 	if (!std::isfinite(intVal) || intVal == 0.0)
@@ -397,7 +398,7 @@ T toInt(const AVM1Value& val, AVM1Activation& activation)
 
 	auto posInt = std::floor(std::fabs(intVal));
 	if (posInt > maxVal)
-		posInt = std::fmod(posInt, number_t(maxVal + 1));
+		posInt = std::fmod(posInt, number_t(maxVal) + 1);
 	return posInt;
 }
 #endif
@@ -452,7 +453,7 @@ tiny_string AVM1Value::toString(AVM1Activation& activation) const
 		#else
 		[&](const tiny_string& str) { return str; },
 		#endif
-		[&](const _GC<AVM1Object>& obj)
+		[&](const _GC<AVM1Object>& obj) -> tiny_string
 		{
 			auto dispObj = obj->as<DisplayObject>();
 			if (dispObj != nullptr)

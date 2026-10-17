@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -22,7 +22,7 @@
 #include "display_object/DisplayObjectContainer.h"
 #include "display_object/MovieClip.h"
 #include "scripting/avm1/activation.h"
-#include "scripting/avm1/object.h"
+#include "scripting/avm1/object/object.h"
 #include "scripting/avm1/object/display_object.h"
 #include "scripting/avm1/movieclip_ref.h"
 #include "tiny_string.h"

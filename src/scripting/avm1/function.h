@@ -62,9 +62,10 @@ enum class AVM1ExecutionReason
 //
 // The function can either be defined in Lightspark's runtime, or in the
 // AVM1 bytecode itself.
-class AVM1Executable
+class AVM1Executable : public GcResource
 {
 public:
+	AVM1Executable(GcContext& ctx) : GcResource(ctx) {}
 	virtual ~AVM1Executable() {}
 
 	// Execute the given code.
@@ -185,6 +186,7 @@ public:
 	// Construct a function from an `ActionDefineFunction2` action.
 	AVM1Function
 	(
+		GcContext& ctx,
 		uint8_t _swfVersion,
 		const std::vector<uint8_t> actions,
 		uint32_t _name,
@@ -195,6 +197,7 @@ public:
 		const GcPtr<AVM1MovieClipRef>& _baseClip,
 		const AVM1FuncFlags& _flags = AVM1FuncFlags(0)
 	) :
+	AVM1Executable(ctx),
 	swfVersion(_swfVersion),
 	data(actions),
 	name(_name),
@@ -254,8 +257,11 @@ private:
 	// A dummy function that does nothing, and returns `undefined`.
 	AVM1_FUNCTION_DECL(emptyFunc);
 public:
-	AVM1NativeFunction(const AVM1NativeFunc _func = nullptr) :
-	func(_func != nullptr ? _func : emptyFunc) {}
+	AVM1NativeFunction
+	(
+		GcContext& ctx,
+		const AVM1NativeFunc _func = nullptr
+	) : AVM1Executable(ctx), func(_func != nullptr ? _func : emptyFunc) {}
 
 	AVM1Value exec
 	(
@@ -295,11 +301,11 @@ public:
 	// Construct a function, without a prototype.
 	AVM1FunctionObject
 	(
-		AVM1Activation& activation,
+		GcContext& ctx,
 		const GcPtr<AVM1Executable>& _func,
 		const AVM1NativeFunc _ctor,
 		const GcPtr<AVM1Object>& funcProto
-	) : AVM1Object(activation, funcProto), func(_func), ctor(_ctor) {}
+	) : AVM1Object(ctx, funcProto), func(_func), ctor(_ctor) {}
 
 	// Construct a function with any combination of normal, and
 	// constructor parts.
@@ -310,6 +316,15 @@ public:
 	// `funcProto` refers to the function's implicit prototype, and
 	// `proto` refers to the function's explicit prototype.
 	// The function, and it's prototype will be linked to each other.
+	AVM1FunctionObject
+	(
+		GcContext& ctx,
+		const GcPtr<AVM1Executable>& _func,
+		const AVM1NativeFunc _ctor,
+		const GcPtr<AVM1Object>& funcProto,
+		const GcPtr<AVM1Object>& proto
+	);
+
 	AVM1FunctionObject
 	(
 		AVM1Activation& activation,
@@ -328,7 +343,7 @@ public:
 	) : AVM1FunctionObject
 	(
 		activation,
-		AVM1NativeFunction(),
+		nullptr,
 		nullptr,
 		funcProto,
 		proto
@@ -345,7 +360,7 @@ public:
 	) : AVM1FunctionObject
 	(
 		activation,
-		_func
+		_func,
 		nullptr,
 		funcProto,
 		proto
@@ -362,8 +377,8 @@ public:
 	) : AVM1FunctionObject
 	(
 		activation,
-		AVM1NativeFunction(_func),
 		nullptr,
+		_func,
 		funcProto,
 		proto
 	) {}
@@ -381,19 +396,12 @@ public:
 	// `undefined`.
 	AVM1FunctionObject
 	(
-		AVM1Activation& activation,
+		AVM1Activation& act,
 		const AVM1NativeFunc _ctor,
 		const AVM1NativeFunc _func,
 		const GcPtr<AVM1Object>& funcProto,
 		const GcPtr<AVM1Object>& proto
-	) : AVM1FunctionObject
-	(
-		activation,
-		AVM1NativeFunction(_func),
-		_ctor,
-		funcProto,
-		proto
-	) {}
+	);
 
 	// Constructs the `Function` class.
 	//
@@ -404,15 +412,7 @@ public:
 
 	constexpr operator const GcPtr<AVM1Executable>&() const { return func; }
 	constexpr operator GcPtr<AVM1Executable>&() { return func; }
-
-	GcPtr<AVM1Executable> asCtor() const
-	{
-		if (ctor != nullptr)
-			return AVM1NativeFunction(ctor);
-		return func;
-	}
-
-	bool isNativeCtor() const { return ctor != nullptr; }
+	bool isNativeCtor() const { return nativeCtor != nullptr; }
 
 	AVM1Value call
 	(

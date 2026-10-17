@@ -443,10 +443,13 @@ public:
 	bool is() const { return false; }
 
 	template<typename T>
-	T* as() const
+	const T* as() const
 	{
-		return is<T>() ? static_cast<T*>(this) : nullptr;
+		return is<T>() ? static_cast<const T*>(this) : nullptr;
 	}
+
+	template<typename T>
+	T* as() { return is<T>() ? static_cast<T*>(this) : nullptr; }
 
 	// Check if this object is in the prototype chain of the supplied
 	// object.

@@ -1368,3 +1368,79 @@ void DisplayObject::setAVM1Prop
 	{
 	}
 }
+
+template<>
+const DisplayObjectContainer* DisplayObject::as<DisplayObjectContainer>() const
+{
+	switch (type)
+	{
+		case Type::Stage:
+			return static_cast<const Stage*>(this);
+		case Type::Button:
+			return static_cast<const Button*>(this);
+		case Type::MovieClip:
+			return static_cast<const MovieClip*>(this);
+		case Type::Loader:
+			return static_cast<const Loader*>(this);
+		default: return nullptr;
+	}
+}
+
+template<>
+DisplayObjectContainer* DisplayObject::as<DisplayObjectContainer>()
+{
+	switch (type)
+	{
+		case Type::Stage:
+			return static_cast<Stage*>(this);
+		case Type::Button:
+			return static_cast<Button*>(this);
+		case Type::MovieClip:
+			return static_cast<MovieClip*>(this);
+		case Type::Loader:
+			return static_cast<Loader*>(this);
+		default: return nullptr;
+	}
+}
+
+template<>
+const InteractiveObject* DisplayObject::as<InteractiveObject>() const
+{
+	switch (type)
+	{
+		case Type::Stage:
+			return static_cast<const Stage*>(this);
+		case Type::Button:
+			return static_cast<const Button*>(this);
+		case Type::SimpleButton:
+			return static_cast<const SimpleButton*>(this);
+		case Type::TextField:
+			return static_cast<const TextField*>(this);
+		case Type::MovieClip:
+			return static_cast<const MovieClip*>(this);
+		case Type::Loader:
+			return static_cast<const Loader*>(this);
+		default: return nullptr;
+	}
+}
+
+template<>
+InteractiveObject* DisplayObject::as<InteractiveObject>()
+{
+	switch (type)
+	{
+		case Type::Stage:
+			return static_cast<Stage*>(this);
+		case Type::Button:
+			return static_cast<Button*>(this);
+		case Type::SimpleButton:
+			return static_cast<SimpleButton*>(this);
+		case Type::TextField:
+			return static_cast<TextField*>(this);
+		case Type::MovieClip:
+			return static_cast<MovieClip*>(this);
+		case Type::Loader:
+			return static_cast<Loader*>(this);
+		default: return nullptr;
+	}
+}

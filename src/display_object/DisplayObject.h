@@ -755,10 +755,13 @@ public:
 	template<typename T>
 	bool is() const;
 	template<typename T>
-	T* as() const
+	const T* as() const
 	{
-		return is<T>() ? static_cast<T*>(this) : nullptr;
+		return is<T>() ? static_cast<const T*>(this) : nullptr;
 	}
+
+	template<typename T>
+	T* as() { return is<T>() ? static_cast<T*>(this) : nullptr; }
 };
 
 template<>
@@ -856,6 +859,15 @@ bool DisplayObject::is<InteractiveObject>() const
 			break;
 	}
 }
+
+template<>
+const DisplayObjectContainer* DisplayObject::as<DisplayObjectContainer>() const;
+template<>
+DisplayObjectContainer* DisplayObject::as<DisplayObjectContainer>();
+template<>
+const InteractiveObject* DisplayObject::as<InteractiveObject>() const;
+template<>
+InteractiveObject* DisplayObject::as<InteractiveObject>();
 
 }
 #endif /* DISPLAY_OBJECT_DISPLAYOBJECT_H */

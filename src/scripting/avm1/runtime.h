@@ -20,11 +20,12 @@
 #ifndef SCRIPTING_AVM1_RUNTIME_H
 #define SCRIPTING_AVM1_RUNTIME_H 1
 
+#include <functional>
 #include <vector>
 
 #include "forwards/scripting/flash/display/DisplayObject.h"
 #include "forwards/swftypes.h"
-#include "smartrefs.h"
+#include "gc/ptr.h"
 
 // Based on Ruffle's `avm1::runtime::Avm1`.
 
@@ -32,22 +33,28 @@ namespace lightspark
 {
 
 class tiny_string;
+class AsBroadcasterFuncs;
 class AVM1Activation;
-class AVM1Function;
+class AVM1FunctionObject;
 class AVM1Object;
 class AVM1Scope;
-union AVM1Value;
+class AVM1SystemPrototypes;
+class AVM1Value;
 class DisplayObject;
+class GcContext;
 class MovieClip;
 template<typename T>
 class Optional;
 
+using DisplayObjectRef = std::reference_wrapper<DisplayObject>;
+
 class AVM1Context
 {
 private:
-	using RegistryType = std::unordered_map<uint32_t, _NR<AVM1Function>>;
+	using RegistryType = std::unordered_map<uint32_t, _NGC<AVM1FunctionObject>>;
 
 	SystemState* sys;
+	GcContext& gcCtx;
 
 	// The version of Flash Player we're trying to mimic.
 	uint8_t playerVersion;
@@ -57,14 +64,14 @@ private:
 	std::vector<uint32_t> constPool;
 
 	// The global scope.
-	_NR<AVM1Scope> globalScope;
+	_NGC<AVM1Scope> globalScope;
 
 	// The system built-ins that're used internally to construct new
 	// objects.
 	AVM1SystemPrototypes* prototypes;
 
 	// Cached functions for `ASBroadcaster`.
-	ASBroadcasterFuncs* broadcasterFuncs;
+	AsBroadcasterFuncs* broadcasterFuncs;
 
 	// The operand stack (shared across functions).
 	std::vector<AVM1Value> stack;
@@ -178,6 +185,7 @@ public:
 	);
 
 	SystemState* getSys() const { return sys; }
+	GcContext& getGcCtx() { return gcCtx; }
 	uint8_t getPlayerVersion() const { return playerVersion; }
 	void setPlayerVersion(uint8_t version) { playerVersion = version; }
 
@@ -194,18 +202,18 @@ public:
 	void halt();
 
 	size_t stackSize() const { return stack.size(); }
-	void clearStack() { stack.reset(); }
+	void clearStack() { stack.clear(); }
 	void push(const AVM1Value& value) { stack.push_back(value); }
 	AVM1Value pop();
 
 	// Get a reference to `_global`.
-	AVM1Object* getGlobal() const { return globalScope->getLocalsPtr(); }
+	AVM1Object* getGlobal() const;
 
 	// Get a reference to the global scope.
-	const RefPtr<AVM1Scope>& getGlobalScope() const { return globalScope; }
+	const _NGC<AVM1Scope>& getGlobalScope() const { return globalScope; }
 
 	// Get the system built-in prototypes for this instance.
-	const AVM1SystemPrototypes& getPrototypes() const { return prototypes; }
+	const AVM1SystemPrototypes& getPrototypes() const { return *prototypes; }
 
 	// Get the constant pool to use for new `Activation`s, from sources
 	// that don't close over the pool they were defined with.
@@ -215,9 +223,9 @@ public:
 	// that don't close over the pool they were defined with.
 	void setConstPool(const std::vector<uint32_t>& pool) { constPool = pool; }
 
-	const ASBroadcasterFuncs& getBroadcasterFuncs() const
+	const AsBroadcasterFuncs& getBroadcasterFuncs() const
 	{
-		return broadcasterFuncs;
+		return *broadcasterFuncs;
 	}
 
 	Optional<const AVM1Value&> getReg(size_t idx) const;
@@ -234,8 +242,8 @@ public:
 	// list of objects that're to be removed.
 	void findDisplayObjectsPendingRemoval
 	(
-		DisplayObject* obj,
-		std::vector<_R<DisplayObject>>& vec
+		const DisplayObject& obj,
+		std::vector<DisplayObjectRef>& vec
 	);
 
 	// Remove all `DisplayObject`s that're pending removal.
@@ -248,15 +256,15 @@ public:
 	//
 	// This should be called whenever a `MovieClip` is created, and
 	// controls the execution order for AVM1 movies.
-	void addToExecList(const RefPtr<MovieClip>& clip);
+	void addToExecList(MovieClip& clip);
 
-	AVM1Function* getRegisteredCtor
+	_NGC<AVM1FunctionObject> getRegisteredCtor
 	(
 		uint8_t swfVersion,
 		const tiny_string& symbol
 	) const;
 
-	AVM1Function* getRegisteredCtor
+	_NGC<AVM1FunctionObject> getRegisteredCtor
 	(
 		uint8_t swfVersion,
 		uint32_t symbol
@@ -266,14 +274,14 @@ public:
 	(
 		uint8_t swfVersion,
 		const tiny_string& symbol,
-		const _NR<AVM1Function>& ctor
+		const _NGC<AVM1FunctionObject>& ctor
 	);
 
 	void registerCtor
 	(
 		uint8_t swfVersion,
 		uint32_t symbol,
-		const _NR<AVM1Function>& ctor
+		const _NGC<AVM1FunctionObject>& ctor
 	);
 
 	bool getUseNewInvalidBounds() const

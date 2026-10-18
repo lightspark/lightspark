@@ -31,6 +31,7 @@
 #include "utils/optional.h"
 
 using namespace lightspark;
+class AVM1DisplayObject;
 
 // Based on Ruffle's `avm1::Value`.
 
@@ -152,7 +153,7 @@ number_t AVM1Value::toNumber(AVM1Activation& activation, bool primitiveHint) con
 	return visit(makeVisitor
 	(
 		[&](const NullUndefVal&) { return swfVersion > 6 ? NaN : 0; },
-		[&](bool _bool) { return _bool; },
+		[&](bool _bool) { return number_t(_bool); },
 		[&](number_t num) { return num; },
 		#ifdef USE_STRING_ID
 		[&](uint32_t str) { return strIDToNum(str, swfVersion); },
@@ -162,7 +163,7 @@ number_t AVM1Value::toNumber(AVM1Activation& activation, bool primitiveHint) con
 		[&](const _GC<AVM1Object>&) { return objToNumber(*this); },
 		[&](const _GC<AVM1MovieClipRef>&)
 		{
-			return objToNum(toObject(activation));
+			return objToNumber(toObject(activation));
 		}
 	));
 }
@@ -173,17 +174,17 @@ AVM1Value AVM1Value::toPrimitiveNum(AVM1Activation& activation) const
 	(
 		[&](const _GC<AVM1Object>& obj)
 		{
-			if (obj->is<AVM1StageObject>())
+			if (obj->is<AVM1DisplayObject>())
 				return *this;
 			return obj->callMethod
 			(
+				activation,
 				#ifdef USE_STRING_ID
 			 	STRING_VALUEOF,
 				#else
 				"valueOf",
 				#endif
 				{},
-				activation,
 				AVM1ExecutionReason::Special
 			);
 		},
@@ -193,6 +194,7 @@ AVM1Value AVM1Value::toPrimitiveNum(AVM1Activation& activation) const
 
 AVM1Value AVM1Value::toPrimitive(AVM1Activation& activation) const
 {
+	class AVM1Date;
 	auto swfVersion = activation.getSwfVersion();
 
 	if (isPrimitive())
@@ -202,6 +204,7 @@ AVM1Value AVM1Value::toPrimitive(AVM1Activation& activation) const
 	auto isDate = _obj->is<AVM1Date>();
 	auto val = _obj->callMethod
 	(
+		activation,
 		// NOTE: In SWF 6, and later, `Date` objects call `toString()`.
 		#ifdef USE_STRING_ID
 		swfVersion > 5 && isDate ? STRING_TOSTRING : STRING_VALUEOF,
@@ -209,7 +212,6 @@ AVM1Value AVM1Value::toPrimitive(AVM1Activation& activation) const
 		swfVersion > 5 && isDate ? "toString" : "valueOf",
 		#endif
 		{},
-		activation,
 		AVM1ExecutionReason::Special
 	);
 
@@ -231,14 +233,14 @@ AVM1Value AVM1Value::isLess(const AVM1Value& other, AVM1Activation& activation) 
 	// `valueOf()` handler returns itself.
 	// For example, `{} < {}` == `false`.
 	auto primA = toPrimitiveNum(activation);
-	if (primA.is<AVM1Object>() && !primA.obj->is<AVM1StageObject>())
+	if (primA.is<AVM1Object>() && !primA.obj->is<AVM1DisplayObject>())
 		return false;
 
 	auto primB = other.toPrimitiveNum(activation);
-	if (primB.is<AVM1Object>() && !primB.obj->is<AVM1StageObject>())
+	if (primB.is<AVM1Object>() && !primB.obj->is<AVM1DisplayObject>())
 		return false;
 
-	if (primA.is<AVM1String>() && primB.is<AVM1String>())
+	if (primA.is<tiny_string>() && primB.is<tiny_string>())
 	{
 		auto a = primA.str;
 		auto b = primB.str;
@@ -297,10 +299,10 @@ bool AVM1Value::isEqual(const AVM1Value& other, AVM1Activation& activation) cons
 	}
 	// `Number` to `Value` comparison. Convert `Value` to `Number`, and
 	// compare.
-	if ((a.is<number_t>() || a.is<AVM1String>()) && (b.is<number_t>() || b.is<AVM1String>()))
+	if ((a.is<number_t>() || a.is<tiny_string>()) && (b.is<number_t>() || b.is<tiny_string>()))
 	{
 		auto numA = (a.is<number_t>() ? a : b).toNumber(activation, true);
-		auto numB = (a.is<AVM1String>() ? a : b).toNumber(activation, true);
+		auto numB = (a.is<tiny_string>() ? a : b).toNumber(activation, true);
 		return numA == numB;
 	}
 	// `Object` to `Value` comparison. Call `object.valueOf()`, and
@@ -433,9 +435,12 @@ tiny_string AVM1Value::toString(AVM1Activation& activation) const
 	auto swfVersion = activation.getSwfVersion();
 	return visit(makeVisitor
 	(
-		[&](const UndefinedVal&) { return swfVersion > 6 ? "" : "undefined"; },
-		[&](const NullVal&) { return "null"; },
-		[&](bool boolVal)
+		[&](const UndefinedVal&) -> tiny_string
+		{
+			return swfVersion > 6 ? "" : "undefined";
+		},
+		[&](const NullVal&) -> tiny_string { return "null"; },
+		[&](bool boolVal) -> tiny_string
 		{
 			if (swfVersion > 4)
 				return boolVal ? "true" : "false";
@@ -464,17 +469,17 @@ tiny_string AVM1Value::toString(AVM1Activation& activation) const
 
 			auto strVal = obj->callMethod
 			(
+				activation,
 				#ifdef USE_STRING_ID
 				STRING_TOSTRING,
 				#else
 				"toString",
 				#endif
 				{},
-				activation,
 				AVM1ExecutionReason::Special
 			);
 
-			if (strVal.is<AVM1String>())
+			if (strVal.is<tiny_string>())
 			{
 				#ifdef USE_STRING_ID
 				auto sys = activation.getSys();
@@ -498,7 +503,7 @@ tiny_string AVM1Value::toString(AVM1Activation& activation) const
 #ifdef USE_STRING_ID
 uint32_t AVM1Value::toStringID(AVM1Activation& activation) const
 {
-	if (is<AVM1String>())
+	if (is<tiny_string>())
 		return str;
 
 	auto sys = activation.getSys();

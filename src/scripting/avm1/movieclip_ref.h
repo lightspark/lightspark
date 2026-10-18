@@ -72,7 +72,7 @@ class AVM1MovieClipRef : public GcResource
 {
 private:
 	// The path to the target clip.
-	MovieClipPath path;
+	AVM1MovieClipPath path;
 
 	// A weak reference to the target `DisplayObject` that `path` points
 	// to.
@@ -91,17 +91,13 @@ public:
 	);
 
 	// Handle the logic of SWF 5 `DisplayObject`s.
-	static GcPtr<DisplayObject> handleSWF5Refs
+	static const DisplayObject& handleSWF5Refs
 	(
 		AVM1Activation& activation,
-		const GcPtr<DisplayObject>& dispObj
+		const DisplayObject& dispObj
 	);
 
-	using ResolveRefType = Optional<std::pair
-	<
-		bool,
-		GcPtr<DisplayObject>
-	>>;
+	using ResolveRefType = Optional<std::pair<bool, DisplayObject&>>;
 	// Resolve the clip reference.
 	// `pair.first` indicates if the path was cached, or not.
 	ResolveRefType resolveRef(AVM1Activation& activation) const;

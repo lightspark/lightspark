@@ -17,14 +17,14 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **************************************************************************/
 
+#include "display_object/DisplayObject.h"
+#include "display_object/MovieClip.h"
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/runtime.h"
 #include "scripting/avm1/scope.h"
 #include "scripting/avm1/value.h"
-#include "scripting/flash/display/DisplayObject.h"
-#include "scripting/flash/display/MovieClip.h"
 #include "swf.h"
 #include "swftypes.h"
 #include "tiny_string.h"
@@ -66,6 +66,7 @@ void rootExceptionHandler(AVM1Activation& activation)
 
 AVM1Context::AVM1Context(SystemState* _sys, uint8_t _playerVersion) :
 sys(_sys),
+gcCtx(_sys->avm1GcCtx),
 playerVersion(_playerVersion),
 halted(false),
 hasMouseListener(false),
@@ -75,7 +76,7 @@ useNewInvalidBounds(false)
 	AVM1Global* globals;
 	std::tie(prototypes, globals, broadcasterFuncs) = createGlobals();
 
-	globalScope = _MNR(new AVM1Scope(globals));
+	globalScope = NEW_GC_PTR(gcCtx, AVM1Scope(gcCtx, globals));
 }
 
 void AVM1Context::runStackFrameForAction
@@ -92,30 +93,35 @@ void AVM1Context::runStackFrameForAction
 		return;
 	}
 
-	AVM1Activation parentActivation
+	AVM1Activation parentAct
 	(
 		sys,
 		Identifier("Actions Parent"),
 		activeClip
 	);
 
-	AVM1Activation childActivation
+	AVM1Activation childAct
 	(
-		parentActivation.getSys(),
-		Identifier(parentActivation.getId(), name),
+		parentAct.getSys(),
+		Identifier(parentAct.getId(), name),
 		activeClip->getSwfVersion(),
-		_MNR(new AVM1Scope(parentActivation.getScope(), activeClip)),
+		NEW_GC_PTR(gcCtx, AVM1Scope
+		(
+			gcCtx,
+			parentAct.getScope(),
+			activeClip
+		)),
 		constPool,
 		activeClip
 	);
 
 	try
 	{
-		childActivation.runActions(code);
+		childAct.runActions(code);
 	}
 	catch (...)
 	{
-		rootExceptionHandler(childActivation);
+		rootExceptionHandler(childAct);
 	}
 }
 
@@ -132,7 +138,7 @@ void AVM1Context::runWithStackFrameForClip
 		sys,
 		Identifier("Display Object"),
 		activeClip->getSwfVersion(),
-		_MNR(new AVM1Scope(globalScope, activeClip)),
+		NEW_GC_PTR(gcCtx, AVM1Scope(gcCtx, globalScope, activeClip)),
 		constPool,
 		activeClip
 	);
@@ -152,30 +158,35 @@ void AVM1Context::runStackFrameForInitAction
 		return;
 	}
 
-	AVM1Activation parentActivation
+	AVM1Activation parentAct
 	(
 		sys,
 		Identifier("Init Parent"),
 		activeClip
 	);
 
-	AVM1Activation childActivation
+	AVM1Activation childAct
 	(
-		parentActivation.getSys(),
-		Identifier(parentActivation.getId(), name),
+		parentAct.getSys(),
+		Identifier(parentAct.getId(), name),
 		activeClip->getSwfVersion(),
-		_MNR(new AVM1Scope(parentActivation.getScope(), activeClip)),
+		NEW_GC_PTR(gcCtx, AVM1Scope
+		(
+			gcCtx,
+			parentAct.getScope(),
+			activeClip
+		)),
 		constPool,
 		activeClip
 	);
 
 	try
 	{
-		childActivation.runActions(code);
+		childAct.runActions(code);
 	}
 	catch (std::exception& e)
 	{
-		rootExceptionHandler(childActivation);
+		rootExceptionHandler(childAct);
 	}
 }
 
@@ -261,6 +272,11 @@ AVM1Value AVM1Context::pop()
 	return value;
 }
 
+AVM1Object* AVM1Context::getGlobal() const
+{
+	return globalScope->getLocalsPtr();
+}
+
 Optional<const AVM1Value&> AVM1Context::getReg(size_t idx) const
 {
 	if (idx >= registers.size())
@@ -277,41 +293,41 @@ Optional<AVM1Value&> AVM1Context::getReg(size_t idx)
 
 void AVM1Context::findDisplayObjectsPendingRemoval
 (
-	DisplayObject* obj,
-	std::vector<_R<DisplayObject>>& vec
+	const DisplayObject& obj,
+	std::vector<DisplayObjectRef>& vec
 )
 {
-	auto parent = obj->as<DisplayObjectContainer>();
+	auto parent = obj.as<DisplayObjectContainer>();
 	if (parent == nullptr)
 		return;
 
-	std::vector<_R<DisplayObject>> dispList;
+	std::vector<DisplayObjectRef> dispList;
 	parent->cloneDisplayList(dispList);
 
-	for (auto& child : dispList)
+	for (const auto& child : dispList)
 	{
-		if (child-isPendingAVM1Removal())
-			vec.push_back(child);
-		findDisplayObjectsPendingRemoval(child.getPtr(), vec);
+		if (child.isPendingAVM1Removal())
+			vec.emplace_back(child);
+		findDisplayObjectsPendingRemoval(child, vec);
 	}
 }
 
 void AVM1Context::removePending()
 {
-	std::vector<_R<DisplayObject>> dispList;
+	std::vector<DisplayObjectRef> dispList;
 
 	auto rootClip = sys->stage->getRoot();
 
 	// Find all objects that need to be removed.
 	if (!sys->stage->getRoot().isNull())
-		findDisplayObjectsPendingRemoval(rootClip.getPtr(), dispList);
+		findDisplayObjectsPendingRemoval(*rootClip, dispList);
 
-	for (auto& child : dispList)
+	for (const auto& child : dispList)
 	{
 		// Get the object's parent.
-		auto parent = child->getParent();
+		auto parent = child.getParent();
 		// Remove it.
-		parent->removeChildDirectly(sys, child.getPtr());
+		parent->removeChildDirectly(sys, child);
 		// Update the pending removal state.
 		parent->updatePendingRemovals();
 	}
@@ -355,18 +371,18 @@ void AVM1Context::runFrame()
 	sys->setFramePhase(FramePhase::IDLE);
 }
 
-void AVM1Context::addToExecList(MovieClip* clip)
+void AVM1Context::addToExecList(MovieClip& clip)
 {
-	if (clip->getNextAVM1Clip() != nullptr)
+	if (clip.getNextAVM1Clip() != nullptr)
 		return;
 
 	// NOTE: Adding while iterating is safe, as it doesn't modify any
 	// active nodes.
-	clip->setNextAVM1Clip(clipExecList.getPtr());
-	clipExecList = clip;
+	clip.setNextAVM1Clip(clipExecList);
+	clipExecList = &clip;
 }
 
-_NR<AVM1Function> AVM1Context::getRegisteredCtor
+_NGC<AVM1FunctionObject> AVM1Context::getRegisteredCtor
 (
 	uint8_t swfVersion,
 	const tiny_string& symbol
@@ -379,7 +395,7 @@ _NR<AVM1Function> AVM1Context::getRegisteredCtor
 	);
 }
 
-_NR<AVM1Function> AVM1Context::getRegisteredCtor
+_NGC<AVM1FunctionObject> AVM1Context::getRegisteredCtor
 (
 	uint8_t swfVersion,
 	uint32_t symbol
@@ -398,10 +414,10 @@ void AVM1Context::registerCtor
 (
 	uint8_t swfVersion,
 	const tiny_string& symbol,
-	const _NR<AVM1Function>& ctor
+	const _NGC<AVM1Function>& ctor
 )
 {
-	return registeredCtor
+	return registerCtor
 	(
 		swfVersion,
 		sys->getUniqueStringId(symbol, swfVersion > 6),
@@ -413,7 +429,7 @@ void AVM1Context::registerCtor
 (
 	uint8_t swfVersion,
 	uint32_t symbol,
-	const _NR<AVM1Function>& ctor
+	const _NGC<AVM1Function>& ctor
 )
 {
 	auto& ctorRegistry = getCtorRegistry(swfVersion);

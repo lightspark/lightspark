@@ -39,7 +39,7 @@ namespace lightspark
 class Any;
 class AVM1CallableValue;
 class AVM1Context;
-class AVM1ExecutionReason;
+enum class AVM1ExecutionReason;
 class AVM1Object;
 enum class AVM1PropFlags : uint16_t;
 class AVM1Scope;

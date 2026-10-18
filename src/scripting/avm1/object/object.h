@@ -38,6 +38,7 @@ class tiny_string;
 class AVM1Activation;
 class AVM1DeclContext;
 class AVM1Executable;
+enum class AVM1ExecutionReason;
 class AVM1Object;
 class AVM1SystemClass;
 class GcContext;

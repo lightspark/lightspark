@@ -71,10 +71,10 @@ AVM1MovieClipRef::AVM1MovieClipRef
 		throw RunTimeException("Invalid MovieClipRef");
 }
 
-GcPtr<DisplayObject> AVM1MovieClipRef::handleSWF5Refs
+const DisplayObject& AVM1MovieClipRef::handleSWF5Refs
 (
 	AVM1Activation& activation,
-	const GcPtr<DisplayObject>& dispObj
+	const DisplayObject& dispObj
 )
 {
 	if (activation.getSwfVersion() > 5)
@@ -82,9 +82,9 @@ GcPtr<DisplayObject> AVM1MovieClipRef::handleSWF5Refs
 
 	// NOTE: In SWF 5, paths resolve to the first `MovieClip` parent, if
 	// the target isn't a `MovieClip`.
-	auto obj = dispObj->tryAs<MovieClip>();
-	for (; !obj.isNull(); obj = obj->getAVM1Parent()->tryAs<MovieClip>());
-	if (obj.isNull())
+	auto obj = dispObj.as<MovieClip>();
+	for (; obj != nullptr; obj = obj->getAVM1Parent()->as<MovieClip>());
+	if (obj == nullptr)
 	{
 		throw RunTimeException
 		(
@@ -93,7 +93,7 @@ GcPtr<DisplayObject> AVM1MovieClipRef::handleSWF5Refs
 		);
 	}
 
-	return obj;
+	return *obj;
 }
 
 using ResolveRefType = AVM1MovieClipRef::ResolveRefType;
@@ -158,7 +158,7 @@ NullableGcPtr<AVM1Object> AVM1MovieClipRef::toObject(AVM1Activation& act) const
 	auto ret = resolveRef(activation);
 	if (!ret.hasValue())
 		return NullGc;
-	return ret->second->toAVM1Object(act);
+	return ret->second.toAVM1Object(act);
 }
 
 tiny_string AVM1MovieClipRef::toString(AVM1Activation& activation) const
@@ -174,7 +174,7 @@ tiny_string AVM1MovieClipRef::toString(AVM1Activation& activation) const
 			// But if the clip's been renamed since being created, then
 			// `dispObj->getPath() != path`.
 			if (pair.first)
-				return pair.second->getPath();
+				return pair.second.getPath();
 			// Found the reference, uncached, which means our cached path
 			// must be correct.
 			return path.getFullPath();

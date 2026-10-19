@@ -27,6 +27,7 @@
 #include "tiny_string.h"
 #include "utils/optional.h"
 #include "utils/span.h"
+#include "utils/type_traits.h"
 
 // Inspired by `ARG_UNPACK`.
 
@@ -37,57 +38,63 @@ class AVM1Activation;
 
 #define IDENTITY(...) __VA_ARGS__
 
-#define TO_VALUE_ARGS IDENTITY \
-( \
+#define TO_VALUE_ARGS \
 	AVM1Activation& act, \
 	const AVM1Value& value, \
-	bool isStrict \
-)
+	bool isStrict
 
-#define GET_DEFAULT_VALUE_ARGS IDENTITY \
-( \
-	AVM1Activation& act \
-)
+#define GET_DEFAULT_VALUE_ARGS \
+	AVM1Activation& act
 
 #define TO_VALUE_DECL(type) \
-	static constexpr type toValue(TO_VALUE_ARGS)
+	static type toValue(TO_VALUE_ARGS)
 #define TRY_TO_VALUE_DECL(type) \
-	static constexpr Optional<type> tryToValue(TO_VALUE_ARGS)
+	static Optional<type> tryToValue(TO_VALUE_ARGS)
 #define GET_DEFAULT_VALUE_DECL(type) \
-	static constexpr type getDefaultValue(GET_DEFAULT_VALUE_ARGS)
+	static type getDefaultValue(GET_DEFAULT_VALUE_ARGS)
+
+#define TO_VALUE_DECL_T_COND(cond) \
+	template<typename U = T, EnableIf<cond, bool> = false> \
+	TO_VALUE_DECL(T)
+#define TRY_TO_VALUE_DECL_T_COND(cond) \
+	template<typename U = T, EnableIf<cond, bool> = false> \
+	TRY_TO_VALUE_DECL(T)
+#define GET_DEFAULT_VALUE_DECL_T_COND(cond) \
+	template<typename U = T, EnableIf<cond, bool> = false> \
+	GET_DEFAULT_VALUE_DECL(T)
 
 #define TO_VALUE_BODY(type) \
 	template<> \
-	static constexpr type AVM1ArgConverter<type>::toValue(TO_VALUE_ARGS)
+	type AVM1ArgConverter<type, void>::toValue(TO_VALUE_ARGS)
 #define TRY_TO_VALUE_BODY(type) \
 	template<> \
-	static constexpr Optional<type> AVM1ArgConverter<type>::tryToValue(TO_VALUE_ARGS)
+	Optional<type> AVM1ArgConverter<type, void>::tryToValue(TO_VALUE_ARGS)
 #define GET_DEFAULT_VALUE_BODY(type) \
 	template<> \
-	static constexpr type AVM1ArgConverter<type>::getDefaultValue(GET_DEFAULT_VALUE_ARGS)
+	type AVM1ArgConverter<type, void>::getDefaultValue(GET_DEFAULT_VALUE_ARGS)
 
 #define TO_VALUE_BODY_T_COND(cond) \
 	template<typename T> \
-	static constexpr type AVM1ArgConverter \
+	T AVM1ArgConverter \
 	< \
 		T, \
-		EnableIf<(cond)> \
+		EnableIf<cond> \
 	>::toValue(TO_VALUE_ARGS)
 
 #define TRY_TO_VALUE_BODY_T_COND(cond) \
 	template<typename T> \
-	static constexpr Optional<type> AVM1ArgConverter \
+	Optional<T> AVM1ArgConverter \
 	< \
 		T, \
-		EnableIf<(cond)> \
+		EnableIf<cond> \
 	>::tryToValue(TO_VALUE_ARGS)
 
-#define GET_DEFAULT_VALUE_T_COND(cond) \
+#define GET_DEFAULT_VALUE_BODY_T_COND(cond) \
 	template<typename T> \
-	static constexpr type AVM1ArgConverter \
+	T AVM1ArgConverter \
 	< \
 		T, \
-		EnableIf<(cond)> \
+		EnableIf<cond> \
 	>::getDefaultValue(GET_DEFAULT_VALUE_ARGS)
 
 template<typename T, typename = void>
@@ -119,7 +126,7 @@ GET_DEFAULT_VALUE_BODY(AVM1Value)
 }
 
 template<typename T>
-class AVM1ArgConverter<_NGC<T>>
+class AVM1ArgConverter<_NGC<T>, void>
 {
 public:
 	TO_VALUE_DECL(_NGC<T>)
@@ -138,7 +145,7 @@ public:
 };
 
 template<>
-class AVM1ArgConverter<_NGC<AVM1Object>>
+class AVM1ArgConverter<_NGC<AVM1Object>, void>
 {
 public:
 	TO_VALUE_DECL(_NGC<AVM1Object>)
@@ -171,105 +178,50 @@ GET_DEFAULT_VALUE_BODY(_GC<AVM1Object>)
 	return NEW_GC_PTR(ctx, AVM1Object(ctx, NullRef));
 }
 
-TRY_TO_VALUE_BODY(number_t)
-{
-	if (isStrict && !value.is<number_t>())
-		return {};
-	return value.toNumber(act);
-}
-
-GET_DEFAULT_VALUE_BODY(number_t)
-{
-	return AVM1Value::undefinedVal.toNumber(act);
-}
-
-TRY_TO_VALUE_BODY_T_COND(Conj
+template<typename T>
+class AVM1ArgConverter<T, EnableIf
 <
-	std::is_integral<T>,
-	std::is_unsigned<T>
->)
+	IsArith<T>::value &&
+	!IsSame<T, bool>::value
+>>
 {
-	if (isStrict && !value.is<number_t>())
-		return {};
-	return value.toUInt32(act);
-}
+public:
+	TO_VALUE_DECL(T)
+	{
+		return tryToValue
+		(
+			act,
+			value,
+			isStrict
+		).valueOr(getDefaultValue());
+	}
 
-GET_DEFAULT_VALUE_BODY_T_COND(Conj
-<
-	std::is_integral<T>,
-	std::is_unsigned<T>
->)
-{
-	return AVM1Value::undefinedVal.toUInt32(act);
-}
+	#define VALUE_DEF_COND(cond, conv) \
+		TRY_TO_VALUE_DECL_T_COND(IDENTITY(cond)) \
+		{ \
+			if (isStrict && !value.is<number_t>()) \
+				return {}; \
+			return value.conv(act); \
+		} \
+		GET_DEFAULT_VALUE_DECL_T_COND(IDENTITY(cond)) \
+		{ \
+			return AVM1Value::undefinedVal.conv(act); \
+		}
 
-TRY_TO_VALUE_BODY_T_COND(Conj
-<
-	std::is_integral<T>,
-	std::is_signed<T>
->)
-{
-	if (isStrict && !value.is<number_t>())
-		return {};
-	return value.toInt32(act);
-}
+	#define VALUE_DEF(type, conv) \
+		VALUE_DEF_COND(IsSame<IDENTITY(U, type)>::value, conv)
 
-GET_DEFAULT_VALUE_BODY_T_COND(Conj
-<
-	std::is_integral<T>,
-	std::is_signed<T>
->)
-{
-	return AVM1Value::undefinedVal.toInt32(act);
-}
+	VALUE_DEF_COND(IsFloat<U>::value, toNumber);
+	VALUE_DEF_COND(!std::is_signed<U>::value, toUInt32);
+	VALUE_DEF_COND(std::is_signed<U>::value, toInt32);
+	VALUE_DEF(uint16_t, toUInt16);
+	VALUE_DEF(int16_t, toInt16);
+	VALUE_DEF(uint8_t, toUInt8);
+	VALUE_DEF(int8_t, toInt8);
 
-TRY_TO_VALUE_BODY(uint16_t)
-{
-	if (isStrict && !value.is<number_t>())
-		return {};
-	return value.toUInt16(act);
-}
-
-GET_DEFAULT_VALUE_BODY(uint16_t)
-{
-	return AVM1Value::undefinedVal.toUInt16(act);
-}
-
-TRY_TO_VALUE_BODY(int16_t)
-{
-	if (isStrict && !value.is<number_t>())
-		return {};
-	return value.toInt16(act);
-}
-
-GET_DEFAULT_VALUE_BODY(int16_t)
-{
-	return AVM1Value::undefinedVal.toInt16(act);
-}
-
-TRY_TO_VALUE_BODY(uint8_t)
-{
-	if (isStrict && !value.is<number_t>())
-		return {};
-	return value.toUInt8(act);
-}
-
-GET_DEFAULT_VALUE_BODY(uint8_t)
-{
-	return AVM1Value::undefinedVal.toUInt8(act);
-}
-
-TRY_TO_VALUE_BODY(int8_t)
-{
-	if (isStrict && !value.is<number_t>())
-		return {};
-	return value.toInt8(act);
-}
-
-GET_DEFAULT_VALUE_BODY(int8_t)
-{
-	return AVM1Value::undefinedVal.toInt8(act);
-}
+	#undef VALUE_DEF
+	#undef VALUE_DEF_COND
+};
 
 TRY_TO_VALUE_BODY(bool)
 {
@@ -378,7 +330,11 @@ public:
 		return *this;
 	}
 
-	template<typename T = AVM1Value>
+	template<typename T = AVM1Value, EnableIf
+	<
+		!IsOptional<T>::value,
+		bool
+	> = false>
 	T unpack() { return unpackAt<T>(pos++); }
 
 	template<typename T = AVM1Value, EnableIf
@@ -401,7 +357,11 @@ public:
 		return unpackAt<T>(pos++, func);
 	}
 
-	template<typename T = AVM1Value>
+	template<typename T = AVM1Value, EnableIf
+	<
+		!IsOptional<T>::value,
+		bool
+	> = false>
 	T unpackAt(size_t i)
 	{
 		return unpackAt<T>(i, [&]
@@ -442,7 +402,11 @@ public:
 		return ArgConv<T>::toValue(act, args[i], isStrict);
 	}
 
-	template<typename T = AVM1Value, typename F>
+	template<typename T = AVM1Value, typename F, EnableIf
+	<
+		!IsOptional<T>::value,
+		bool
+	> = false>
 	T unpackIf(const F&& func)
 	{
 		return unpackAtIf<T>(pos++, func);
@@ -468,7 +432,11 @@ public:
 		return unpackAtIf<T>(pos++, func, defaultFunc);
 	}
 
-	template<typename T = AVM1Value, typename F>
+	template<typename T = AVM1Value, typename F, EnableIf
+	<
+		!IsOptional<T>::value,
+		bool
+	> = false>
 	T unpackAtIf(size_t i, const F&& func)
 	{
 		return tryUnpackAtIf<T>(i, func, [&]
@@ -509,7 +477,11 @@ public:
 		return ArgConv<T>::toValue(act, args[i], isStrict);
 	}
 
-	template<typename T = AVM1Value>
+	template<typename T = AVM1Value, EnableIf
+	<
+		!IsOptional<T>::value,
+		bool
+	> = false>
 	T unpackIfDefined()
 	{
 		return unpackIf<T>([&](const AVM1Value& value)
@@ -578,12 +550,16 @@ public:
 		});
 	}
 
-	template<typename T = AVM1Value>
+	template<typename T = AVM1Value, EnableIf
+	<
+		!IsOptional<T>::value,
+		bool
+	> = false>
 	AVM1ArgUnpacker& operator()(T& value)
 	{
-		return *this(value, [&]
+		return (*this)(value, [&]
 		{
-			return ArgConv<T>::getDefaultValue(act)
+			return ArgConv<T>::getDefaultValue(act);
 		});
 	}
 
@@ -608,48 +584,45 @@ public:
 		value = unpack<T>(func);
 		return *this;
 	}
+
+	template<typename T, EnableIf<IsOptional<T>::value, bool> = false>
+	T unpack() { return tryUnpack<T::ValueType>(); }
+	template<typename T, EnableIf<IsOptional<T>::value, bool> = false>
+	T unpackAt(size_t i) { return tryUnpackAt<T::ValueType>(i); }
+
+	template<typename T, typename F, EnableIf
+	<
+		IsOptional<T>::value,
+		bool
+	> = false>
+	T unpackIf(const F&& func)
+	{
+		return tryUnpackIf<T::ValueType>(func);
+	}
+
+	template<typename T, typename F, EnableIf
+	<
+		IsOptional<T>::value,
+		bool
+	> = false>
+	T unpackAtIf(size_t i, const F&& func)
+	{
+		return tryUnpackAtIf<T::ValueType>(i, func);
+	}
+
+	template<typename T, EnableIf<IsOptional<T>::value, bool> = false>
+	Optional<typename T::ValueType> unpackIfDefined()
+	{
+		return tryUnpackIfDefined<T::ValueType>(func);
+	}
+
+	template<typename T, EnableIf<IsOptional<T>::value, bool> = false>
+	AVM1ArgUnpacker& operator()(T& value)
+	{
+		value = tryUnpack<T::ValueType>();
+		return *this;
+	}
 };
-
-template<typename T>
-Optional<T> AVM1ArgUnpacker::unpack<Optional<T>>()
-{
-	return tryUnpack<T>();
-}
-
-template<typename T>
-Optional<T> AVM1ArgUnpacker::unpackAt<Optional<T>>(size_t i)
-{
-	return tryUnpackAt<T>(i);
-}
-
-template<typename T, typename F>
-Optional<T> AVM1ArgUnpacker::unpackIf<Optional<T>, F>(const F&& func)
-{
-	return tryUnpackIf<T>(func);
-}
-
-template<typename T, typename F>
-Optional<T> AVM1ArgUnpacker::unpackAtIf<Optional<T>, F>
-(
-	size_t i,
-	const F&& func
-)
-{
-	return tryUnpackAtIf<T>(i, func);
-}
-
-template<typename T>
-Optional<T> AVM1ArgUnpacker::unpackIfDefined<Optional<T>>()
-{
-	return tryUnpackIfDefined<T>(func);
-}
-
-template<typename T>
-AVM1ArgUnpacker& AVM1ArgUnpacker::operator()<Optional<T>>(Optional<T>& value)
-{
-	value = tryUnpack<T>();
-	return *this;
-}
 
 }
 #endif /* SCRIPTING_AVM1_ARG_UNPACK_H */

@@ -17,8 +17,10 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **************************************************************************/
 
+#include <sstream>
+
+#include "display_object/DisplayObject.h"
 #include "scripting/avm1/activation.h"
-#include "scripting/avm1/avm1display.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/movieclip_ref.h"
 #include "scripting/avm1/object/object.h"
@@ -29,6 +31,21 @@
 #include "swftypes.h"
 #include "tiny_string.h"
 #include "utils/optional.h"
+
+namespace std
+{
+
+template<>
+struct iterator_traits<lightspark::CharIterator>
+{
+	using difference_type = ssize_t;
+	using value_type = uint32_t;
+	using pointer = char*;
+	using reference = uint32_t;
+	using iterator_category = bidirectional_iterator_tag;
+};
+
+};
 
 using namespace lightspark;
 class AVM1DisplayObject;
@@ -464,7 +481,7 @@ tiny_string AVM1Value::toString(AVM1Activation& activation) const
 			if (dispObj != nullptr)
 			{
 				// Special case for `DisplayObject`s.
-				return dispObj->AVM1GetPath(true);
+				return dispObj->getPath(true);
 			}
 
 			auto strVal = obj->callMethod
@@ -571,25 +588,25 @@ _GC<AVM1Object> AVM1Value::toObject(AVM1Activation& activation) const
 
 Optional<AS_BLENDMODE> AVM1Value::toBlendMode() const
 {
+	using T = Optional<AS_BLENDMODE>;
 	return visit(makeVisitor
 	(
-		[&](const NullUndefVal&) { return BLENDMODE_NORMAL; },
-		[&](number_t num) { return AS_BLENDMODE(num); },
+		[&](const NullUndefVal&) -> T { return BLENDMODE_NORMAL; },
+		[&](number_t num) -> T { return AS_BLENDMODE(num); },
 		// NOTE: Strings such as `"5"` *aren't* converted.
 		#ifdef USE_STRING_ID
-		[&](uint32_t str)
+		[&](uint32_t str) -> T
 		{
-			auto sys = activation.getSys();
+			auto sys = getSys();
 			if (sys->getStringFromUniqueId(str) == "normal")
 				return BLENDMODE_NORMAL;
 			auto _str = str;
 		#else
-		[&](const tiny_string& str)
+		[&](const tiny_string& str) -> T
 		{
 			if (str == "normal")
 				return BLENDMODE_NORMAL;
-			auto sys = activation.getSys();
-			auto _str = sys->getUniqueStringId(str);
+			auto _str = getSys()->getUniqueStringId(str);
 		#endif
 			switch (_str)
 			{
@@ -610,7 +627,7 @@ Optional<AS_BLENDMODE> AVM1Value::toBlendMode() const
 			}
 		},
 		// All other types aren't converted either.
-		[&](const auto&) { return {}; }
+		[&](const auto&) -> T { return {}; }
 	));
 }
 
@@ -627,13 +644,13 @@ T bitCast(const U& val)
 }
 
 // Calculates `num * 10^exp` via repeated multiplication, or division.
-number_t decShift(number_t num, int32_t exp)
+number_t decShift(number_t num, int32_t _exp)
 {
 	number_t base = 10.0;
-	bool isMul = exp > 0;
+	bool isMul = _exp > 0;
 
 	// Avoid overflowing when `exp == INT32_MIN` for division.
-	exp = isMul ? exp : std::abs<uint32_t>(exp);
+	uint32_t exp = isMul ? _exp : std::abs(_exp);
 
 	for (; exp > 0; exp >>= 1, base *= base)
 	{
@@ -665,7 +682,8 @@ tiny_string numToStr(number_t num)
 	{
 		// Fast path for ints.
 		std::stringstream s;
-		return (s << int(num)).str();
+		s << int(num);
+		return s.str();
 	}
 
 	// NOTE, AVM1: `Number` -> `String` (also tries to reproduce bugs).
@@ -721,7 +739,7 @@ tiny_string numToStr(number_t num)
 		mant = decShift(num, -(++exp));
 
 	// This lambda generates the next digit character.
-	auto getDigit = [&] -> char
+	auto getDigit = [&]() -> char
 	{
 		int32_t digit = mant;
 		assert(digit >= 0 && digit < 10);
@@ -747,11 +765,11 @@ tiny_string numToStr(number_t num)
 	{
 		// `12345.678901234`.
 		str.push_back('0');
-		for (size_t i = 0; i <= exp; ++i)
+		for (size_t i = 0; i <= size_t(exp); ++i)
 			str.push_back(getDigit());
 
 		str.push_back('.');
-		for (size_t i = 0; i < maxFracDigits - exp - 1; ++i)
+		for (size_t i = 0; i < maxFracDigits - size_t(exp) - 1; ++i)
 			str.push_back(getDigit());
 		exp = 0;
 	}
@@ -838,7 +856,8 @@ tiny_string numToStr(number_t num)
 			}
 		}
 		std::stringstream s;
-		str += (s << 'e' << std::showpos << exp).str();
+		s << 'e' << std::showpos << exp;
+		str += s.str();
 	}
 
 	// One last hack to remove any leading 0s.
@@ -865,6 +884,9 @@ bool parseSign(tiny_string& str)
 	str = str.stripPrefix('+');
 	return false;
 }
+
+namespace lightspark
+{
 
 number_t parseFloatImpl(const tiny_string& str, bool isStrict)
 {
@@ -971,6 +993,8 @@ number_t parseFloatImpl(const tiny_string& str, bool isStrict)
 	return ret;
 }
 
+}
+
 // Guess the radix of a string.
 //
 // With an optional leading sign removed:
@@ -995,8 +1019,8 @@ uint32_t guessRadix(const tiny_string& str)
 		return 16;
 
 	// Octal.
-	auto isOctal = [](uint32_t ch) { return ch >= '0' && ch <= '7' };
-	if (std::all_of(it, _str.end(), isOctal))
+	auto isOctal = [](uint32_t ch) { return ch >= '0' && ch <= '7'; };
+	if (std::all_of(it, str.end(), isOctal))
 		return 8;
 
 	// Decimal.

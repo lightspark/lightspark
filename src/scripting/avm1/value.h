@@ -20,9 +20,9 @@
 #ifndef SCRIPTING_AVM1_VALUE_H
 #define SCRIPTING_AVM1_VALUE_H 1
 
-#include "forwards/scripting/flash/display/DisplayObject.h"
-#include "forwards/swftypes.h"
 #include "gc/ptr.h"
+#include "swftypes.h"
+#include "tiny_string.h"
 #include "utils/visitor.h"
 
 // Based on Ruffle's `avm1::Value`.
@@ -30,7 +30,6 @@
 namespace lightspark
 {
 
-class tiny_string;
 class AVM1Activation;
 class AVM1Function;
 class AVM1MovieClip;
@@ -65,6 +64,13 @@ public:
 		MovieClip,
 	};
 private:
+	template<typename T>
+	using IsPrimitive = Neg<Disj
+	<
+		IsSame<T, AVM1Object>,
+		IsSame<T, AVM1MovieClipRef>
+	>>;
+
 	Type type;
 	union
 	{
@@ -217,6 +223,64 @@ public:
 		(
 			[](const T&) { return true; },
 			[](const auto&) { return false; }
+		));
+	}
+
+	template<typename T, EnableIf<IsPrimitive<T>::value, bool> = false>
+	const T* as() const
+	{
+		return visit(makeVisitor
+		(
+			[](const T& value) { return &value; },
+			[](const auto&) { return nullptr; }
+		));
+	}
+
+	template<typename T, EnableIf<!IsPrimitive<T>::value, bool> = false>
+	_NGC<T> as() const
+	{
+		return visit(makeVisitor
+		(
+			[](const _GC<T>& value) { return _MNGC(value); },
+			[](const auto&) -> _NGC<T> { return NullGc; }
+		));
+	}
+
+	template<typename T, EnableIf<Conj
+	<
+		IsPrimitive<T>,
+		Neg<IsSame<T, tiny_string>>
+	>::value, bool> = false>
+	Optional<T> tryAs() const
+	{
+		return visit(makeVisitor
+		(
+			[](const T& value) { return makeOptional(value); },
+			[](const auto&) -> Optional<T> { return {}; }
+		));
+	}
+
+	#ifndef USE_STRING_ID
+	template<typename T, EnableIf<Conj
+	<
+		IsPrimitive<T>,
+		IsSame<T, tiny_string>
+	>::value, bool> = false>
+	Optional<const tiny_string&> tryAs() const
+	{
+		if (!is<tiny_string>())
+			return {};
+		return makeOptionalRef(str);
+	}
+	#endif
+
+	template<typename T, EnableIf<!IsPrimitive<T>::value, bool> = false>
+	Optional<_GC<T>> tryAs() const
+	{
+		return visit(makeVisitor
+		(
+			[](const _GC<T>& value) { return value.asOpt(); },
+			[](const auto&) -> Optional<_GC<T>> { return {}; }
 		));
 	}
 

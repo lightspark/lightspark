@@ -21,6 +21,7 @@
 #define GC_PTR_H 1
 
 #include <cassert>
+#include <iostream>
 #include <stdexcept>
 
 #include "utils/optional.h"
@@ -56,6 +57,8 @@ private:
 
 	T* ptr;
 public:
+	using ValueType = T;
+
 	explicit GcPtr(T* _ptr) : ptr(_ptr)
 	{
 		if (ptr != nullptr)
@@ -143,6 +146,8 @@ private:
 
 	T* ptr;
 public:
+	using ValueType = T;
+
 	constexpr NullableGcPtr() : ptr(nullptr) {}
 	constexpr explicit NullableGcPtr(T* _ptr) : ptr(_ptr) {}
 	constexpr NullableGcPtr(std::nullptr_t) : ptr(nullptr) {}
@@ -269,15 +274,33 @@ inline std::ostream& operator<<(std::ostream& s, const _NGC<T>& ptr)
 }
 
 template<typename T>
+using IsGC = IsSpecializationOf<T, _GC>;
+template<typename T>
+using IsNGC = IsSpecializationOf<T, _NGC>;
+
+template<typename T, EnableIf<!IsNGC<T>::value, bool> = false>
 constexpr _GC<T> makeGcPtr(T* ptr)
 {
 	return _GC<T>(ptr);
 }
 
-template<typename T>
+template<typename T, EnableIf<IsNGC<T>::value, bool> = false>
+constexpr _GC<typename T::ValueType> makeGcPtr(T ptr)
+{
+	return _GC<typename T::ValueType>(ptr);
+}
+
+
+template<typename T, EnableIf<!IsGC<T>::value, bool> = false>
 constexpr _NGC<T> makeNullableGcPtr(T* ptr)
 {
 	return _NGC<T>(ptr);
+}
+
+template<typename T, EnableIf<IsGC<T>::value, bool> = false>
+constexpr _NGC<typename T::ValueType> makeNullableGcPtr(T ptr)
+{
+	return _NGC<typename T::ValueType>(ptr);
 }
 
 template<typename T>

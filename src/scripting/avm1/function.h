@@ -189,7 +189,11 @@ public:
 		GcContext& ctx,
 		uint8_t _swfVersion,
 		const std::vector<uint8_t> actions,
+		#ifdef USE_STRING_ID
 		uint32_t _name,
+		#else
+		const tiny_string& _name,
+		#endif
 		uint8_t _regCount,
 		const std::vector<AVM1FuncArg>& _args,
 		const GcPtr<AVM1Scope>& _scope,
@@ -305,7 +309,7 @@ public:
 		const GcPtr<AVM1Executable>& _func,
 		const AVM1NativeFunc _ctor,
 		const GcPtr<AVM1Object>& funcProto
-	) : AVM1Object(ctx, funcProto), func(_func), ctor(_ctor) {}
+	) : AVM1Object(ctx, funcProto), func(_func), nativeCtor(_ctor) {}
 
 	// Construct a function with any combination of normal, and
 	// constructor parts.
@@ -458,7 +462,7 @@ public:
 		const std::vector<AVM1Value>& args
 	) const override
 	{
-		return call(activation, name, this, _this, args);
+		return call(activation, name, _MGC(this), _this, args);
 	}
 
 	AVM1Value construct
@@ -467,7 +471,7 @@ public:
 		const std::vector<AVM1Value>& args
 	) const override
 	{
-		return construct(activation, this, args);
+		return construct(activation, _MGC(this), args);
 	}
 
 	void constructInplace
@@ -477,7 +481,7 @@ public:
 		const std::vector<AVM1Value>& args
 	) const override
 	{
-		constructInplace(activation, this, _this, args);
+		constructInplace(activation, _MGC(this), _this, args);
 	}
 
 	// Implements `new Function()`.

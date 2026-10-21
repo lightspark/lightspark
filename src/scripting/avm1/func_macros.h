@@ -71,38 +71,38 @@
 #define AVM1_FUNCTION_BODY(class, name, ...) \
 	AVM1_FUNCTION_TYPE_BODY(AVM1Object, class, name, ##__VA_ARGS__)
 
-#define AVM1_TYPE_GETTER(type, func) [](AVM1_FUNCTION_ARGS) \
+#define AVM1_TYPE_GETTER(type, func) +[](AVM1_FUNCTION_ARGS) \
 { \
 	if (!_this->is<type>()) \
 		return AVM1Value::undefinedVal; \
-	return get##func(act, _this->as<type>()); \
+	return o(get##func)(act, _MGC(_this->as<type>())); \
 }
 
-#define AVM1_TYPE_SETTER(type, func) [](AVM1_FUNCTION_ARGS) \
+#define AVM1_TYPE_SETTER(type, func) +[](AVM1_FUNCTION_ARGS) \
 { \
 	if (!_this->is<type>()) \
 		return AVM1Value::undefinedVal; \
 	auto value = !args.empty() ? args[0] : AVM1Value::undefinedVal; \
-	set##func(act, _this->as<type>(), value); \
+	o(set##func)(act, _MGC(_this->as<type>()), value); \
 	return AVM1Value::undefinedVal; \
 }
 
-#define AVM1_TYPE_FUNC(type, func) [](AVM1_FUNCTION_ARGS) \
+#define AVM1_TYPE_FUNC(type, func) +[](AVM1_FUNCTION_ARGS) \
 { \
 	if (!_this->is<type>()) \
 		return AVM1Value::undefinedVal; \
-	return func(act, _this->as<type>(), args); \
+	return o(func)(act, _MGC(_this->as<type>()), args); \
 }
 
-#define AVM1_GETTER(func) [](AVM1_FUNCTION_ARGS) \
+#define AVM1_GETTER(func) +[](AVM1_FUNCTION_ARGS) \
 { \
-	return set##func(act, _this); \
+	return o(get##func)(act, _this); \
 }
 
-#define AVM1_SETTER(func) [](AVM1_FUNCTION_ARGS) \
+#define AVM1_SETTER(func) +[](AVM1_FUNCTION_ARGS) \
 { \
 	auto value = !args.empty() ? args[0] : AVM1Value::undefinedVal; \
-	set##func(act, _this, value); \
+	o(set##func)(act, _this, value); \
 	return AVM1Value::undefinedVal; \
 }
 
@@ -126,7 +126,7 @@
 )
 
 #define AVM1_FUNCTION_PROTO(name, ...) \
-	AVM1Decl(#name, name, ##__VA_ARGS__)
+	AVM1Decl(#name, o(name), ##__VA_ARGS__)
 
 #define AVM1_GETTER_PROTO(name, funcName, ...) AVM1Decl \
 ( \

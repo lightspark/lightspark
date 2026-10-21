@@ -146,7 +146,7 @@ private:
 
 	AVM1PropFlags flags;
 public:
-	AVM1Decl
+	constexpr AVM1Decl
 	(
 		const char* _name,
 		AVM1NativeFunc getter,
@@ -158,7 +158,7 @@ public:
 	prop({ getter, setter }),
 	flags(_flags) {}
 
-	AVM1Decl
+	constexpr AVM1Decl
 	(
 		const char* _name,
 		AVM1NativeFunc _func,
@@ -170,28 +170,28 @@ public:
 	func(_func),
 	flags(_flags) {}
 
-	AVM1Decl
+	constexpr AVM1Decl
 	(
 		const char* _name,
 		const char* _str,
 		const AVM1PropFlags& _flags = AVM1PropFlags(0)
 	) : type(Type::String), name(_name), str(_str), flags(_flags) {}
 
-	AVM1Decl
+	constexpr AVM1Decl
 	(
 		const char* _name,
 		bool boolVal,
 		const AVM1PropFlags& _flags = AVM1PropFlags(0)
 	) : type(Type::Bool), name(_name), _bool(boolVal), flags(_flags) {}
 
-	AVM1Decl
+	constexpr AVM1Decl
 	(
 		const char* _name,
 		int32_t intVal,
 		const AVM1PropFlags& _flags = AVM1PropFlags(0)
 	) : type(Type::Int), name(_name), _int(intVal), flags(_flags) {}
 
-	AVM1Decl
+	constexpr AVM1Decl
 	(
 		const char* _name,
 		number_t floatVal,

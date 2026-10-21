@@ -19,6 +19,7 @@
 
 #include <sstream>
 
+#include "display_object/DisplayObject.h"
 #include "gc/context.h"
 #include "gc/ptr.h"
 #include "scripting/avm1/activation.h"
@@ -27,6 +28,7 @@
 #include "scripting/avm1/movieclip_ref.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
+#include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
 #include "scripting/avm1/scope.h"
 #include "scripting/avm1/value.h"
@@ -68,7 +70,7 @@ void AVM1Function::loadThis
 	if (!(flags & AVM1FuncFlags::PreloadThis))
 		return;
 
-	bool suppress = flags & AVM1FuncFlags::SuppressThis;
+	bool suppress = bool(flags & AVM1FuncFlags::SuppressThis);
 	// NOTE: The `this` register is set to `undefined`, if both flags
 	// are set.
 	activation.setLocalReg
@@ -86,8 +88,8 @@ void AVM1Function::loadArgs
 	uint8_t& preloadReg
 )
 {
-	bool preload = flags & AVM1FuncFlags::PreloadArgs;
-	bool suppress = flags & AVM1FuncFlags::SuppressArgs;
+	bool preload = bool(flags & AVM1FuncFlags::PreloadArgs);
+	bool suppress = bool(flags & AVM1FuncFlags::SuppressArgs);
 	if (suppress && !preload)
 		return;
 
@@ -127,8 +129,8 @@ void AVM1Function::loadSuper
 	uint8_t& preloadReg
 )
 {
-	bool preload = flags & AVM1FuncFlags::PreloadArgs;
-	bool suppress = flags & AVM1FuncFlags::SuppressArgs;
+	bool preload = bool(flags & AVM1FuncFlags::PreloadArgs);
+	bool suppress = bool(flags & AVM1FuncFlags::SuppressArgs);
 
 	if (!preload && suppress)
 		return;
@@ -170,7 +172,7 @@ void AVM1Function::loadRoot(AVM1Activation& activation, uint8_t& preloadReg)
 	activation.setLocalReg
 	(
 		preloadReg++,
-		baseClip->getAVM1Root()->asAVM1Object(activation)
+		baseClip.getAVM1Root()->asAVM1Object(activation)
 	);
 }
 
@@ -179,7 +181,7 @@ void AVM1Function::loadParent(AVM1Activation& activation, uint8_t& preloadReg)
 	if (!(flags & AVM1FuncFlags::PreloadParent))
 		return;
 
-	auto parent = activation.getBaseClip()->getAVM1Parent();
+	auto parent = activation.getBaseClip().getAVM1Parent();
 
 	// NOTE: If `_parent` is `undefined` (because it's a root clip), it
 	// actually doesn't get pushed, with `_global` taking it's place
@@ -221,12 +223,12 @@ AVM1Value AVM1Function::exec
 	const GcPtr<AVM1Object>& callee
 ) const
 {
-	NullableGcPtr<AVM1Object> thisObj = _this;
+	auto thisObj = _this.as<AVM1Object>();
 
 	bool isClosure = activation.getSwfVersion() >= 6;
 	auto thisDispObj = thisObj.asOpt().transformOr
 	(
-		activation.tryGetTargetClip(),
+		activation.getTargetOrRootClip(),
 		[](const AVM1Object& _this)
 		{
 			return _this->as<DisplayObject>();
@@ -305,7 +307,7 @@ AVM1Value AVM1Function::exec
 	uint8_t preloadReg = 1;
 	loadThis(frame, _this, preloadReg);
 	loadArgs(frame, args, argsCaller, preloadReg);
-	loadThis(frame, thisObj, depth, preloadReg);
+	loadSuper(frame, thisObj, depth, preloadReg);
 	loadRoot(frame, preloadReg);
 	loadParent(frame, preloadReg);
 	loadGlobal(frame, preloadReg);
@@ -345,7 +347,7 @@ AVM1FunctionObject::AVM1FunctionObject
 	const GcPtr<AVM1Object>& proto
 ) : AVM1FunctionObject(ctx, _func, _ctor, funcProto)
 {
-	proto->defineValue("constructor", func, AVM1PropFlags::DontEnum);
+	proto->defineValue("constructor", _MGC(this), AVM1PropFlags::DontEnum);
 	proto->defineValue("prototype", proto, AVM1PropFlags(0));
 }
 
@@ -396,7 +398,7 @@ AVM1Value AVM1FunctionObject::call
 		args,
 		AVM1ExecutionReason::FunctionCall,
 		callee
-	)
+	);
 }
 
 AVM1Value AVM1FunctionObject::callCtor
@@ -457,13 +459,15 @@ constexpr auto protoFlags =
 	AVM1PropFlags::DontDelete
 );
 
-using AVM1FunctionObject;
+#define o(func) AVM1FunctionObject::func
 
-static constexpr auto protoDecls =
+static auto protoDecls =
 {
 	AVM1_FUNCTION_TYPE_PROTO(AVM1FunctionObject, call, protoFlags),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1FunctionObject, apply, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1FunctionObject::createClass
 (

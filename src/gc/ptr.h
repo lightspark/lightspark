@@ -40,11 +40,6 @@ class NullableGcPtr;
 struct NullGcType {};
 static constexpr NullGcType NullGc {};
 
-template<typename T>
-constexpr GcPtr<T> makeGcPtr(T* ptr);
-template<typename T>
-constexpr NullableGcPtr<T> makeNullableGcPtr(T* ptr);
-
 // TODO: Figure out some way to require `T` to be a `GcResource`, but
 // without also requiring `T` to be a complete type.
 // A non-null garbage collected pointer.
@@ -54,6 +49,12 @@ class GcPtr/*<T, EnableIf<std::is_base_of<GcResource, T>::value>>*/
 private:
 	template<typename U>
 	using CanConvert = std::is_convertible<U, T>;
+	template<typename U>
+	using NeedsConstCast = Conj
+	<
+		Neg<std::is_const<T>>,
+		std::is_const<U>
+	>;
 
 	T* ptr;
 public:
@@ -68,8 +69,12 @@ public:
 
 	constexpr GcPtr(const GcPtr& _ptr) : ptr(_ptr.getPtr()) {}
 
-	template<typename U>
+	template<typename U, EnableIf<!NeedsConstCast<U>::value, bool> = false>
 	constexpr GcPtr(const GcPtr<U>& _ptr) : ptr(_ptr.getPtr()) {}
+	template<typename U, EnableIf<NeedsConstCast<U>::value, bool> = false>
+	constexpr GcPtr(const GcPtr<U>& _ptr) :
+	ptr(const_cast<RemoveCV<U>*>(_ptr.getPtr())) {}
+
 	template<typename U>
 	constexpr GcPtr(const NullableGcPtr<U>& _ptr);
 
@@ -115,15 +120,11 @@ public:
 	}
 
 	template<typename U>
-	constexpr GcPtr<U> cast() const
-	{
-		return makeGcPtr(static_cast<U*>(ptr));
-	}
-
+	constexpr GcPtr<U> cast() const { return static_cast<U*>(ptr); }
 	template<typename U, EnableIf<std::is_const<U>::value, bool> = false>
 	constexpr GcPtr<RemoveCV<U>> constCast() const
 	{
-		return makeGcPtr(const_cast<RemoveCV<U*>>(ptr));
+		return const_cast<RemoveCV<U>*>(ptr);
 	}
 
 	constexpr T* getPtr() const { return ptr; }
@@ -143,6 +144,12 @@ class NullableGcPtr/*<T, EnableIf<std::is_base_of<GcResource, T>::value>>*/
 private:
 	template<typename U>
 	using CanConvert = std::is_convertible<U, T>;
+	template<typename U>
+	using NeedsConstCast = Conj
+	<
+		Neg<std::is_const<T>>,
+		std::is_const<U>
+	>;
 
 	T* ptr;
 public:
@@ -156,9 +163,13 @@ public:
 	constexpr NullableGcPtr(const NullableGcPtr& _ptr) :
 	ptr(_ptr.getPtr()) {}
 
-	template<typename U>
+	template<typename U, EnableIf<!NeedsConstCast<U>::value, bool> = false>
 	constexpr NullableGcPtr(const NullableGcPtr<U>& _ptr) :
 	ptr(_ptr.getPtr()) {}
+
+	template<typename U, EnableIf<NeedsConstCast<U>::value, bool> = false>
+	constexpr NullableGcPtr(const NullableGcPtr<U>& _ptr) :
+	ptr(const_cast<RemoveCV<U>*>(_ptr.getPtr())) {}
 
 	template<typename U>
 	constexpr NullableGcPtr(const GcPtr<U>& _ptr) :
@@ -215,13 +226,13 @@ public:
 	template<typename U>
 	constexpr NullableGcPtr<U> cast() const
 	{
-		return makeNullableGcPtr(static_cast<U*>(ptr));
+		return static_cast<U*>(ptr);
 	}
 
 	template<typename U, EnableIf<std::is_const<U>::value, bool> = false>
 	constexpr NullableGcPtr<RemoveCV<U>> constCast() const
 	{
-		return makeNullableGcPtr(const_cast<RemoveCV<U*>>(ptr));
+		return const_cast<RemoveCV<U>*>(ptr);
 	}
 
 	constexpr bool isNull() const { return ptr == nullptr; }
@@ -239,14 +250,14 @@ public:
 	{
 		if (ptr == nullptr)
 			return nullOpt;
-		return makeOptionalRef(ptr);
+		return makeOptionalRef(*ptr);
 	}
 
 	constexpr Optional<T&> asOpt()
 	{
 		if (ptr == nullptr)
 			return nullOpt;
-		return makeOptionalRef(ptr);
+		return makeOptionalRef(*ptr);
 	}
 };
 

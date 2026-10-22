@@ -168,7 +168,7 @@ AVM1Value AVM1Decl::definePropOn
 			(
 				ctx,
 				func,
-				funcProto
+				funcProto,
 				funcProto
 			));
 			break;

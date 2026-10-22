@@ -125,6 +125,8 @@ public:
 		const DisplayObject& _this
 	);
 
+	const DisplayObject& getDispObj() const { return dispObj; }
+	DisplayObject& getDispObj() { return dispObj; }
 	operator const DisplayObject*() const { return &dispObj; }
 	operator DisplayObject*() { return &dispObj; }
 };

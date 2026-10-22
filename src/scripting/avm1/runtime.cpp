@@ -264,7 +264,7 @@ AVM1Value AVM1Context::pop()
 	if (stack.empty())
 	{
 		LOG(LOG_ERROR, "AVM1Context::pop: Stack underflow.");
-		return AVM1Value::undefinedValue;
+		return AVM1Value::undefinedVal;
 	}
 
 	AVM1Value value = stack.back();

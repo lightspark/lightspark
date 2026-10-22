@@ -21,6 +21,7 @@
 #define SCRIPTING_AVM1_RUNTIME_H 1
 
 #include <functional>
+#include <unordered_map>
 #include <vector>
 
 #include "forwards/scripting/flash/display/DisplayObject.h"

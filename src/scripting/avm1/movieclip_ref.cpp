@@ -55,20 +55,18 @@ AVM1MovieClipRef::AVM1MovieClipRef
 	const GcPtr<AVM1DisplayObject>& _dispObj
 ) : GcResource(activation.getGcCtx())
 {
-	auto dispObj = _dispObj->getDispObj();
-	if (dispObj->is<MovieClip>())
-	{
-		path = AVM1MovieClipPath(dispObj->getPath());
-		cachedDispObj = dispObj->toAVM1Object(activation);
-	}
-	else if (activation.getSwfVersion() <= 5)
-	{
-		auto dispObj = handleSWF5Refs(activation, dispObj);
-		path = AVM1MovieClipPath(dispObj->getPath());
-		cachedDispObj = dispObj->toAVM1Object(activation);
-	}
-	else
+	const auto& dispObj = _dispObj->getDispObj();
+	bool isClip = dispObj.is<MovieClip>();
+	if (!isClip && activation.getSwfVersion() > 5)
 		throw RunTimeException("Invalid MovieClipRef");
+
+	const auto& obj = isClip ? dispObj : handleSWF5Refs
+	(
+		activation,
+		dispObj
+	);
+	path = AVM1MovieClipPath(obj.getPath());
+	cachedDispObj = obj.toAVM1Object(activation);
 }
 
 const DisplayObject& AVM1MovieClipRef::handleSWF5Refs
@@ -150,12 +148,12 @@ ResolveRefType AVM1MovieClipRef::resolveRef(AVM1Activation& act) const
 	if (start.isNull())
 		return {};
 	
-	return std::make_tuple(false, handleSWF5Refs(act, start));
+	return std::make_pair(false, handleSWF5Refs(act, start));
 }
 
 NullableGcPtr<AVM1Object> AVM1MovieClipRef::toObject(AVM1Activation& act) const
 {
-	auto ret = resolveRef(activation);
+	auto ret = resolveRef(act);
 	if (!ret.hasValue())
 		return NullGc;
 	return ret->second.toAVM1Object(act);
@@ -167,7 +165,7 @@ tiny_string AVM1MovieClipRef::toString(AVM1Activation& activation) const
 	(
 		// Couldn't resolve the reference.
 		tiny_string(),
-		[](const auto& pair)
+		[&](const auto& pair)
 		{
 			// Found the reference, cached. We sadly can't reuse `path`.
 			// It'd be faster if we could.

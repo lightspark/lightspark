@@ -265,8 +265,24 @@ public:
 	constexpr OptionalStorage() noexcept : data(nullptr) {}
 	constexpr OptionalStorage(const Self& other) noexcept = default;
 	constexpr OptionalStorage(Self&& other) = default;
-	template<typename U = T, EnableIf<!IsOptStorage<U>::value, bool> = false>
-	constexpr OptionalStorage(U&& value) noexcept : data(std::addressof(value))
+	template<typename U = T, EnableIf
+	<(
+		!IsOptStorage<U>::value &&
+		!std::is_const<RemoveRef<U>>::value
+	), bool> = false>
+	constexpr OptionalStorage(U&& value) noexcept :
+	data(std::addressof(value))
+	{
+		static_assert(IsLValRef<U>::value, "U must be an lvalue");
+	}
+
+	template<typename U = T, EnableIf
+	<(
+		!IsOptStorage<U>::value &&
+		std::is_const<RemoveRef<U>>::value
+	), bool> = false>
+	constexpr OptionalStorage(U&& value) noexcept :
+	data(const_cast<RemoveCVRef<U>*>(std::addressof(value)))
 	{
 		static_assert(IsLValRef<U>::value, "U must be an lvalue");
 	}

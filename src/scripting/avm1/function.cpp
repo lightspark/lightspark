@@ -65,7 +65,7 @@ void AVM1Function::loadThis
 	AVM1Activation& activation,
 	const AVM1Value& _this,
 	uint8_t& preloadReg
-)
+) const
 {
 	if (!(flags & AVM1FuncFlags::PreloadThis))
 		return;
@@ -86,7 +86,7 @@ void AVM1Function::loadArgs
 	const std::vector<AVM1Value>& args,
 	const NullableGcPtr<AVM1Object>& caller,
 	uint8_t& preloadReg
-)
+) const
 {
 	bool preload = bool(flags & AVM1FuncFlags::PreloadArgs);
 	bool suppress = bool(flags & AVM1FuncFlags::SuppressArgs);
@@ -109,7 +109,7 @@ void AVM1Function::loadArgs
 	arguments->defineValue
 	(
 		"caller",
-		!caller.isNull() ? AVM1Value(caller) : AVM1Value::nullVal,
+		!caller.isNull() ? AVM1Value(_MGC(caller)) : AVM1Value::nullVal,
 		AVM1PropFlags::DontEnum
 	);
 
@@ -127,7 +127,7 @@ void AVM1Function::loadSuper
 	const NullableGcPtr<AVM1Object>& _this,
 	uint8_t depth,
 	uint8_t& preloadReg
-)
+) const
 {
 	bool preload = bool(flags & AVM1FuncFlags::PreloadArgs);
 	bool suppress = bool(flags & AVM1FuncFlags::SuppressArgs);
@@ -163,7 +163,7 @@ void AVM1Function::loadSuper
 
 }
 
-void AVM1Function::loadRoot(AVM1Activation& activation, uint8_t& preloadReg)
+void AVM1Function::loadRoot(AVM1Activation& activation, uint8_t& preloadReg) const
 {
 	if (!(flags & AVM1FuncFlags::PreloadRoot))
 		return;
@@ -176,7 +176,7 @@ void AVM1Function::loadRoot(AVM1Activation& activation, uint8_t& preloadReg)
 	);
 }
 
-void AVM1Function::loadParent(AVM1Activation& activation, uint8_t& preloadReg)
+void AVM1Function::loadParent(AVM1Activation& activation, uint8_t& preloadReg) const
 {
 	if (!(flags & AVM1FuncFlags::PreloadParent))
 		return;
@@ -196,7 +196,7 @@ void AVM1Function::loadParent(AVM1Activation& activation, uint8_t& preloadReg)
 	);
 }
 
-void AVM1Function::loadGlobal(AVM1Activation& activation, uint8_t& preloadReg)
+void AVM1Function::loadGlobal(AVM1Activation& activation, uint8_t& preloadReg) const
 {
 	if (!(flags & AVM1FuncFlags::PreloadGlobal))
 		return;
@@ -204,7 +204,7 @@ void AVM1Function::loadGlobal(AVM1Activation& activation, uint8_t& preloadReg)
 	activation.setLocalReg
 	(
 		preloadReg++,
-		activation.getCtx()->getGlobal()
+		activation.getCtx().getGlobal()
 	);
 }
 
@@ -226,30 +226,30 @@ AVM1Value AVM1Function::exec
 	auto thisObj = _this.as<AVM1Object>();
 
 	bool isClosure = activation.getSwfVersion() >= 6;
-	auto thisDispObj = thisObj.asOpt().transformOr
+	auto& thisDispObj = *thisObj.asOpt().transformOr
 	(
-		activation.getTargetOrRootClip(),
+		activation.getTargetOrRootClip().getPtr(),
 		[](const AVM1Object& _this)
 		{
-			return _this->as<DisplayObject>();
+			return _this.as<DisplayObject>();
 		}
 	);
 
-	auto _baseClip = thisDispObj;
+	auto& _baseClip = thisDispObj;
 	if (isClosure || reason == AVM1ExecutionReason::Special)
 	{
-		_baseClip = baseClip->resolveRef
+		_baseClip = *baseClip->resolveRef
 		(
 			activation
-		).transformOr(_baseClip, [](const auto& pair)
+		).transformOr(&_baseClip, [](const auto& pair)
 		{
-			return pair.second;
+			return &pair.second;
 		});
 	}
 
 	auto wrk = activation.getSys()->worker;
-	auto gcCtx = activation.getGcCtx();
-	auto ctx = activation.getCtx();
+	auto& gcCtx = activation.getGcCtx();
+	auto& ctx = activation.getCtx();
 
 	// Function calls in SWF 6, and later are proper closures, and close
 	// over the scope that the function was defined in:
@@ -267,7 +267,7 @@ AVM1Value AVM1Function::exec
 	// aren't closed over.
 	if (!isClosure)
 	{
-		_swfVersion = std::max<uint8_t>(_baseClip->getSwfVersion(), 5);
+		_swfVersion = std::max<uint8_t>(_baseClip.getSwfVersion(), 5);
 		parentScope = GC_NEW(gcCtx) AVM1Scope
 		(
 			ctx.getGlobalScope(),
@@ -329,7 +329,7 @@ AVM1Value AVM1Function::exec
 			frame.forceDefineLocal(arg.name, value);
 	}
 
-	return frame.runActions(data);
+	return frame.runActions(makeSpan(data));
 }
 
 AVM1_FUNCTION_BODY(AVM1NativeFunction, emptyFunc)
@@ -347,7 +347,8 @@ AVM1FunctionObject::AVM1FunctionObject
 	const GcPtr<AVM1Object>& proto
 ) : AVM1FunctionObject(ctx, _func, _ctor, funcProto)
 {
-	proto->defineValue("constructor", _MGC(this), AVM1PropFlags::DontEnum);
+	auto funcObj = _MGC(this).cast<AVM1Object>();
+	proto->defineValue("constructor", funcObj, AVM1PropFlags::DontEnum);
 	proto->defineValue("prototype", proto, AVM1PropFlags(0));
 }
 
@@ -414,14 +415,9 @@ AVM1Value AVM1FunctionObject::callCtor
 	if (activation.getSwfVersion() < 7)
 		_this->defineValue("constructor", callee, AVM1PropFlags::DontEnum);
 
-	const AVM1Executable& ctor =
-	(
-		isNativeCtor() ?
-		AVM1NativeFunction(nativeCtor) :
-		*func
-	);
-
-	return ctor->exec
+	if (isNativeCtor())
+		return nativeCtor(activation, _this, args);
+	return func->exec
 	(
 		activation,
 		"[ctor]",
@@ -540,7 +536,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1FunctionObject, AVM1FunctionObject, apply)
 	(
 		act,
 		"[Anonymous]",
-		thisObj,
+		_MGC(thisObj),
 		1,
 		funcArgs,
 		AVM1ExecutionReason::FunctionCall,

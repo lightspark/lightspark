@@ -161,7 +161,7 @@ private:
 		AVM1Activation& activation,
 		const AVM1Value& _this,
 		uint8_t& preloadReg
-	);
+	) const;
 
 	void loadArgs
 	(
@@ -169,7 +169,7 @@ private:
 		const std::vector<AVM1Value>& args,
 		const NullableGcPtr<AVM1Object>& caller,
 		uint8_t& preloadReg
-	);
+	) const;
 
 	void loadSuper
 	(
@@ -177,11 +177,11 @@ private:
 		const NullableGcPtr<AVM1Object>& _this,
 		uint8_t depth,
 		uint8_t& preloadReg
-	);
+	) const;
 
-	void loadRoot(AVM1Activation& activation, uint8_t& preloadReg);
-	void loadParent(AVM1Activation& activation, uint8_t& preloadReg);
-	void loadGlobal(AVM1Activation& activation, uint8_t& preloadReg);
+	void loadRoot(AVM1Activation& activation, uint8_t& preloadReg) const;
+	void loadParent(AVM1Activation& activation, uint8_t& preloadReg) const;
+	void loadGlobal(AVM1Activation& activation, uint8_t& preloadReg) const;
 public:
 	// Construct a function from an `ActionDefineFunction2` action.
 	AVM1Function

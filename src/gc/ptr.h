@@ -120,11 +120,16 @@ public:
 	}
 
 	template<typename U>
-	constexpr GcPtr<U> cast() const { return static_cast<U*>(ptr); }
+	constexpr GcPtr<U> cast() const
+	{
+		return GcPtr<U>(static_cast<U*>(ptr));
+	}
+
 	template<typename U, EnableIf<std::is_const<U>::value, bool> = false>
 	constexpr GcPtr<RemoveCV<U>> constCast() const
 	{
-		return const_cast<RemoveCV<U>*>(ptr);
+		using _U = RemoveCV<U>;
+		return GcPtr<_U>(const_cast<_U*>(ptr));
 	}
 
 	constexpr T* getPtr() const { return ptr; }
@@ -226,13 +231,14 @@ public:
 	template<typename U>
 	constexpr NullableGcPtr<U> cast() const
 	{
-		return static_cast<U*>(ptr);
+		return NullableGcPtr<U>(static_cast<U*>(ptr));
 	}
 
 	template<typename U, EnableIf<std::is_const<U>::value, bool> = false>
 	constexpr NullableGcPtr<RemoveCV<U>> constCast() const
 	{
-		return const_cast<RemoveCV<U>*>(ptr);
+		using _U = RemoveCV<U>;
+		return NullableGcPtr<_U>(const_cast<_U*>(ptr));
 	}
 
 	constexpr bool isNull() const { return ptr == nullptr; }
@@ -250,14 +256,14 @@ public:
 	{
 		if (ptr == nullptr)
 			return nullOpt;
-		return makeOptionalRef(*ptr);
+		return *ptr;
 	}
 
 	constexpr Optional<T&> asOpt()
 	{
 		if (ptr == nullptr)
 			return nullOpt;
-		return makeOptionalRef(*ptr);
+		return *ptr;
 	}
 };
 

@@ -250,6 +250,12 @@ struct AVM1FuncArg
 
 	// The name of the argument.
 	uint32_t name;
+
+	constexpr AVM1FuncArg
+	(
+		uint8_t _reg,
+		uint32_t _name
+	) : reg(_reg), name(_name) {}
 };
 
 // A native function in Lightspark's code.

@@ -140,12 +140,12 @@ private:
 
 	// The base clip of this stack frame.
 	// This will be the `MovieClip` that contains the byte code.
-	GcPtr<DisplayObject> baseClip;
+	DisplayObject& baseClip;
 
 	// The current target `DisplayObject` of this stack frame.
 	// This can be changed with `tellTarget()` (done via
 	// `ActionSetTarget{,2}`).
-	NullableGcPtr<DisplayObject> targetClip;
+	DisplayObject* targetClip;
 
 	AVM1Context& ctx;
 
@@ -324,8 +324,8 @@ private:
 		uint8_t _swfVersion,
 		const GcPtr<AVM1Scope>& _scope,
 		const std::vector<uint32_t>& _constPool,
-		const GcPtr<DisplayObject>& _baseClip,
-		const NullableGcPtr<DisplayObject>& _targetClip,
+		DisplayObject& _baseClip,
+		DisplayObject* _targetClip,
 		const AVM1Value& thisVal,
 		const NullableGcPtr<AVM1Object>& _callee,
 		const std::vector<AVM1Value>& _localRegs = {}
@@ -349,7 +349,7 @@ public:
 		uint8_t _swfVersion,
 		const GcPtr<AVM1Scope>& _scope,
 		const std::vector<uint32_t>& _constPool,
-		const GcPtr<DisplayObject>& _baseClip,
+		DisplayObject& _baseClip,
 		const AVM1Value& thisVal,
 		const NullableGcPtr<AVM1Object>& _callee
 	) :
@@ -359,7 +359,7 @@ public:
 	_this(thisVal),
 	callee(_callee),
 	baseClip(_baseClip),
-	targetClip(_baseClip),
+	targetClip(&_baseClip),
 	ctx(_ctx),
 	id(_id) {}
 
@@ -383,7 +383,7 @@ public:
 	(
 		AVM1Context& ctx,
 		const Identifier& id,
-		const GcPtr<DisplayObject>& baseClip
+		DisplayObject& baseClip
 	);
 
 	// Construct an empty stack frame, with no code, running on the
@@ -394,7 +394,7 @@ public:
 	AVM1Value runChildFrame
 	(
 		const tiny_string& name,
-		const GcPtr<DisplayObject>& activeClip,
+		DisplayObject& activeClip,
 		const Span<uint8_t>& code
 	);
 
@@ -402,7 +402,7 @@ public:
 	Any runChildFrameForClip
 	(
 		const tiny_string& name,
-		const GcPtr<DisplayObject>& activeClip,
+		DisplayObject& activeClip,
 		uint8_t _swfVersion,
 		const std::function<Any(AVM1Activation&)>& func
 	);
@@ -416,6 +416,7 @@ public:
 
 	const AVM1Context& getCtx() const { return ctx; }
 	AVM1Context& getCtx() { return ctx; }
+	const Identifier& getID() const { return id; }
 
 	// Retrive a given register value.
 	//
@@ -487,9 +488,9 @@ public:
 	//
 	// A target path always resolves on the display list. It can also
 	// look in the prototype chain, but not the scope chain.
-	NullableGcPtr<DisplayObject> resolveTargetClip
+	DisplayObject* resolveTargetClip
 	(
-		const GcPtr<DisplayObject>& start,
+		const DisplayObject& start,
 		const AVM1Value& target,
 		bool allowEmpty
 	);
@@ -505,7 +506,7 @@ public:
 	// look in the prototype chain, but not the scope chain.
 	NullableGcPtr<AVM1Object> resolveTargetPath
 	(
-		const GcPtr<DisplayObject>& root,
+		DisplayObject& root,
 		const GcPtr<AVM1Object>& start,
 		const tiny_string& _path,
 		bool hasSlash,
@@ -523,7 +524,7 @@ public:
 	// Returns `nullOpt`, if the path doesn't point to a valid object.
 	ResolveVarPathType resolveVariablePath
 	(
-		const GcPtr<DisplayObject>& start,
+		const DisplayObject& start,
 		const tiny_string& path
 	);
 
@@ -582,28 +583,28 @@ public:
 	//
 	// If the level doesn't exist, then it'll be created, and instantiated
 	// with a script object.
-	GcPtr<DisplayObject> getOrCreateLevel(int32_t levelID);
+	DisplayObject& getOrCreateLevel(int32_t levelID);
 
 	// Returns a reference to the `DisplayObject` that's the parent of
 	// the root.
-	NullableGcPtr<DisplayObjectContainer> getStageContainer() const;
-	NullableGcPtr<Stage> getStage() const;
+	DisplayObjectContainer* getStageContainer() const;
+	Stage* getStage() const;
 
 	// Tries to resolve a level by ID. Returns `NullGc` if it doesn't
 	// exist.
-	NullableGcPtr<DisplayObject> getLevel(int32_t levelID);
+	DisplayObject* getLevel(int32_t levelID);
 
 	// The current target clip of the executing code.
 	// Actions that affect `root` after an invalid `tellTarget()` will
 	// use this.
 	//
 	// The `root` is relative to the base clip that contains the bytecode.
-	GcPtr<DisplayObject> getTargetOrRootClip() const;
+	const DisplayObject& getTargetOrRootClip() const;
 
 	// The current target clip of the executing code.
 	// Actions that affect the base clip after an invalid `tellTarget()`
 	// will use this.
-	GcPtr<DisplayObject> getTargetOrBaseClip() const;
+	const DisplayObject& getTargetOrBaseClip() const;
 
 	// Get the value of `_root`.
 	NullableGcPtr<AVM1Object> getRootObject() const;
@@ -633,26 +634,23 @@ public:
 	// Replace the current scope, with a new one.
 	void setScope(const GcPtr<AVM1Scope>& _scope) { scope = _scope; }
 
-	void setScopeToClip(const GcPtr<DisplayObject>& clip);
+	void setScopeToClip(DisplayObject& clip);
 
 	// Whether this activation is running in a local scope.
 	bool inLocalScope() const;
 
 	// Gets the base clip of this stack frame.
 	// This is the `MovieClip` that contains the executing bytecode.
-	const GcPtr<DisplayObject>& getBaseClip() const { return baseClip; }
+	const DisplayObject& getBaseClip() const { return baseClip; }
 
 	// Gets the current target clip of this stack frame.
 	// This is the `MovieClip` that `ActionGotoFrame`, and other
 	// actions/instructions apply to.
 	// Changed via `ActionSetTarget{,2}`.
-	const NullableGcPtr<DisplayObject>& getTargetClip() const
-	{
-		return targetClip;
-	}
+	DisplayObject* getTargetClip() const { return targetClip; }
 
 	// Changes the target clip.
-	void setTargetClip(const NullableGcPtr<DisplayObject>& clip);
+	void setTargetClip(DisplayObject* clip);
 
 	// Define a local property on the activation.
 	//

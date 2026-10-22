@@ -26,7 +26,7 @@
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/movieclip_ref.h"
-#include "scripting/avm1/object.h"
+#include "scripting/avm1/object/object.h"
 #include "scripting/avm1/runtime.h"
 #include "scripting/avm1/scope.h"
 #include "swf.h"
@@ -86,7 +86,7 @@ AVM1Activation::AVM1Activation
 (
 	AVM1Context& ctx,
 	const Identifier& id,
-	const GcPtr<DisplayObject>& baseClip
+	DisplayObject& baseClip
 ) : AVM1Activation
 (
 	ctx,
@@ -132,7 +132,7 @@ AVM1Activation::AVM1Activation
 AVM1Value AVM1Activation::runChildFrame
 (
 	const tiny_string& name,
-	const GcPtr<DisplayObject>& activeClip,
+	DisplayObject& activeClip,
 	const Span<uint8_t>& code
 )
 {
@@ -143,8 +143,7 @@ AVM1Value AVM1Activation::runChildFrame
 		activeClip
 	);
 
-	GcPtr<AVM1DisplayObject> clipObj = activeClip;
-
+	auto clipObj = activeClip.tryToAVM1Object();
 	AVM1Activation childAct
 	(
 		parentAct.ctx,
@@ -167,13 +166,12 @@ AVM1Value AVM1Activation::runChildFrame
 Any AVM1Activation::runChildFrameForClip
 (
 	const tiny_string& name,
-	const GcPtr<DisplayObject>& activeClip,
+	DisplayObject& activeClip,
 	uint8_t _swfVersion,
 	const std::function<Any(AVM1Activation&)>& func
 )
 {
-	GcPtr<AVM1DisplayObject> clipObj = activeClip;
-
+	auto clipObj = activeClip.tryToAVM1Object();
 	AVM1Activation act
 	(
 		ctx,
@@ -277,7 +275,7 @@ static ReadType<double> readFloat(const ReadVec& code, ReadIdx idx);
 
 static ReadType<tiny_string> readStr(const ReadVec& code, ReadIdx idx)
 {
-	tiny_string ret(static_cast<const char*>(&code[idx]), true);
+	tiny_string ret(reinterpret_cast<const char*>(&code[idx]), true);
 	#ifdef USE_PAIR
 	return std::make_pair(ret, idx + ret.numBytes() + 1);
 	#else
@@ -307,7 +305,7 @@ static ReadType<tiny_string> readSwfStr
 {
 	auto ret = sys->getTextEncodingManager()->decode
 	(
-		static_cast<const char*>(&code[idx]),
+		reinterpret_cast<const char*>(&code[idx]),
 		encoding
 	);
 	#ifdef USE_PAIR
@@ -562,7 +560,7 @@ void AVM1Activation::actionAdd2()
 	auto a = ctx.pop().toPrimitive(*this);
 	auto b = ctx.pop().toPrimitive(*this);
 
-	ctx.push([&] -> AVM1Value
+	ctx.push([&]() -> AVM1Value
 	{
 		if (a.is<tiny_string>() || b.is<tiny_string>())
 			return a.toString(*this) + b.toString(*this);
@@ -704,15 +702,21 @@ bool AVM1Activation::actionCall()
 {
 	// Runs any actions/instructions on the given frame.
 	auto arg = ctx.pop();
-	auto target = getTargetOrRootClip();
+	auto& target = getTargetOrRootClip();
 
 	// The argument can be either a frame number, or a path to a
 	// `MovieClip`, with a frame number.
-	auto callFrame = [&] -> Optional<std::pair<GcPtr<MovieClip>, uint32_t>>>
+	auto callFrame = [&]() -> Optional<std::pair<MovieClip&, uint32_t>>>
 	{
 		// Frame number on the current clip.
-		if (arg.is<number_t>() && target->is<MovieClip>())
-			return std::make_pair(target, arg.toUint32(*this));
+		if (arg.is<number_t>() && target.is<MovieClip>())
+		{
+			return std::make_pair
+			(
+				*target->as<MovieClip>(),
+				arg.toUint32(*this)
+			);
+		}
 
 		// An optional path to a `MovieClip`, and frame number/label,
 		// such as "/clip:framelabel".
@@ -727,14 +731,14 @@ bool AVM1Activation::actionCall()
 		return frame.tryToNumber<number_t>().andThen([&](uint32_t frame)
 		{
 			// First, try to parse it as a frame number.
-			return makeOptional(std::make_pair(clip, frame));
+			return makeOptional(std::make_pair(*clip, frame));
 		}).orElse([&]
 		{
 			auto frameNum = clip->frameLabelToNum(*this, frame);
 			if (!frameNum.hasValue())
 				return {};
 			// Otherwise, it's a frame label.
-			return std::make_pair(clip, *frameNum);
+			return std::make_pair(*clip, *frameNum);
 		});
 	}();
 
@@ -782,7 +786,7 @@ bool AVM1Activation::actionCallFunction()
 	stackPush(getVariable(funcName)->callWithDefaultThis
 	(
 		*this,
-		getTargetOrRootClip()->toAVM1Object(*this),
+		getTargetOrRootClip().toAVM1Object(*this),
 		funcName,
 		args
 	));
@@ -799,7 +803,7 @@ bool AVM1Activation::actionCallMethod()
 	auto objVal = ctx.pop();
 	auto numArgs = std::min<size_t>
 	(
-		ctx.pop().toUint32(*this),
+		ctx.pop().toUInt32(*this),
 		ctx.stackSize()
 	);
 
@@ -850,13 +854,13 @@ void AVM1Activation::actionCastOp()
 	(
 		[&](const GcPtr<AVM1Object>& obj)
 		{
-			auto proto = ctor->getProp(*this, "prototype");
+			auto proto = ctor->getProp(*this, "prototype").toObject(*this);
 			return obj->isInstanceOf(*this, ctor, proto);
 		},
 		[&](const GcPtr<AVM1MovieClipRef>& clip)
 		{
 			auto obj = clip->toObject(*this);
-			auto proto = ctor->getProp(*this, "prototype");
+			auto proto = ctor->getProp(*this, "prototype").toObject(*this);
 			return obj->isInstanceOf(*this, ctor, proto);
 		},
 		[&](const auto&) { return false; }
@@ -1188,10 +1192,10 @@ void AVM1Activation::actionGetProperty()
 	(
 		getTargetOrBaseClip(),
 		path,
-		!targetClip.isNull()
+		targetClip != nullptr
 	);
 
-	if (clip.isNull())
+	if (clip == nullptr)
 	{
 		LOG(LOG_ERROR, "actionGetProperty: Invalid target " << path);
 		ctx.push(AVM1Value::undefinedVal);
@@ -1206,7 +1210,7 @@ void AVM1Activation::actionGetProperty()
 	}
 
 	auto prop = *ctx.getDisplayProps().getByIndex(propIdx);
-	ctx.push(prop.get(*this, clip));
+	ctx.push(prop.get(*this, *clip));
 }
 
 void AVM1Activation::actionGetTime()
@@ -1277,7 +1281,7 @@ void AVM1Activation::actionGetURL
 	}
 
 	auto level = getLevel(levelID);
-	if (level.isNull() || !level->is<MovieClip>())
+	if (level == nullptr || !level->is<MovieClip>())
 		return;
 
 	// NOTE: A blank URL on a level target is an unload.
@@ -1320,7 +1324,7 @@ void AVM1Activation::actionGetURL2
 		return;
 	}
 
-	auto levelID = [&] -> int32_t
+	auto levelID = [&]() -> int32_t
 	{
 		bool isLevelName =
 		(
@@ -1341,7 +1345,7 @@ void AVM1Activation::actionGetURL2
 		);
 	}();
 
-	NullableGcPtr<DisplayObject> clipTarget = [&]
+	auto clipTarget = [&]
 	{
 		if (levelID < 0)
 			return nullptr;
@@ -1370,8 +1374,8 @@ void AVM1Activation::actionGetURL2
 		sys->navigateToURL(url, target, vars);
 	};
 
-	bool isLoadVars = flags & URLFlags::LoadVariables;
-	bool isLoadTarget = flags & URLFlags::LoadTarget;
+	bool isLoadVars = bool(flags & URLFlags::LoadVariables);
+	bool isLoadTarget = bool(flags & URLFlags::LoadTarget);
 
 	if (isLoadVars)
 	{
@@ -1381,7 +1385,7 @@ void AVM1Activation::actionGetURL2
 		bool _isLoadVars = isLoadTarget || levelID >= 0 ||
 		(
 			!targetVal.isPrimitive() &&
-			clipTarget == baseClip->getAVM1Root()
+			clipTarget == &baseClip.getAVM1Root()
 		);
 		if (!_loadVars)
 		{
@@ -1389,7 +1393,7 @@ void AVM1Activation::actionGetURL2
 			return;
 		}
 
-		if (clipTarget.isNull())
+		if (clipTarget == nullptr)
 			return;
 
 		sys->loaderManager->loadFormIntoAVM1Object
@@ -1441,7 +1445,7 @@ void AVM1Activation::actionGetURL2
 		return;
 	}
 
-	if (clipTarget.isNull() || !clipTarget->is<MovieClip>())
+	if (clipTarget == nullptr || !clipTarget->is<MovieClip>())
 		return;
 
 	// NOTE: A blank URL on a level target is an unload.
@@ -1814,6 +1818,17 @@ bool AVM1Activation::actionNewMethod()
 	if (!methodNameVal.is<UndefinedVal>())
 		methodName = methodNameVal.toString(*this);
 
+	auto error = [](const auto& ctor)
+	{
+		LOG
+		(
+			LOG_ERROR,
+			"actionNewMethod: Tried to construct with a non `Object` "
+			"constructor " << ctor
+		);
+		return AVM1Value::undefinedVal;
+	};
+
 	stackPush
 	(
 		methodName.empty() ?
@@ -1826,16 +1841,11 @@ bool AVM1Activation::actionNewMethod()
 				// Construct `this[methodName]`.
 				return ctor->construct(*this, args);
 			},
-			[&](const auto& ctor)
+			[&](const GcPtr<AVM1MovieClipRef>& ctor)
 			{
-				LOG
-				(
-					LOG_ERROR,
-					"actionNewMethod: Tried to construct "
-					"with a non `Object` constructor " << ctor
-				);
-				return AVM1Value::undefinedVal;
-			}
+				return error(ctor.getPath());
+			},
+			error
 		))
 	);
 
@@ -2050,7 +2060,7 @@ void AVM1Activation::actionSetProperty()
 	(
 		getTargetOrBaseClip(),
 		path,
-		!targetClip.isNull()
+		targetClip != nullptr
 	);
 
 	const auto& dispProps = ctx.getDisplayProps();
@@ -2069,7 +2079,7 @@ void AVM1Activation::actionSetProperty()
 	}
 
 	auto prop = *dispProps.getByIndex(propIdx);
-	if (clip.isNull() || prop.isReadOnly())
+	if (clip == nullptr || prop.isReadOnly())
 	{
 		// NOTE: `propVal` needs to be converted even if the target isn't
 		// valid, or the property is read-only. This behaviour has been
@@ -2176,7 +2186,7 @@ void AVM1Activation::actionSetTarget2()
 	auto target = ctx.pop();
 	if (baseClip->isAVM1Removed())
 	{
-		setTargetClip(NullGc);
+		setTargetClip(nullptr);
 		return;
 	}
 
@@ -2196,13 +2206,13 @@ void AVM1Activation::actionSetTarget2()
 			// NOTE: In SWF 6, and earlier, an `undefined` target will
 			// cause `ActionSetTarget2` to set the target back to the
 			// base clip.
-			setTargetClip(swfVersion > 6 ? NullGc : baseClip);
+			setTargetClip(swfVersion > 6 ? nullptr : &baseClip);
 			return false;
 		},
 		[&](const GcPtr<AVM1Object>& obj)
 		{
 			auto clip = obj->as<DisplayObject>();
-			if (!clip.isNull())
+			if (clip != nullptr)
 			{
 				// `MovieClip`s are targeted directly.
 				setTargetClip(clip);
@@ -2215,7 +2225,7 @@ void AVM1Activation::actionSetTarget2()
 		[&](const GcPtr<AVM1MovieClipRef>&)
 		{
 			auto clip = target.toObject(*this)->as<DisplayObject>();
-			if (!clip.isNull())
+			if (clip != nullptr)
 			{
 				// `MovieClip`s can be targeted directly.
 				setTargetClip(clip);
@@ -2235,7 +2245,7 @@ void AVM1Activation::actionSetTarget2()
 	if (done)
 		return;
 
-	scope->setTargetScope(getTargetOrBaseClip()->toAVM1DisplayObject(*this));
+	scope->setTargetScope(getTargetOrBaseClip().toAVM1DisplayObject(*this));
 }
 
 void AVM1Activation::actionStackSwap()
@@ -2260,10 +2270,10 @@ void AVM1Activation::actionStartDrag()
 		max.x = ctx.pop();
 		min.y = ctx.pop();
 		min.x = ctx.pop();
-		constrain = RectF { min, max };
+		constrain = RectF(min, max);
 	}
 
-	if (targetClip.isNull())
+	if (targetClip == nullptr)
 	{
 		LOG(LOG_ERROR, "actionStartDrag: Invalid target.");
 		return;
@@ -2274,14 +2284,14 @@ void AVM1Activation::actionStartDrag()
 
 void AVM1Activation::actionStop()
 {
-	if (targetClip.isNull())
+	if (targetClip == nullptr)
 	{
 		LOG(LOG_ERROR, "actionGotoLabel: Invalid target.");
 		return;
 	}
 
 	auto clip = targetClip->as<MovieClip>();
-	if (clip.isNull())
+	if (clip == nullptr)
 	{
 		LOG(LOG_ERROR, "actionGotoLabel: Target isn't a `MovieClip`.");
 		return;
@@ -2573,11 +2583,11 @@ void AVM1Activation::actionWaitForFrame
 		return;
 	}
 
-	if (targetClip.isNull())
+	if (targetClip == nullptr)
 		return;
 
 	auto clip = targetClip->as<MovieClip>();
-	if (clip.isNull())
+	if (clip == nullptr)
 		return;
 
 	bool isLoaded =
@@ -2632,11 +2642,11 @@ void AVM1Activation::actionWaitForFrame2
 		return;
 	}
 
-	if (targetClip.isNull())
+	if (targetClip == nullptr)
 		return;
 
 	auto clip = targetClip->as<MovieClip>();
-	if (clip.isNull())
+	if (clip == nullptr)
 		return;
 
 	bool isLoaded =
@@ -2849,9 +2859,9 @@ Request AVM1Activation::localsToRequest
 	return objectToRequest(scope->getLocals(), url, method);
 }
 
-NullableGcPtr<DisplayObject> AVM1Activation::resolveTargetClip
+DisplayObject* AVM1Activation::resolveTargetClip
 (
-	const GcPtr<DisplayObject>& start,
+	const DisplayObject& start,
 	const AVM1Value& target,
 	bool allowEmpty
 )
@@ -2867,27 +2877,24 @@ NullableGcPtr<DisplayObject> AVM1Activation::resolveTargetClip
 	// resolved to a clip with an instance name of the stringified value.
 	auto path = target.toString(*this);
 	if (!allowEmpty && path.empty())
-		return NullGc;
+		return nullptr;
 
 	obj = resolveTargetPath
 	(
-		start->getAVM1Root(),
+		start.getAVM1Root(),
 		// NOTE: If `start` has no `AVM1Object`, then it'll use an
 		// `undefined` `Object`.
-		start->toAVM1ObjectOrUndef(*this),
+		start.toAVM1ObjectOrUndef(*this),
 		path,
 		false
 	);
 
-	if (obj.isNull())
-		return NullGc;
-
-	return obj->as<DisplayObject>();
+	return obj != nullptr ? obj->as<DisplayObject>(); : nullptr;
 }
 
 NullableGcPtr<AVM1Object> AVM1Activation::resolveTargetPath
 (
-	const GcPtr<DisplayObject>& root,
+	DisplayObject& root,
 	const GcPtr<AVM1Object>& start,
 	const tiny_string& _path,
 	bool hasSlash,
@@ -2906,12 +2913,12 @@ NullableGcPtr<AVM1Object> AVM1Activation::resolveTargetPath
 	if ((isSlashPath = path.startsWith("/")))
 	{
 		path = path.substr(1, tiny_string::npos);
-		obj = root->toAVM1ObjectOrUndef(*this);
+		obj = root.toAVM1ObjectOrUndef(*this);
 	}
 
 	bool caseSensitive = isCaseSensitive();
 
-	auto getVal = [&] -> Optional<AVM1Value>
+	auto getVal = [&]() -> Optional<AVM1Value>
 	{
 		uint32_t ch = path.numChars() >= 3 ? path[2] : '\0';
 		// Check for an SWF 4 `_parent` path (`..[/:]`).
@@ -2922,7 +2929,7 @@ NullableGcPtr<AVM1Object> AVM1Activation::resolveTargetPath
 			path = path.stripPrefix("..", ch != '\0');
 
 			auto clip = obj->as<DisplayObject>();
-			if (clip.isNull() || clip->getParent().isNull())
+			if (clip == nullptr || clip->getParent() == nullptr)
 			{
 				// Tried to get the parent of a root clip, bail early.
 				return {};
@@ -2961,24 +2968,24 @@ NullableGcPtr<AVM1Object> AVM1Activation::resolveTargetPath
 		if (first && name == "this")
 			return _this;
 		else if (first && name == "_root")
-			return getRootObject();
+			return _MGC(getRootObject());
 
 		// Try to get the value from the object.
 		// NOTE: This resolves `DisplayObject`s first, and then locals,
 		// which is the opposite of what `ActionGetMember`'s property
 		// access does.
-		NullableGcPtr<DisplayObject> child;
+		DisplayObject* child = nullptr;
 		if (obj->is<DisplayObjectContainer>())
 		{
 			auto container = obj->as<DisplayObjectContainer>();
-			child = container->getLegacyChildByName
+			child = container->getChildByName
 			(
 				name,
 				caseSensitive
 			);
 		}
 
-		if (child.isNull())
+		if (child == nullptr)
 			return obj->lookupProp(*this, name, isSlashPath);
 
 		if (hasSlash || !child->is<Shape>())
@@ -2990,7 +2997,7 @@ NullableGcPtr<AVM1Object> AVM1Activation::resolveTargetPath
 		auto parent = child->getParent();
 		return
 		(
-			!parent.isNull() ?
+			parent == nullptr ?
 			parent->toAVM1ValueOrUndef(*this) :
 			AVM1Value::undefinedVal
 		);
@@ -3021,7 +3028,7 @@ using ResolveVarPathType = AVM1Activation::ResolveVarPathType;
 
 ResolveVarPathType AVM1Activation::resolveVariablePath
 (
-	const GcPtr<DisplayObject>& start,
+	const DisplayObject& start,
 	const tiny_string& path
 )
 {
@@ -3035,7 +3042,7 @@ ResolveVarPathType AVM1Activation::resolveVariablePath
 	{
 		// It's a normal variable name.
 		// Return the starting clip, and path.
-		auto obj = start->toAVM1Object(*this);
+		auto obj = start.toAVM1Object(*this);
 		if (obj.isNull())
 			return {};
 		return std::make_pair(obj, path);
@@ -3052,7 +3059,7 @@ ResolveVarPathType AVM1Activation::resolveVariablePath
 	{
 		obj = resolveTargetPath
 		(
-			start->getAVM1Root(),
+			start.getAVM1Root(),
 			scope.getLocals(),
 			varPath,
 			pathHasSlash
@@ -3069,7 +3076,7 @@ ResolveVarPathType AVM1Activation::resolveVariablePath
 Impl<AVM1CallableValue> AVM1Activation::getVariable(const tiny_string& path)
 {
 	// Try to resolve a variable path for `ActionGetVariable`.
-	auto start = getTargetOrRootClip();
+	const auto& start = getTargetOrRootClip();
 
 	bool pathHasSlash = path.contains('/');
 
@@ -3089,7 +3096,7 @@ Impl<AVM1CallableValue> AVM1Activation::getVariable(const tiny_string& path)
 		{
 			obj = resolveTargetPath
 			(
-				start->getAVM1Root(),
+				start.getAVM1Root(),
 				scope.getLocals(),
 				varPath,
 				pathHasSlash
@@ -3111,7 +3118,7 @@ Impl<AVM1CallableValue> AVM1Activation::getVariable(const tiny_string& path)
 		{
 			obj = resolveTargetPath
 			(
-				start->getAVM1Root(),
+				start.getAVM1Root(),
 				scope.getLocalsPtr(),
 				path,
 				pathHasSlash,
@@ -3133,7 +3140,7 @@ Impl<AVM1CallableValue> AVM1Activation::getVariable(const tiny_string& path)
 
 	// If variable resolution on the scope chain failed, then fallback
 	// to looking in either the target, or root clip.
-	auto obj = getTargetOrRootClip()->toAVM1ObjectOrUndef(*this);
+	auto obj = getTargetOrRootClip().toAVM1ObjectOrUndef(*this);
 	if (obj->hasProp(*this, path))
 		return AVM1Callable(obj, obj->getProp(*this, path));
 	return AVM1UnCallable(AVM1Value::undefinedVal);
@@ -3146,7 +3153,7 @@ void AVM1Activation::setVariable
 )
 {
 	// Try to resolve a variable path for `ActionSetVariable`.
-	auto start = getTargetOrRootClip();
+	const auto& start = getTargetOrRootClip();
 
 	// If the path is empty, default to using the root clip for the
 	// variable path.
@@ -3183,7 +3190,7 @@ void AVM1Activation::setVariable
 	{
 		return resolveTargetPath
 		(
-			start->getAVM1Root(),
+			start.getAVM1Root(),
 			scope.getLocals(),
 			varPath,
 			true
@@ -3196,56 +3203,54 @@ void AVM1Activation::setVariable
 }
 
 
-GcPtr<DisplayObject> AVM1Activation::getOrCreateLevel(int32_t levelID)
+DisplayObject& AVM1Activation::getOrCreateLevel(int32_t levelID)
 {
 	auto level = getLevel(levelID);
-	if (!level.isNull())
-		return level;
-	level = NEW_GC_PTR(ctx.getGcCtx(), MovieClip
+	if (level != nullptr)
+		return *level;
+	level = NEW_GC_PTR(ctx.getGcCtx(), AVM1MovieClip
 	(
 		ctx.getGcCtx(),
-		baseClip->getMovie()
+		baseClip.getMovie()
 	));
 	level->setDepth(levelID);
 	level->setDefaultRootName();
 	auto stage = getStage();
-	if (!stage.isNull())
-		stage->replaceLegacyChildAt(levelID, level);
+	if (stage != nullptr)
+		stage->replaceChildAt(levelID, level);
 	level->constructionComplete();
-	return level;
+	return *level;
 }
 
-NullableGcPtr<DisplayObjectContainer> AVM1Activation::getStageContainer() const
+DisplayObjectContainer* AVM1Activation::getStageContainer() const
 {
-	return getStage().cast<DisplayObjectContainer>();
+	return baseClip.getAVM1Stage().as<DisplayObjectContainer>();
 }
 
-NullableGcPtr<Stage> AVM1Activation::getStage() const
+Stage* AVM1Activation::getStage() const
 {
-	return baseClip->getAVM1Stage();
+	return baseClip.getAVM1Stage().as<Stage>();
 }
 
-NullableGcPtr<DisplayObject> AVM1Activation::getLevel(int32_t levelID)
+DisplayObject* AVM1Activation::getLevel(int32_t levelID)
 {
 	auto stage = getStage();
-	if (stage.isNull())
-		return NullGc;
-	return stage->getLegacyChildAt(levelID);
+	return stage != nullptr ? stage->tryGetChildAt(levelID) : nullptr;
 }
 
-GcPtr<DisplayObject> AVM1Activation::getTargetOrRootClip() const
+DisplayObject& AVM1Activation::getTargetOrRootClip() const
 {
-	return !targetClip.isNull() ? targetClip : baseClip->getAVM1Root();
+	return targetClip != nullptr ? *targetClip : baseClip.getAVM1Root();
 }
 
-GcPtr<DisplayObject> AVM1Activation::getTargetOrBaseClip() const
+DisplayObject& AVM1Activation::getTargetOrBaseClip() const
 {
-	return !targetClip.isNull() ? targetClip : baseClip;
+	return targetClip != nullptr ? *targetClip : baseClip;
 }
 
 NullableGcPtr<AVM1Object> AVM1Activation::getRootObject() const
 {
-	return baseClip->getAVM1Root()->toAVM1ObjectOrUndef(*this);
+	return baseClip.getAVM1Root().toAVM1ObjectOrUndef(*this);
 }
 
 Impl<AVM1CallableValue> AVM1Activation::resolveVariable
@@ -3263,7 +3268,7 @@ TextEncoding AVM1Activation::getEncoding() const
 	return tiny_string::getSwfEncoding(swfVersion);
 }
 
-void AVM1Activation::setScopeToClip(const GcPtr<DisplayObject>& clip)
+void AVM1Activation::setScopeToClip(DisplayObject& clip)
 {
 	scope = NEW_GC_PTR(ctx.getGcCtx(), AVM1Scope
 	(
@@ -3280,7 +3285,7 @@ bool AVM1Activation::inLocalScope() const
 	{
 		if (scope.isTargetScope())
 			return false;
-		if (ret = scope.isLocalScope())
+		if ((ret = scope.isLocalScope()))
 			return false;
 		return true;
 	});
@@ -3288,14 +3293,13 @@ bool AVM1Activation::inLocalScope() const
 	return ret;
 }
 
-void AVM1Activation::setTargetClip
-(
-	const NullableGcPtr<DisplayObject>& clip
-)
+void AVM1Activation::setTargetClip(DisplayObject* clip)
 {
-	if (!clip.isNull() && clip->isAVM1Removed())
-		targetClip = NullGc;
-	targetClip = clip;
+	targetClip =
+	(
+		clip == nullptr ||
+		!clip->isAVM1Removed()
+	) ? clip : nullptr;
 }
 
 void AVM1Activation::defineLocal
@@ -3321,12 +3325,12 @@ void AVM1Activation::forceDefineLocal
 
 bool AVM1Activation::baseClipExists() const
 {
-	return baseClip->isAVM1Removed();
+	return baseClip.isAVM1Removed();
 }
 
 void AVM1Activation::setTarget(const tiny_string& target)
 {
-	auto setTargetClip = [&](const NullableGcPtr<DisplayObject>& newTarget)
+	auto setTargetClip = [&](DisplayObject* newTarget)
 	{
 		this->setTargetClip(newTarget);
 		scope->setTargetScope(*this, getTargetOrRootClip());
@@ -3334,14 +3338,14 @@ void AVM1Activation::setTarget(const tiny_string& target)
 
 	if (target.empty())
 	{
-		setTargetClip(baseClip)
+		setTargetClip(&baseClip);
 		return;
 	}
 
 	auto clip = resolveTargetPath
 	(
-		baseClip->getAVM1Root(),
-		baseClip->toAVM1ObjectOrUndef(*this),
+		baseClip.getAVM1Root(),
+		baseClip.toAVM1ObjectOrUndef(*this),
 		target,
 		false
 	);
@@ -3365,7 +3369,7 @@ void AVM1Activation::setTarget(const tiny_string& target)
 	std::stringstream s;
 	s << "Target not found: Target=\"" << target << "\" Base=\"";
 	if (!baseClip->isAVM1Removed())
-		s << baseClip->AVM1GetPath();
+		s << baseClip.getPath();
 	else
 		s << '?';
 	s << '"';
@@ -3375,5 +3379,5 @@ void AVM1Activation::setTarget(const tiny_string& target)
 	// subsequent `ActionGetVariable`s act like they're targeting the
 	// root clip, but all subsequent `MovieClip` related actions fail
 	// silently.
-	setTargetClip(NullGc);
+	setTargetClip(nullptr);
 }

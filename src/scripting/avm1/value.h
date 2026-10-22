@@ -20,6 +20,8 @@
 #ifndef SCRIPTING_AVM1_VALUE_H
 #define SCRIPTING_AVM1_VALUE_H 1
 
+#include <iosfwd>
+
 #include "gc/ptr.h"
 #include "swftypes.h"
 #include "tiny_string.h"
@@ -346,6 +348,10 @@ bool AVM1Value::is<AVM1Undefined>() const
 {
 	return type == Type::Undefined;
 }
+
+std::ostream& operator<<(std::ostream& s, const AVM1Value& val);
+std::ostream& operator<<(std::ostream& s, const UndefinedVal&);
+std::ostream& operator<<(std::ostream& s, const NullVal&);
 
 // Converts a `tiny_string` to a `number_t`
 //

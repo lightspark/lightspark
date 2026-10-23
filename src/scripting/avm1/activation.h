@@ -416,7 +416,7 @@ public:
 
 	const AVM1Context& getCtx() const { return ctx; }
 	AVM1Context& getCtx() { return ctx; }
-	const Identifier& getID() const { return id; }
+	const Identifier& getId() const { return id; }
 
 	// Retrive a given register value.
 	//

@@ -285,7 +285,7 @@ AVM1Value AVM1Function::exec
 	AVM1Activation frame
 	(
 		ctx,
-		activation.getID().makeFunctionID
+		activation.getId().makeFunctionID
 		(
 			name,
 			reason,

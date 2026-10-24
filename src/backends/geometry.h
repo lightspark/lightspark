@@ -294,6 +294,24 @@ struct Rect
 	}
 
 	template<typename U>
+	constexpr bool contains(const Vector2Tmpl<U>& point) const
+	{
+		return point >= min && point <= max;
+	}
+
+	template<typename U>
+	constexpr bool operator==(const Rect<U>& other) const
+	{
+		return min == other.min && max == other.max;
+	}
+
+	template<typename U>
+	constexpr bool operator!=(const Rect<U>& other) const
+	{
+		return min != other.min || max != other.max;
+	}
+
+	template<typename U>
 	constexpr Rect grow(const U& amount) const
 	{
 		return !isValid() ? *this : Rect

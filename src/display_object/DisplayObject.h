@@ -29,6 +29,7 @@
 
 #include "backends/colortransformbase.h"
 #include "backends/geometry.h"
+#include "backends/geometry_3d.h"
 #include "gc/ptr.h"
 #include "exceptions.h"
 #include "smartrefs.h"
@@ -58,11 +59,11 @@ class DisplayObject;
 class DisplayObjectContainer;
 class Filter;
 class GcContext;
+class IDrawable;
 class InteractiveObject;
 class InvalidateQueue;
 class Loader;
 class LoaderInfo;
-class Matrix3D;
 class MorphShape;
 class MovieClip;
 class RenderContext;
@@ -73,6 +74,28 @@ class SimpleButton;
 class Stage;
 class TextField;
 class Video;
+
+// Determines how hit testing is performed.
+// Used for mouse picking, and ActionScript's `hitTest*()` functions.
+enum class HitTestFlags : uint8_t
+{
+	// Skip `DisplayObject`s used as masks (`setMask()`, and `clipDepth`).
+	SkipMask = 1 << 0,
+
+	// Skip `DisplayObject`'s that have `visible` set to `false`.
+	SkipInvisible = 1 << 1,
+
+	// Only check the specified `DisplayObject`. Skip any of it's
+	// children.
+	SkipChildren = 1 << 2,
+
+	// The flags used by ActionScript's `hitTest*()` functions.
+	AVMHitTest = SkipMask,
+
+	// The flags used for mouse picking, i.e. finding the mouse target,
+	// and/or clicking on buttons.
+	MousePick = SkipMask | SkipInvisible,
+};
 
 class DisplayObject
 {

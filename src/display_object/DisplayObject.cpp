@@ -25,6 +25,11 @@
 #include "display_object/MovieClip.h"
 #include "gc/context.h"
 #include "gc/ptr.h"
+#include "scripting/abc.h"
+#include "scripting/class.h"
+#include "scripting/flash/events/flashevents.h"
+#include "swf.h"
+#include "swf_movie.h"
 #include "tiny_string.h"
 #include "utils/optional.h"
 
@@ -44,7 +49,7 @@ Optional<Rect<Twips>> DisplayObject::tryGetBounds(const MATRIX& m, bool visibleO
 			m.multiply2D(rect.bl()),
 			m.multiply2D(rect.br())
 		});
-		return makeOptional(Rect<Twips> { ret.first, ret.second });
+		return makeOptional(Rect<Twips>(ret.first, ret.second));
 	});
 }
 
@@ -79,7 +84,7 @@ placeFrame(0),
 depth(0),
 clipDepth(0),
 ratio(0),
-name(*_name.orElse([&] { return _sys->getNextInstanceName() }),
+name(*_name.orElse([&] { return _sys->getNextInstanceName(); })),
 rotation(0),
 scale(1, 1),
 skew(0),
@@ -404,10 +409,11 @@ tiny_string DisplayObject::getPath(bool dotNotation)
 		).str();
 	}
 
-	tiny_string path =
+	auto path = parent->getPath(dotNotation) + tiny_string::fromChar
 	(
-		parent->getPath(dotNotation) +
-		dotNotation ? '.' : '/'
+		dotNotation ?
+		'.' :
+		'/'
 	);
 
 	if (!name.empty())
@@ -971,7 +977,7 @@ void DisplayObject::setOnParentField()
 {
 	bool canSet =
 	(
-		hasExplicitName() &&
+		getHasExplicitName() &&
 		parent != nullptr &&
 		!parent->toASObject().isNull() &&
 		!toASObject().isNull() &&

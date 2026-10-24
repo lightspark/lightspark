@@ -54,6 +54,7 @@ class Class_base;
 class DefineSpriteTag;
 class Filter;
 class FrameContainer;
+class Graphics;
 class InvalidateQueue;
 class LoaderInfo;
 class Matrix3D;
@@ -82,8 +83,10 @@ public TokenContainer
 		PostTimelineCreated = 1 << 6,
 	};
 private:
+	using DisplayObjectRef = std::reference_wrapper<DisplayObject>;
+
 	std::map<uint16_t, _R<ASObject>> frameScripts;
-	std::vector<DisplayObject&> removedFrameScripts;
+	std::vector<DisplayObjectRef> removedFrameScripts;
 	std::vector<AVM1VarBinding> avm1VarBindings;
 	SWFMovie& movie;
 	DefineSpriteTag* tag;
@@ -143,7 +146,7 @@ public:
 
 	bool hasClipFlag(const ClipFlags& flag) const
 	{
-		return clipFlags & flag;
+		return bool(clipFlags & flag);
 	}
 
 	void setClipFlag(const ClipFlags& flag, bool val)

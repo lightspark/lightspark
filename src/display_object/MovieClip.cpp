@@ -31,6 +31,7 @@
 #include "parsing/tags.h"
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/value.h"
+#include "swf_movie.h"
 #include "tiny_string.h"
 #include "utils/optional.h"
 
@@ -124,7 +125,7 @@ Optional<Rect<Twips>> MovieClip::tryBoundsRectWithoutChildren(bool visibleOnly) 
 	if (visibleOnly && !isVisible())
 		return {};
 	if (graphics == nullptr || !graphics->hasBounds())
-		return {}
+		return {};
 	return graphics->boundsRect();
 }
 
@@ -149,8 +150,8 @@ bool MovieClip::hitTestShapeChildren
 	const HitTestFlags& flags
 )
 {
-	using SkipInvis = HitTestFlags::SkipInvisible;
-	using SkipMask = HitTestFlags::SkipMask;
+	constexpr auto skipInvis = HitTestFlags::SkipInvisible;
+	constexpr auto skipMask = HitTestFlags::SkipMask;
 
 	Locker l(mutexDisplayList);
 	ssize_t clipDepth = 0;
@@ -172,7 +173,7 @@ bool MovieClip::hitTestShapeChildren
 		clipDepth = !child.hitTestShape
 		(
 			point,
-			SkipMask | SkipInvis
+			skipMask | skipInvis
 		) ? child.getClipDepth() ? 0;
 	}
 	return false;
@@ -185,16 +186,16 @@ bool MovieClip::hitTestShape
 	const HitTestFlags& flags
 )
 {
-	using SkipInvis = HitTestFlags::SkipInvisible;
-	using SkipChildren = HitTestFlags::SkipChildren;
-	using SkipMask = HitTestFlags::SkipMask;
+	constexpr auto skipInvis = HitTestFlags::SkipInvisible;
+	constexpr auto skipChildren = HitTestFlags::SkipChildren;
+	constexpr auto skipMask = HitTestFlags::SkipMask;
 
-	const bool skipInvis = flags & SkipInvis;
-	const bool skipChildren = flags & SkipChildren;
-	const bool skipMask = flags & SkipMask;
-	if (skipInvis && !isVisible() && getMaskee() == nullptr)
+	const bool _skipInvis = flags & skipInvis;
+	const bool _skipChildren = flags & skipChildren;
+	const bool _skipMask = flags & skipMask;
+	if (_skipInvis && !isVisible() && getMaskee() == nullptr)
 		return false;
-	if (skipMask && getMaskee() != nullptr)
+	if (_skipMask && getMaskee() != nullptr)
 		return false;
 	if (!boundsRectWithoutChildren(false).contains(localPoint))
 		return false;
@@ -206,13 +207,13 @@ bool MovieClip::hitTestShape
 	bool pointNotInMask =
 	(
 		getMasker() != nullptr &&
-		!getMasker()->hitTestShape(globalPoint, SkipInvis)
+		!getMasker()->hitTestShape(globalPoint, skipInvis)
 	);
 
 	if (pointNotInMask)
 		return false;
 
-	if (!skipChildren && hitTestShapeChildren(globalPoint, flags))
+	if (!_skipChildren && hitTestShapeChildren(globalPoint, flags))
 		return true;
 
 	if (hitArea != nullptr)
@@ -232,9 +233,8 @@ InteractiveObject* MovieClip::AVM1getMouseTarget
 	bool requiresButtonMode
 )
 {
-	using SkipInvis = HitTestFlags::SkipInvisible;
-	using SkipMask = HitTestFlags::SkipMask;
-	using MousePick = HitTestFlags::MousePick;
+	constexpr auto skipInvis = HitTestFlags::SkipInvisible;
+	constexpr auto skipMask = HitTestFlags::SkipMask;
 
 	if (isAS3() || !isVisible())
 		return nullptr;
@@ -243,13 +243,13 @@ InteractiveObject* MovieClip::AVM1getMouseTarget
 	(
 		globalPoint,
 		localPoint * getMasker()->getMatrix(),
-		SkipInvis
+		skipInvis
 	))
 		return nullptr;
 
-	auto flags = SkipInvis;
+	auto flags = HitTestFlags::SkipInvis;
 	if (getMaskee() == nullptr)
-		flags |= SkipMask;
+		flags |= HitTestFlags::SkipMask;
 
 	if
 	(
@@ -277,7 +277,7 @@ InteractiveObject* MovieClip::AVM1getMouseTarget
 			(
 				globalPoint,
 				point,
-				MousePick
+				HitTestFlags::MousePick
 			))
 				return ret;
 			ret = nullptr;
@@ -327,9 +327,6 @@ AVM2MouseTarget MovieClip::AVM2getMouseTarget
 	bool requiresButtonMode
 )
 {
-	using SkipInvis = HitTestFlags::SkipInvisible;
-	using SkipMask = HitTestFlags::SkipMask;
-	using MousePick = HitTestFlags::MousePick;
 	using MouseTargetType = AVM2MouseTarget::Type;
 
 	if (!isAS3() || !isVisible())
@@ -350,9 +347,9 @@ AVM2MouseTarget MovieClip::AVM2getMouseTarget
 	if (getMaskee() != nullptr)
 		return MouseTargetType::Miss;
 
-	auto flags = SkipInvis;
+	auto flags = HitTestFlags::SkipInvisible;
 	if (getMaskee() == nullptr)
-		flags |= SkipMask;
+		flags |= HitTestFlags::SkipMask;
 
 	template<typename T>
 	using RefWrapper = std::refernece_wrapper<T>;
@@ -571,7 +568,7 @@ Graphics& MovieClip::getGraphics()
 void MovieClip::handleMouseCursor(bool rollover)
 {
 	hasMouse = !rollover;
-	sys->setMouseCursor
+	getSys()->setMouseCursor
 	(
 		rollover &&
 		buttonMode &&
@@ -613,7 +610,7 @@ void MovieClip::setPlaying()
 	if (isOnStage() && isAS3())
 		advanceFrame(true);
 	else
-		sys->stage->addHiddenObject(this);
+		getSys()->stage->addHiddenObject(this);
 }
 void MovieClip::setStopped()
 {
@@ -648,7 +645,7 @@ void MovieClip::gotoFrame(uint16_t frame, bool stop)
 	else if (isAS3())
 	{
 		state.gotoQueued = false;
-		sys->runInnerGotoFrame(this);
+		getSys()->runInnerGotoFrame(this);
 	}
 }
 
@@ -668,7 +665,7 @@ void MovieClip::runGoto(bool newFrame)
 		advanceFrame(false);
 	}
 
-	sys->runInnerGotoFrame(this, removedFrameScripts);
+	getSys()->runInnerGotoFrame(this, removedFrameScripts);
 }
 
 void MovieClip::AVM1gotoFrameLabel
@@ -785,7 +782,7 @@ Scene* MovieClip::getCurrentScene() const
 {
 	if (frameContainer == nullptr)
 		return nullptr;
-	return frameContainer->getCurrentScene(totalFrames);
+	return frameContainer->getScene("", totalFrames);
 }
 
 Optional<tiny_string> MovieClip::getCurrentFrameLabel() const
@@ -811,7 +808,7 @@ std::vector<tiny_string> MovieClip::getCurrentLabels() const
 
 uint32_t MovieClip::getTagID() const
 {
-	return tag != nullptr ? tag->getId() ? UINT32_MAX;
+	return tag != nullptr ? tag->getId() : UINT32_MAX;
 }
 
 size_t MovieClip::getTagSize() const
@@ -863,8 +860,8 @@ void MovieClip::afterTimelineCreation()
 
 void MovieClip::afterTimelineDeletion(bool inskipping)
 {
-	sys->stage->AVM1RemoveMouseListener(this);
-	sys->stage->AVM1RemoveKeyboardListener(this);
+	getSys()->stage->AVM1RemoveMouseListener(this);
+	getSys()->stage->AVM1RemoveKeyboardListener(this);
 	DisplayObjectContainer::afterTimelineDeletion(inskipping);
 }
 
@@ -1167,7 +1164,7 @@ string MovieClip::toDebugString() const
 	).str();
 }
 
-void MovieClip::AVM1unloadMovie
+void MovieClip::AVM1unloadMovie()
 {
 	avm1Unload();
 	moveToUnloadedState();
@@ -1244,7 +1241,7 @@ void MovieClip::AVM1runFrame()
 	if (!state.stop_FP)
 		advanceFrame(true);
 
-	if (sys->getFramePhase() != FramePhase::ADVANCE_FRAME)
+	if (getSys()->getFramePhase() != FramePhase::ADVANCE_FRAME)
 		initFrame();
 }
 
@@ -1373,7 +1370,7 @@ void MovieClip::advanceFrame(bool implicit)
 	bool hasAdvanced =
 	(
 		implicit &&
-		!sys->mainClip->isAS3() &&
+		!getSys()->mainClip->isAS3() &&
 		state.frameadvanced &&
 		state.last_FP == -1
 	);
@@ -1391,7 +1388,7 @@ void MovieClip::advanceFrame(bool implicit)
 		// set last_FP to the FP set by previous advanceFrame
 		state.last_FP = state.FP;
 	}
-	if (isAS3() || sys->mainClip->isAS3())
+	if (isAS3() || getSys()->mainClip->isAS3())
 		state.frameadvanced = false;
 	state.creatingframe = true;
 	/* A MovieClip can only have frames if
@@ -1409,7 +1406,7 @@ void MovieClip::advanceFrame(bool implicit)
 		if (obj.isNull())
 			return false;
 
-		auto movieClipClass = Class<ASMovieClip>::getClass(sys);
+		auto movieClipClass = Class<ASMovieClip>::getClass(getSys());
 		return obj->getClass()->isSubClass(movieClipClass);
 	}();
 
@@ -1490,7 +1487,7 @@ void MovieClip::AVM1handleConstruction
 	auto ctor = AVM1getClassCtor();
 	if (ctor != nullptr && createdBy != VMCreator::Movie)
 	{
-		AVM1Activation act(sys->avm1Ctx, "[Construct]", this);
+		AVM1Activation act(getSys()->avm1Ctx, "[Construct]", this);
 		auto protoVal = protoVal = ctor->getPropNoThrow(act, "prototype");
 		if (!protoVal.hasValue())
 			return;
@@ -1542,7 +1539,7 @@ void MovieClip::AVM1handleConstruction
 
 	if (!hasClipEvents)
 	{
-		sys->pushAction(this, ConstructAction(ctor, {}));
+		getSys()->pushAction(this, ConstructAction(ctor, {}));
 		runStackFrameForClip(this, AVM1VarBinding::bindVars);
 		return;
 	}
@@ -1552,12 +1549,12 @@ void MovieClip::AVM1handleConstruction
 	{
 		auto _actions = makeSpan(record.actions);
 		if (record.EventFlags.ClipEventInitialize)
-			sys->pushAction(this, InitAction(_actions));
+			getSys()->pushAction(this, InitAction(_actions));
 		if (record.EventFlags.ClipEventConstruct)
 			events.push_back(_actions);
 	}
 
-	sys->pushAction(this, ConstructAction(ctor, events));
+	getSys()->pushAction(this, ConstructAction(ctor, events));
 	runStackFrameForClip(this, AVM1VarBinding::bindVars);
 }
 

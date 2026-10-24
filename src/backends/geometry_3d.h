@@ -34,12 +34,13 @@ namespace lightspark
 class Matrix3D
 {
 private:
-	using InitList = std::initializer_list<number_t>;
 	using ArrayType = std::array<number_t, 16>;
 
 	ArrayType data;
 public:
-	constexpr Matrix3D(const InitList& list) : data(list) {}
+	template<typename... Args, EnableIf<sizeof...(Args) == 16, bool> = false>
+	constexpr Matrix3D(Args&&... args) : data({ args... }) {}
+	constexpr Matrix3D(const ArrayType& _data) : data(_data) {}
 	constexpr Matrix3D(const MATRIX& mtx) : data
 	({
 		mtx.xx, mtx.yx, 0, 0,
@@ -48,7 +49,7 @@ public:
 		mtx.x0, mtx.y0, 0, 1
 	}) {}
 
-	constexpr MATRIX toMATRIX() const
+	MATRIX toMATRIX() const
 	{
 		return MATRIX
 		(
@@ -99,12 +100,12 @@ public:
 	{
 		auto focalLength = getFocalLength(width);
 		return Matrix3D
-		({
+		(
 			focalLength, 0, 0, 0,
 			0, focalLength, 0, 0,
 			0, 0, 1, 1,
 			0, 0, 0, 0
-		});
+		);
 	}
 
 	constexpr number_t getFOV() const { return fov; }

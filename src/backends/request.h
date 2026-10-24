@@ -60,14 +60,14 @@ public:
 	Request
 	(
 		const tiny_string& _url,
-		Optional<const BodyPair&> _body
+		const Optional<BodyPair>& _body
 	) : Request(RequestMethod::Post, _url, _body) {}
 
 	Request
 	(
 		const RequestMethod& _method,
 		const tiny_string& _url,
-		Optional<const BodyPair&> _body
+		const Optional<BodyPair>& _body
 	) : url(_url), method(_method), body(_body) {}
 
 	const tiny_string& getURL() const { return url; }

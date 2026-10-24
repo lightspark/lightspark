@@ -27,13 +27,16 @@
 #include "display_object/Stage.h"
 #include "events.h"
 #include "gc/context.h"
+#include "scripting/abc.h"
 #include "scripting/avm1/value.h"
 #include "scripting/avm1/object/object.h"
+#include "scripting/class.h"
 #include "scripting/flash/display/NativeWindow.h"
 #include "scripting/flash/display/Stage3D.h"
 #include "scripting/flash/display3d/flashdisplay3d.h"
 #include "scripting/flash/events/flashevents.h"
-#include "scripting/flash/ui/NativeMenuItem.h"
+#include "swf.h"
+#include "swf_movie.h"
 #include "tiny_string.h"
 
 using namespace lightspark;
@@ -271,64 +274,47 @@ InteractiveObject* Stage::getAVM1FocusTarget()
 
 void Stage::setTabFocusTarget(bool next)
 {
-	auto focusTarget = getFocusTarget();
+	using MapType = std::map<int32_t, DisplayObject&>;
+	using Iter = typename MapType::const_iterator;
+	auto& focusTarget = getFocusTarget();
 	auto startPos; focusTarget.localToGlobal(Vector2Twips());
-	std::map<int32_t, DisplayObject&> distanceMap;
+	MapType distMap;
 	bool hasTabIndices = false;
-	fillTabStopsAutomatic(distanceMap, hasTabIndices);
-	DisplayObject* newfocustarget=nullptr;
-
-
-	if (hasTabIndices)
+	fillTabStopsAutomatic(distMap, hasTabIndices);
+	auto getNewFocusTarget = [&](Iter it, const MapType& map)
 	{
-		std::map<int32_t,DisplayObject*> tabindexmap;
-		fillTabStopsByTabIndex(tabindexmap);
-		int32_t currenttabindex=-1;
-		if (currentfocustarget && currentfocustarget->is<InteractiveObject>())
-			currenttabindex=currentfocustarget->as<InteractiveObject>()->tabIndex;
+		if (it == map.end())
+			it = map.begin();
+		else if (next && ++it == map.end())
+			it = map.begin();
+		else if (!next && it == map.begin())
+			it = std::prev(map.end());
+		return &it->second;
+	};
 
-		auto it = tabindexmap.find(currenttabindex);
-		if (it==tabindexmap.end())
-			it=tabindexmap.begin();
-		else
-		{
-			if (next)
-			{
-				it++;
-				if (it==tabindexmap.end())
-					it=tabindexmap.begin();
-			}
-			else
-			{
-				if (it==tabindexmap.begin())
-					it=tabindexmap.end();
-				it--;
-			}
-		}
-		newfocustarget = it->second;
-	}
-	else if (!distancemap.empty())
+	auto newFocusTarget = [&]() -> DisplayObject*
 	{
-		auto it = distancemap.find(startposition.y*internalGetWidth()+startposition.x);
-		if (it==distancemap.end())
-			it=distancemap.begin();
-		else
+		if (!hasTabIndices && distMap.empty())
+			return nullptr;
+
+		if (hasTabIndices)
 		{
-			if (next)
-			{
-				it++;
-				if (it==distancemap.end())
-					it=distancemap.begin();
-			}
-			else
-			{
-				if (it==distancemap.begin())
-					it=distancemap.end();
-				it--;
-			}
+			MapType tabMap;
+			fillTabStopsByTabIndex(tabMap);
+			return getNewFocusTarget
+			(
+				tabMap.find(focusTarget.getTabIndex()),
+				tabMap
+			);
 		}
-		newfocustarget = it->second;
-	}
+
+		auto width = getStageSize().x;
+		return getNewFocusTarget
+		(
+			distMap.find(startPos.y * width + startPos.x),
+			distMap
+		);
+	}();
 
 	bool handleFocusEvent =
 	(
@@ -378,8 +364,8 @@ bool Stage::setFocusTarget
 
 	auto addFocusEvent = [&]
 	(
-		const tiny_string& name
-		InteractiveObject* focusRel,
+		const tiny_string& name,
+		InteractiveObject* focusRel
 	)
 	{
 		if (focusRel == nullptr)
@@ -528,7 +514,7 @@ void Stage::removeHiddenObject(DisplayObject& obj)
 	(
 		hiddenObjects.begin(),
 		hiddenObjects.end(),
-		[&](const auto& _obj) { return &_obj == &obj; }
+		[&](const auto& _obj) { return &_obj.get() == &obj; }
 	);
 
 	if (it != hiddenObjects.end())

@@ -89,6 +89,22 @@ enum class Quality
 	High16x16Linear,
 };
 
+struct RefHash
+{
+	size_t operator()(const DisplayObject& ref) const
+	{
+		return std::hash<const DisplayObject*>{}(&ref);
+	}
+};
+
+struct RefEqual
+{
+	bool operator()(const DisplayObject& a, const DisplayObject& b) const
+	{
+		return &a == &b;
+	}
+};
+
 class Stage :
 public InteractiveObject,
 public DisplayObjectContainer,
@@ -128,7 +144,12 @@ private:
 	bool hasAVM1Clips;
 	void executeAVM1Scripts(bool implicit);
 	Mutex DisplayObjectRemovedMutex;
-	std::unordered_set<DisplayObjectRef> removedDisplayObjects;
+	std::unordered_set
+	<
+		DisplayObjectRef
+		RefHash,
+		RefEqual
+	> removedDisplayObjects;
 
 	Optional<RGB> backgroundColor;
 	StageScale scaleMode;

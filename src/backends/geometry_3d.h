@@ -72,8 +72,6 @@ public:
 class PerspectiveProjection
 {
 private:
-	using PerspProj = PerspectiveProjection;
-
 	static constexpr number_t degToRad = M_PI / 180.0;
 
 	// The field of view, in degrees.
@@ -83,12 +81,10 @@ private:
 	// The center of the projection.
 	Vector2f center;
 public:
-	PerspProj() : fov(55), center(250, 250) {}
-	PerspProj(number_t focalLength, number_t width) : fov(std::atan
-	(
-		(width / 2) /
-		focalLength
-	) / degToRad * 2), center(250, 250) {}
+	PerspectiveProjection() : fov(55), center(250, 250) {}
+	PerspectiveProjection(number_t focalLength, number_t width) :
+	fov(std::atan((width / 2) / focalLength) / degToRad * 2),
+	center(250, 250) {}
 
 	constexpr number_t getFocalLength(number_t width) const
 	{

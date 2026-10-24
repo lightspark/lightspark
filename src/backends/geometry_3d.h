@@ -65,7 +65,7 @@ public:
 	constexpr const ArrayType& getData() const { return data; }
 	constexpr ArrayType& getData() { return data; }
 	constexpr number_t operator[](size_t i) const { return data[i]; }
-	constexpr number_t& operator[](size_t i) { return data[i]; }
+	number_t& operator[](size_t i) { return data[i]; }
 };
 
 // Based on Ruffle's `perspective_projection::PerspectiveProjection`.

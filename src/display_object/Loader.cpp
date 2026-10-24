@@ -21,8 +21,13 @@
 #include "backends/security.h"
 #include "display_object/Loader.h"
 #include "display_object/RootMovieClip.h"
-#include "scripting/avm1/movieclip_ref.h"
 #include "parsing/streams.h"
+#include "scripting/abc.h"
+#include "scripting/avm1/movieclip_ref.h"
+#include "scripting/class.h"
+#include "scripting/flash/events/flashevents.h"
+#include "scripting/flash/system/flashsystem.h"
+#include "tiny_string.h"
 
 using namespace std;
 using namespace lightspark;
@@ -252,11 +257,11 @@ void Loader::setComplete(LoaderData& loaderData)
 
 void Loader::sendInit(LoaderData& loaderData)
 {
-	auto vm = getVm(sys);
+	auto vm = getVm(getSys());
 	// loader.content has to be set before "init" event is dispatched
 	if (content != nullptr)
 	{
-		auto mem = sys->unaccountedMemory;
+		auto mem = getSys()->unaccountedMemory;
 		// we have a loader, so it is not the main clip
 		vm->tryAddEvent(NullRef, _MR(new (mem) SetLoaderContentEvent
 		(
@@ -269,7 +274,7 @@ void Loader::sendInit(LoaderData& loaderData)
 	if (loaderData.isAVM2())
 	{
 		auto& data = static_cast<ASLoaderData&>(loaderData);
-		sendEvent(sys, data.getLoaderInfo(), "init");
+		sendEvent(getSys(), data.getLoaderInfo(), "init");
 	}
 	assert(loadStatus < LoadStatus::InitSent);
 	loadStatus = LoadStatus::InitSent;
@@ -299,7 +304,7 @@ void Loader::onStart(LoaderData& loaderData)
 		{
 			sendBroadcastMsg
 			(
-				sys,
+				getSys(),
 				data.getAct(),
 				data.getBroadcaster(),
 				data.getTarget(),
@@ -308,7 +313,7 @@ void Loader::onStart(LoaderData& loaderData)
 		},
 		[&](const ASLoaderData& data)
 		{
-			sendEvent(sys, data.getLoaderInfo(), "open");
+			sendEvent(getSys(), data.getLoaderInfo(), "open");
 		}
 	));
 }
@@ -326,11 +331,11 @@ void Loader::onProgress
 		{
 			sendBroadcastMsg
 			(
-				sys,
+				getSys(),
 				data.getAct(),
 				data.getBroadcaster(),
 				data.getTarget(),
-				"onLoadProgress"
+				"onLoadProgress",
 				bytesLoaded,
 				bytesTotal
 			);
@@ -339,7 +344,7 @@ void Loader::onProgress
 		{
 			sendEvent<ProgressEvent>
 			(
-				sys,
+				getSys(),
 				data.getLoaderInfo(),
 				bytesLoaded,
 				bytesTotal
@@ -361,7 +366,7 @@ void Loader::onComplete
 		{
 			sendBroadcastMsg
 			(
-				sys,
+				getSys(),
 				data.getAct(),
 				data.getBroadcaster(),
 				data.getTarget(),
@@ -373,8 +378,8 @@ void Loader::onComplete
 		{
 			auto obj = data.getLoaderInfo();
 			if (!url.empty())
-				sendEvent<HTTPStatusEvent>(sys, obj);
-			sendEvent(sys, obj, "complete");
+				sendEvent<HTTPStatusEvent>(getSys(), obj);
+			sendEvent(getSys(), obj, "complete");
 		}
 	));
 }
@@ -394,7 +399,7 @@ void Loader::onError
 		{
 			sendBroadcastMsg
 			(
-				sys,
+				getSys(),
 				data.getAct(),
 				data.getBroadcaster(),
 				data.getTarget(),
@@ -406,7 +411,7 @@ void Loader::onError
 		{
 			sendEvent<IOErrorEvent>
 			(
-				sys,
+				getSys(),
 				data.getLoaderInfo(),
 				"ioError",
 				msg
@@ -424,7 +429,7 @@ void Loader::onSecError(LoaderData& loaderData, const tiny_string& msg)
 	}
 
 	auto data = static_cast<ASLoaderData&>(loaderData);
-	sendEvent<SecurityErrorEvent>(sys, data.getLoaderInfo(), msg);
+	sendEvent<SecurityErrorEvent>(getSys(), data.getLoaderInfo(), msg);
 }
 
 bool Loader::clipLoaded(LoaderData& loaderData)
@@ -443,7 +448,7 @@ bool Loader::clipLoaded(LoaderData& loaderData)
 	auto& act = data.getAct();
 	auto bcast = data.getBroadcaster();
 	auto target = data.getTarget();
-	sendBroadcastMsg(sys, act, bcast, target, "onLoadInit");
+	sendBroadcastMsg(getSys(), act, bcast, target, "onLoadInit");
 	return true;
 }
 
@@ -531,7 +536,7 @@ bool Loader::checkSecurityDomain(LoaderData& loaderData)
 		loaderInfo->appDomain = _MR(Class<ApplicationDomain>::getInstanceS
 		(
 			wrk,
-			_MR(sys->systemDomain)
+			_MR(getSys()->systemDomain)
 		));
 		secDomain = _MR(Class<SecurityDomain>::getInstanceS(wrk));
 		return true;
@@ -589,19 +594,19 @@ void Loader::load(const URLRequest& req, LoaderData& data)
 	(
 		[&](const AVM1LoaderData& data) -> Optional<bool>
 		{
-			auto secMgr = sys->securityManager;
+			auto secMgr = getSys()->securityManager;
 			auto evalRet = secMgr->evaluateURLStatic
 			(
 				url,
 				remoteAllowed,
-				localAllowed
+				localAllowed,
 				true
 			);
 
 			auto loader = data.getBroadcaster();
 			if (evalRet != ALLOWED)
 			{
-				onError(sys, loader);
+				onError(getSys(), loader);
 				return {};
 			}
 
@@ -617,7 +622,7 @@ void Loader::load(const URLRequest& req, LoaderData& data)
 			(
 				url,
 				remoteAllowed,
-				localAllowed
+				localAllowed,
 				true
 			);
 
@@ -730,7 +735,7 @@ void Loader::unload(LoaderData& loaderData)
 	if (loaded && loaderData.isAVM2())
 	{
 		auto data = static_cast<ASLoaderData&>(loaderData);
-		sendEvent(sys, data.getLoaderInfo(), "unload");
+		sendEvent(getSys(), data.getLoaderInfo(), "unload");
 	}
 
 	loaded = false;
@@ -787,18 +792,15 @@ AVM2MouseTarget Loader::AVM2getMouseTarget
 	bool requiresButtonMode
 )
 {
-	using SkipInvis = HitTestFlags::SkipInvisible;
-	using SkipMask = HitTestFlags::SkipMask;
-	using MousePick = HitTestFlags::MousePick;
 	using MouseTargetType = AVM2MouseTarget::Type;
 
 	// Don't bother, if we're running in an AVM1 context.
 	if (!isAS3())
 		return MouseTargetType::Miss;
 
-	auto flags = SkipInvis;
+	auto flags = HitTestFlags::SkipInvisible;
 	if (getMaskee() == nullptr)
-		flags |= SkipMask;
+		flags |= HitTestFlags::SkipMask;
 	
 	DisplayObject* child;
 	{

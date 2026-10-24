@@ -41,6 +41,7 @@ class LoaderContext;
 class LoaderInfo;
 class SWFMovie;
 class URLRequest;
+class tiny_string;
 
 class LoaderData
 {
@@ -222,7 +223,7 @@ public:
 	void threadFinished(IThreadJob* job) override;
 	void close();
 	void load(const URLRequest& req, LoaderData& data);
-	void loadBytes(Span<uint8_t> bytes, LoaderContext* ctx);
+	void loadBytes(Span<uint8_t> bytes, ASLoaderData& ctx);
 	void setContent(LoaderData& loaderData, DisplayObject& obj);
 	DisplayObject* getContent() const { return content; }
 	bool allowLoadingSWF() { return allowCodeImport; }

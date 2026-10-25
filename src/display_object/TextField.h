@@ -219,14 +219,14 @@ public:
 		const Vector2Twips& globalPoint,
 		const Vector2Twips& localPoint,
 		bool requiresButtonMode
-	) override;
+	) const override;
 
 	AVM2MouseTarget AVM2getMouseTarget
 	(
 		const Vector2Twips& globalPoint,
 		const Vector2Twips& localPoint,
 		bool requiresButtonMode
-	) override;
+	) const override;
 
 	const ANTI_ALIAS_TYPE& getAntiAliasType() const
 	{

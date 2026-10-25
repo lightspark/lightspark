@@ -1614,7 +1614,7 @@ InteractiveObject* TextField::AVM1getMouseTarget
 	const Vector2Twips& globalPoint,
 	const Vector2Twips& localPoint,
 	bool requiresButtonMode
-)
+) const
 {
 	// Don't bother, if we're invisible, or running in an AVM2 context.
 	if (isAS3() || !isVisible())
@@ -1639,7 +1639,7 @@ AVM2MouseTarget TextField::AVM2getMouseTarget
 	const Vector2Twips& globalPoint,
 	const Vector2Twips& localPoint,
 	bool requiresButtonMode
-)
+) const
 {
 	using MousePick = HitTestFlags::MousePick;
 	using MouseTargetType = AVM2MouseTarget::Type;

@@ -1277,8 +1277,10 @@ public:
 	}
 };
 
+class Twips;
 template<typename T>
 class Rect;
+using RectTwips = Rect<Twips>;
 using RectF = Rect<double>;
 
 class RECT
@@ -1303,10 +1305,10 @@ public:
 		return *this;
 	}
 	bool operator==(const RECT& r) const;
+	operator RectTwips() const;
 	operator RectF() const;
 };
 
-class Twips;
 template<class T> class Vector2Tmpl;
 typedef Vector2Tmpl<int32_t> Vector2;
 typedef Vector2Tmpl<double> Vector2f;
@@ -1325,8 +1327,21 @@ public:
 	void get4DMatrix(float matrix[16]) const;
 	void multiply2D(number_t xin, number_t yin, number_t& xout, number_t& yout) const;
 	Vector2f multiply2D(const Vector2f& in) const;
+	Vector2Twips multiply2D(const Vector2Twips& in) const;
 	Vector2 multiply2D(const Vector2& in) const;
 	MATRIX multiplyMatrix(const MATRIX& r) const;
+	template<typename T>
+	Vector2Tmpl<T> operator*(const Vector2Tmpl<T>& in) const
+	{
+		return multiply2D(in);
+	}
+
+	MATRIX& operator*=(const MATRIX& r) { return *this = *this * r; }
+	MATRIX operator*(const MATRIX& r) const
+	{
+		return multiplyMatrix(r);
+	}
+
 	bool operator!=(const MATRIX& r) const;
 	bool operator==(const MATRIX& r) const;
 	MATRIX getInverted() const;

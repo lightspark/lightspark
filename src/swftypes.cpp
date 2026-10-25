@@ -397,9 +397,20 @@ bool RECT::operator==(const RECT& r) const
 	return Xmin==r.Xmin && Xmax==r.Xmax && Ymin==r.Ymin && Ymax==r.Ymax;
 }
 
+RECT::operator RectTwips() const
+{
+	return RectTwips
+	(
+		Twips::fromPx(Xmin),
+		Twips::fromPx(Ymin),
+		Twips::fromPx(Xmax),
+		Twips::fromPx(Ymax)
+	);
+}
+
 RECT::operator RectF() const
 {
-	return RectF { Vector2f(Xmin, Ymin), Vector2f(Xmax, Ymax) };
+	return RectF(Xmin, Ymin, Xmax, Ymax);
 }
 
 std::ostream& lightspark::operator<<(std::ostream& s, const RECT& r)
@@ -550,6 +561,14 @@ Vector2f MATRIX::multiply2D(const Vector2f& in) const
 	Vector2f out;
 	multiply2D(in.x,in.y,out.x,out.y);
 	return out;
+}
+
+Vector2Twips MATRIX::multiply2D(const Vector2Twips& in) const
+{
+	number_t x;
+	number_t y;
+	multiply2D(in.x, in.y, x, y);
+	return Vector2Twips(x, y);
 }
 
 Vector2 MATRIX::multiply2D(const Vector2& in) const

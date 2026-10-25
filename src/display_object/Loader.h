@@ -85,6 +85,7 @@ public:
 
 
 	AVM1Activation& getAct() { return act; }
+	AVM1Activation& getAct() const { return act; }
 	_GC<AVM1MovieClipRef> getTarget() const { return target; }
 	_NGC<AVM1MovieClipLoader> getBroadcaster() const { return broadcaster; }
 };
@@ -233,14 +234,14 @@ public:
 		const Vector2Twips& globalPoint,
 		const Vector2Twips& localPoint,
 		bool requiresButtonMode
-	) override;
+	) const override;
 
 	AVM2MouseTarget AVM2getMouseTarget
 	(
 		const Vector2Twips& globalPoint,
 		const Vector2Twips& localPoint,
 		bool requiresButtonMode
-	) override;
+	) const override;
 };
 
 }

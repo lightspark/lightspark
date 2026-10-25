@@ -25,6 +25,7 @@
 #include "scripting/abc.h"
 #include "scripting/avm1/movieclip_ref.h"
 #include "scripting/class.h"
+#include "scripting/flash/display/LoaderInfo.h"
 #include "scripting/flash/events/flashevents.h"
 #include "scripting/flash/system/flashsystem.h"
 #include "tiny_string.h"
@@ -281,7 +282,7 @@ void Loader::sendInit(LoaderData& loaderData)
 	checkSendComplete(loaderData);
 }
 
-void LoaderInfo::checkSendComplete(LoaderData& loaderData)
+void Loader::checkSendComplete(LoaderData& loaderData)
 {
 	if
 	(
@@ -606,7 +607,7 @@ void Loader::load(const URLRequest& req, LoaderData& data)
 			auto loader = data.getBroadcaster();
 			if (evalRet != ALLOWED)
 			{
-				onError(getSys(), loader);
+				onError(data, loader);
 				return {};
 			}
 
@@ -691,8 +692,8 @@ void Loader::loadBytes(Span<uint8_t> bytes, ASLoaderData& data)
 		curSecDomain->incRef();
 	loaderInfo->secDomain = _MNR(curSecDomain);
 
-	allowCodeImport = ctx == nullptr || ctx->getAllowCodeImport();
-	if (ctx != nullptr && !ctx->parameters.isNull())
+	allowCodeImport = ctx.isNull() || ctx->getAllowCodeImport();
+	if (!ctx.isNull() && !ctx->parameters.isNull())
 		loaderInfo->setParameters(ctx->parameters);
 
 	if (bytes.empty())
@@ -754,7 +755,7 @@ InteractiveObject* Loader::AVM1getMouseTarget
 	const Vector2Twips& globalPoint,
 	const Vector2Twips& localPoint,
 	bool requiresButtonMode
-)
+) const
 {
 	// Don't bother, if we're running in an AVM2 context.
 	if (isAS3())
@@ -790,7 +791,7 @@ AVM2MouseTarget Loader::AVM2getMouseTarget
 	const Vector2Twips& globalPoint,
 	const Vector2Twips& localPoint,
 	bool requiresButtonMode
-)
+) const
 {
 	using MouseTargetType = AVM2MouseTarget::Type;
 
@@ -807,7 +808,7 @@ AVM2MouseTarget Loader::AVM2getMouseTarget
 		Locker l(mutexDisplayList);
 		if (dynamicDisplayList.empty())
 			return MouseTargetType::Miss;
-		child = &dynamicDisplayList.front();
+		child = &dynamicDisplayList.front().get();
 	}
 
 	auto point = localPoint * child->getMatrix();
@@ -831,11 +832,11 @@ AVM2MouseTarget Loader::AVM2getMouseTarget
 		);
 	}
 
-	if (!child->hitTestShape(globalPoint point, flags))
+	if (!child->hitTestShape(globalPoint, point, flags))
 		return MouseTargetType::Miss;
 
 	if (getMouseEnabled())
-		return this;
+		return const_cast<Loader*>(this);
 	return MouseTargetType::PropagateToParent;
 }
 
@@ -928,7 +929,7 @@ void Loader::setContent(LoaderData& loaderData, DisplayObject& obj)
 		{
 			auto target = data.getTarget();
 			auto& act = data.getAct();
-			auto& targetClip = target.resolveClip(act)->second;
+			auto& targetClip = target->resolveClip(act)->second;
 			// _addChild may cause AS code to run, release locks beforehand.
 			obj.tx = targetClip.tx;
 			obj.ty = targetClip.ty;
@@ -949,7 +950,7 @@ void Loader::setContent(LoaderData& loaderData, DisplayObject& obj)
 			if (_targetClip != nullptr)
 				_targetClip->removeAllChildren(true, true);
 
-			if (parent->is<Stage>() && !target.hasLevel())
+			if (parent->is<Stage>() && !target->hasLevel())
 				parent->removeChild(targetClip);
 			else
 				parent->deleteChildAt(depth, false);

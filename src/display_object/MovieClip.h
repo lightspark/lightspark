@@ -355,14 +355,14 @@ public:
 		const Vector2Twips& globalPoint,
 		const Vector2Twips& localPoint,
 		bool requiresButtonMode
-	) override;
+	) const override;
 
 	AVM2MouseTarget AVM2getMouseTarget
 	(
 		const Vector2Twips& globalPoint,
 		const Vector2Twips& localPoint,
 		bool requiresButtonMode
-	) override;
+	) const override;
 
 	Optional<Rect<Twips>> tryBoundsRect(bool visibleOnly) const override;
 	Optional<Rect<Twips>> tryBoundsRectWithoutChildren(bool visibleOnly) const override;
@@ -393,7 +393,7 @@ public:
 		bool runFrame
 	);
 
-	std::string toDebugString() const override;
+	tiny_string toDebugString() const override;
 };
 
 }

@@ -31,6 +31,9 @@
 #include "parsing/tags.h"
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/value.h"
+#include "scripting/avm1/object/object.h"
+#include "scripting/class.h"
+#include "swf.h"
 #include "swf_movie.h"
 #include "tiny_string.h"
 #include "utils/optional.h"
@@ -231,7 +234,7 @@ InteractiveObject* MovieClip::AVM1getMouseTarget
 	const Vector2Twips& globalPoint,
 	const Vector2Twips& localPoint,
 	bool requiresButtonMode
-)
+) const
 {
 	constexpr auto skipInvis = HitTestFlags::SkipInvisible;
 	constexpr auto skipMask = HitTestFlags::SkipMask;
@@ -325,7 +328,7 @@ AVM2MouseTarget MovieClip::AVM2getMouseTarget
 	const Vector2Twips& globalPoint,
 	const Vector2Twips& localPoint,
 	bool requiresButtonMode
-)
+) const
 {
 	using MouseTargetType = AVM2MouseTarget::Type;
 
@@ -590,7 +593,7 @@ void MovieClip::addFrameScript(uint16_t frame, _NR<ASObject> func)
 
 	func->incRef();
 	func->addStoredMember();
-	frameScripts.insert(frame, func);
+	frameScripts.emplace(frame, _MR(func));
 }
 
 void MovieClip::setPlaying()
@@ -601,7 +604,7 @@ void MovieClip::setPlaying()
 	state.stop_FP = false;
 	if (!isAS3() && state.next_FP == state.FP)
 	{
-		if (state.FP == getFramesLoaded() - 1)
+		if (state.FP == getFramesLoaded() - 1u)
 			state.next_FP = 0;
 		else
 			state.next_FP++;
@@ -712,7 +715,7 @@ void MovieClip::nextFrame()
 	bool newFrame =
 	(
 		!hasFinishedLoading() ||
-		state.FP != getFramesLoaded() - 1
+		state.FP != getFramesLoaded() - 1u
 	);
 
 	state.next_FP = !newFrame ? state.FP : state.FP + 1;
@@ -735,13 +738,13 @@ void MovieClip::prevFrame()
 
 void MovieClip::nextScene()
 {
-	if (hasFinishedLoading() && state.FP == getFramesLoaded() - 1)
+	if (hasFinishedLoading() && state.FP == getFramesLoaded() - 1u)
 		return;
 
 	bool newFrame =
 	(
 		!hasFinishedLoading() ||
-		state.FP != getFramesLoaded() - 1
+		state.FP != getFramesLoaded() - 1u
 	);
 
 	state.next_FP = frameContainer->nextScene(state.FP);
@@ -1147,21 +1150,18 @@ void MovieClip::forEachFrameAction
 		func(makeSpan(_actions));
 }
 
-string MovieClip::toDebugString() const
+tiny_string MovieClip::toDebugString() const
 {
 	std::stringstream s;
-	s << DisplayObject::toDebugString();
+	s << DisplayObject::toDebugString() << ' ';
 	if (graphics != nullptr && graphics->hasBounds())
-		s << " hasgraphics ";
+		s << "hasgraphics ";
 
-	return
-	(
-		s << "state=" <<
-		state.last_FP << '/' <<
-		state.FP << '/' <<
-		state.next_FP <<
-		state.stop_FP ? " stopped" : ""
-	).str();
+	s << "state=" << state.last_FP << '/' <<
+	state.FP << '/' << state.next_FP;
+	if (state.stop_FP)
+		s << " stopped";
+	return s.str();
 }
 
 void MovieClip::AVM1unloadMovie()
@@ -1201,13 +1201,13 @@ void MovieClip::declareFrame(bool implicit)
 	//Declared traits must exists before legacy objects are added
 	if (!obj.isNull() && obj->getClass() != nullptr)
 		obj->getClass()->setupDeclaredTraits(obj.getPtr());
-	bool wasInitialized = isInitialized;
+	bool wasInitialized = isInitialized();
 	if (!isAS3() && !state.frameadvanced && !isInitialized())
 		AVM1runFrame();
 
 	bool newFrame = (int)state.FP != state.last_FP;
 	if (newFrame)
-		frameContainer->declareFrame(this);
+		frameContainer->declareFrame(*this);
 	if (!isAS3() && !state.frameadvanced && wasInitialized)
 		AVM1runFrame();
 	if (newFrame)
@@ -1228,7 +1228,7 @@ void MovieClip::AVM1runFrame()
 	if (!isInitialized())
 	{
 		handleEvent(ClipEvent::Load);
-		setInitialized(true);
+		setInitialized();
 	}
 	else
 		handleEvent(ClipEvent::EnterFrame);
@@ -1283,17 +1283,20 @@ void MovieClip::executeFrameScript()
 	{
 		lastFrameScriptExecuted = f;
 		setExecutingFrameScript(true);
-		auto root = getAVM2Root();
-		root->executingFrameScriptCount++;
 
 		auto obj = toASObject();
-		auto frameScript = frameScripts[f];
+		auto frameScript = frameScripts.at(f);
+		auto frameScriptVal = asAtomHandler::fromObject
+		(
+			frameScript.getPtr()
+		);
+
 		auto v = asAtomHandler::invalidAtom;
 		try
 		{
 			asAtomHandler::callFunction
 			(
-				asAtomHandler::fromObject(frameScript.getPtr()),
+				frameScriptVal,
 				obj->getInstanceWorker(),
 				v,
 				toASAtomOrNull(),
@@ -1306,18 +1309,16 @@ void MovieClip::executeFrameScript()
 		{
 			setStopped();
 			ASATOM_DECREF(v);
-			root->executingFrameScriptCount--;
 			setExecutingFrameScript(false);
 			throw;
 		}
 		ASATOM_DECREF(v);
-		root->executingFrameScriptCount--;
 		setExecutingFrameScript(false);
 	}
 
 	if (state.gotoQueued)
 	{
-		state.gotoQueued=false;
+		state.gotoQueued = false;
 		runGoto(true);
 	}
 	DisplayObjectContainer::executeFrameScript();
@@ -1338,11 +1339,11 @@ void MovieClip::enterFrame(bool implicit)
 	auto list = cloneDisplayList();
 	for (auto it = list.rbegin(); it != list.rend(); ++it)
 	{
-		auto& child = *it;
+		auto& child = it->get();
 		child.setSkipFrame
 		(
 			getSkipFrame() ||
-			child->getSkipFrame()
+			child.getSkipFrame()
 		);
 		child.enterFrame(implicit);
 	}
@@ -1441,7 +1442,7 @@ void MovieClip::advanceFrame(bool implicit)
 
 	if (state.next_FP != state.FP)
 	{
-		if (!inExecuteFramescript)
+		if (!isExecutingFrameScript())
 			lastFrameScriptExecuted = UINT32_MAX;
 		state.FP = state.next_FP;
 	}
@@ -1451,7 +1452,7 @@ void MovieClip::advanceFrame(bool implicit)
 		state.next_FP =
 		(
 			hasFinishedLoading() ?
-			state.FP == getFramesLoaded() - 1 ? 0 :
+			state.FP == getFramesLoaded() - 1u ? 0 :
 			imin(state.FP + 1, getFramesLoaded() - 1) :
 			state.FP + 1
 		);
@@ -1544,7 +1545,7 @@ void MovieClip::AVM1handleConstruction
 		return;
 	}
 
-	std::vector<Span<uint8_t>> events;
+	std::vector<Span<const uint8_t>> events;
 	for (const auto& record : actions->ClipActionRecords)
 	{
 		auto _actions = makeSpan(record.actions);

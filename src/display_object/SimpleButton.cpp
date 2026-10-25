@@ -67,7 +67,7 @@ AVM2MouseTarget SimpleButton::AVM2getMouseTarget
 	const Vector2Twips& globalPoint,
 	const Vector2Twips& localPoint,
 	bool requiresButtonMode
-)
+) const
 {
 	using MouseTargetType = AVM2MouseTarget::Type;
 	if (!isVisible() || !getMouseEnabled())

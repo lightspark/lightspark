@@ -21,6 +21,7 @@
 
 #include "compat.h"
 #include "swftypes.h"
+#include "utils/type_traits.h"
 #include <list>
 #include <vector>
 #include <map>
@@ -49,6 +50,13 @@ public:
 	Vector2Tmpl(const Vector2Tmpl<U>& o) : x(o.x),y(o.y) {}
 	/* conversion Vector2f -> Vector2 is explicit */
 	Vector2Tmpl<int32_t> round() const { return Vector2Tmpl<int32_t>(x,y); }
+	template<typename U = double, EnableIf
+	<(
+		IsFloat<U>::value &&
+		IsSame<T, Twips>::value
+	), bool> = false>
+	Vector2Tmpl<U> toPx() const { return *this; }
+
 	bool operator==(const Vector2Tmpl<T>& v)const{return v.x==x && v.y==y;}
 	bool operator!=(const Vector2Tmpl<T>& v)const{return v.x!=x || v.y!=y;}
 	bool operator<(const Vector2Tmpl<T>& v) const { return x < v.x || (x == v.x && y < v.y); }
@@ -64,6 +72,11 @@ public:
 	Vector2Tmpl<T>& operator+=(const Vector2Tmpl<T>& v){ x+=v.x; y+=v.y; return *this;}
 	Vector2Tmpl<T> operator*(T p)const { return Vector2Tmpl<T>(x*p,y*p);}
 	Vector2Tmpl<T>& operator/=(T v) { x/=v; y/=v; return *this;}
+	Vector2Tmpl<T> operator*(const MATRIX& mtx) const
+	{
+		return mtx.multiply2D(*this);
+	}
+
 	int dot(const Vector2Tmpl<T>& r) const { return x*r.x+y*r.y;}
 	Vector2Tmpl<T> projectInto(const RECT& r) const
 	{
@@ -105,7 +118,7 @@ public:
 	// NOTE: This conversion may be lossy; any value smaller than a twip
 	// (0.05px) will be truncated.
 	template<typename T, EnableIf<IsArith<T>::value, bool> = false>
-	constexpr Twips fromPx(T px) { return ValType(px * twipsPerPx); }
+	static constexpr Twips fromPx(T px) { return ValType(px * twipsPerPx); }
 
 	// Converts `Twips` into pixels.
 	// NOTE: This is a lossless conversion.
@@ -240,6 +253,20 @@ struct Rect
 		return *this;
 	}
 
+	template<typename U = double, EnableIf
+	<(
+		IsFloat<U>::value &&
+		IsSame<T, Twips>::value
+	), bool> = false>
+	constexpr Rect<U> toPx() const
+	{
+		return Rect<U>
+		(
+			min.template toPx<U>(),
+			max.template toPx<U>()
+		);
+	}
+
 	constexpr VecType tl() const { return min; }
 	constexpr VecType tr() const { return VecType(max.x, min.y); }
 	constexpr VecType bl() const { return VecType(min.x, max.y); }
@@ -341,7 +368,20 @@ struct Rect
 	Rect operator/(const U& value) const { return Rect(min / value, max / value); }
 	template<typename U>
 	Rect& operator/=(const U& value) { return *this = *this / value; }
+	operator RECT() const { return RECT(min.x, max.x, min.y, max.y); }
 };
+
+template<>
+Rect<Twips>::operator RECT() const
+{
+	return RECT
+	(
+		min.x.toPx(),
+		max.x.toPx(),
+		min.y.toPx(),
+		max.y.toPx()
+	);
+}
 
 template<typename T>
 std::ostream& operator<<(std::ostream& s, const Rect<T>& rect)

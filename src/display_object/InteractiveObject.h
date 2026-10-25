@@ -57,7 +57,7 @@ public:
 	AVM2MouseTarget(const Type& _type = Type::Miss);
 	AVM2MouseTarget(InteractiveObject& _obj) :
 	type(Type::Hit),
-	obj(_obj) {}
+	obj(&_obj) {}
 
 	AVM2MouseTarget(InteractiveObject* _obj) : type
 	(
@@ -89,7 +89,7 @@ private:
 
 	virtual bool getDefaultTabEnabled() const { return false; }
 protected:
-	~InteractiveObject() {}
+	~InteractiveObject();
 public:
 	bool isHittable(HIT_TYPE type)
 	{
@@ -123,10 +123,8 @@ public:
 	void setDoubleClickEnabled(bool enabled) { doubleClickEnabled = enabled; }
 	bool getHasFocus() const { return hasFocus; }
 	void setHasFocus(bool _hasFocus) { hasFocus = _hasFocus; }
-
-	_NR<ContextMenu> getContextMenu() const { return contextMenu; }
-	void setContextMenu(_NR<ContextMenu> menu) { contextMenu = menu; }
-
+	_NR<ContextMenu> getContextMenu() const;
+	void setContextMenu(_NR<ContextMenu> menu);
 	Optional<bool> getFocusRect() const { return focusRect; }
 	void setFocusRect(const Optional<bool>& val) { focusRect = val; }
 
@@ -135,7 +133,7 @@ public:
 		const Vector2Twips& globalPoint,
 		const Vector2Twips& localPoint,
 		bool requiresButtonMode
-	)
+	) const
 	{
 		return nullptr;
 	}
@@ -145,7 +143,7 @@ public:
 		const Vector2Twips& globalPoint,
 		const Vector2Twips& localPoint,
 		bool requiresButtonMode
-	)
+	) const
 	{
 		return AVM2MouseTarget();
 	}
@@ -160,7 +158,6 @@ public:
 	int32_t getTabIndex() const { return tabIndex; }
 	void setTabIndex(int32_t index) { tabIndex = index; }
 
-	void defaultEventBehavior(_R<Event> e) override;
 	// returns the owner of the contextmenu
 	InteractiveObject& getCurrentContextMenuItems(std::vector<_R<NativeMenuItem>>& items);
 };

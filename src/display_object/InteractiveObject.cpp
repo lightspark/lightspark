@@ -75,10 +75,8 @@ tabIndex(-1)
 {
 }
 
-void InteractiveObject::defaultEventBehavior(_R<Event> e)
+InteractiveObject::~InteractiveObject()
 {
-	if (mouseEnabled && e->type == "contextMenu")
-		getSys()->pushEvent(LSOpenContextMenuEvent(this));
 }
 
 InteractiveObject& InteractiveObject::getCurrentContextMenuItems
@@ -113,6 +111,16 @@ InteractiveObject& InteractiveObject::getCurrentContextMenuItems
 		obj->getInstanceWorker()
 	);
 	return *this;
+}
+
+_NR<ContextMenu> InteractiveObject::getContextMenu() const
+{
+	return contextMenu;
+}
+
+void InteractiveObject::setContextMenu(_NR<ContextMenu> menu)
+{
+	contextMenu = menu;
 }
 
 bool InteractiveObject::isMouseFocusable() const

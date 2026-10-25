@@ -146,7 +146,7 @@ private:
 	Mutex DisplayObjectRemovedMutex;
 	std::unordered_set
 	<
-		DisplayObjectRef
+		DisplayObjectRef,
 		RefHash,
 		RefEqual
 	> removedDisplayObjects;
@@ -176,7 +176,6 @@ public:
 
 	void markReachableResources() override;
 	void render(RenderContext& ctx, const MATRIX* startMatrix);
-	void defaultEventBehavior(_R<Event> e) override {}
 	void forceInvalidation();
 	bool renderStage3D();
 	void AVM1RootClipAdded() { hasAVM1Clips = true; }

@@ -22,76 +22,29 @@
 #include <list>
 
 #include "asobject.h"
+#include "backends/cachedsurface.h"
+#include "backends/rendering.h"
 #include "backends/rendering_context.h"
 #include "display_object/RootMovieClip.h"
 #include "display_object/Stage.h"
 #include "events.h"
 #include "gc/context.h"
+#include "platforms/engineutils.h"
 #include "scripting/abc.h"
+#include "scripting/avm1/runtime.h"
 #include "scripting/avm1/value.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/class.h"
 #include "scripting/flash/display/NativeWindow.h"
 #include "scripting/flash/display/Stage3D.h"
 #include "scripting/flash/display3d/flashdisplay3d.h"
+#include "scripting/flash/events/FocusEvent.h"
 #include "scripting/flash/events/flashevents.h"
 #include "swf.h"
 #include "swf_movie.h"
 #include "tiny_string.h"
 
 using namespace lightspark;
-
-void Stage::onDisplayState(const tiny_string& old_value)
-{
-	if (old_value == displayState)
-		return;
-	tiny_string s = displayState.lowercase();
-
-	// AVM1 allows case insensitive values, so we correct them here
-	if (s=="normal")
-		displayState="normal";
-	if (s=="fullscreen")
-		displayState="fullScreen";
-	if (s=="fullscreeninteractive")
-		displayState="fullScreenInteractive";
-
-	if (displayState != "normal" && displayState != "fullScreen" && displayState != "fullScreenInteractive")
-	{
-		LOG(LOG_ERROR,"invalid value for DisplayState");
-		return;
-	}
-	if (!getSystemState()->allowFullscreen && displayState == "fullScreen")
-	{
-		if (needsActionScript3())
-			createError<SecurityError>(getInstanceWorker(),kInvalidParamError);
-		return;
-	}
-	if (!getSystemState()->allowFullscreenInteractive && displayState == "fullScreenInteractive")
-	{
-		if (needsActionScript3())
-			createError<SecurityError>(getInstanceWorker(),kInvalidParamError);
-		return;
-	}
-	LOG(LOG_NOT_IMPLEMENTED,"setting display state does not check for the security sandbox!");
-	getSystemState()->getEngineData()->setDisplayState(displayState,getSystemState());
-}
-
-void Stage::onFullScreenSourceRect(_NR<Rectangle> oldValue)
-{
-	if ((this->fullScreenSourceRect.isNull() && !oldValue.isNull()) ||
-		(!this->fullScreenSourceRect.isNull() && oldValue.isNull()) ||
-		(!this->fullScreenSourceRect.isNull() && !oldValue.isNull() &&
-		 (this->fullScreenSourceRect->x != oldValue->x ||
-		  this->fullScreenSourceRect->y != oldValue->y ||
-		  this->fullScreenSourceRect->width != oldValue->width ||
-		  this->fullScreenSourceRect->height != oldValue->height)))
-		getSystemState()->getRenderThread()->requestResize(UINT32_MAX,UINT32_MAX,true);
-	
-}
-
-void Stage::defaultEventBehavior(_R<Event> e)
-{
-}
 
 bool Stage::renderStage3D()
 {
@@ -124,8 +77,8 @@ void Stage::render(RenderContext& ctx, const MATRIX* startMatrix)
 		return;
 	}
 
-	auto glCtx = static_cast<GLRenderContext&>(ctx);
-	auto glRenderThread = static_cast<RenderThread&>(glCtx);
+	auto& glCtx = static_cast<GLRenderContext&>(ctx);
+	auto& glRenderThread = static_cast<RenderThread&>(glCtx);
 	auto renderThread = getSys()->getRenderThread();
 	auto engineData = getSys()->getEngineData();
 	Vector2 windowSize
@@ -149,7 +102,7 @@ void Stage::render(RenderContext& ctx, const MATRIX* startMatrix)
 void Stage::AVM1RemoveAllListeners()
 {
 	avm1FocusListeners.clear();
-	avm1KeyboardListeners.clear();
+	avm1KeyListeners.clear();
 	avm1MouseListeners.clear();
 	avm1EventListeners.clear();
 	avm1ResizeListeners.clear();
@@ -234,7 +187,7 @@ void Stage::markReachableResources()
 Vector2 Stage::getStageSize() const
 {
 	if (scaleMode != StageScale::NoScale)
-		return movie.getSize().toPx();
+		return movie.getStageSize().toPx();
 
 	auto renderThread = getSys()->getRenderThread();
 	return Vector2
@@ -339,14 +292,14 @@ void Stage::setTabFocusTarget(bool next)
 		!next
 	)));
 
-	setFocusTarget(*newFocusTarget->as<InteractiveObject>(), false);
+	setFocusTarget(newFocusTarget->as<InteractiveObject>(), false);
 }
 
 bool Stage::setFocusTarget
 (
 	InteractiveObject* obj,
 	bool setFromMouse,
-	bool preventAVM1Events = false
+	bool preventAVM1Events
 )
 {
 	auto wrk = getSys()->worker;
@@ -371,7 +324,7 @@ bool Stage::setFocusTarget
 		if (focusRel == nullptr)
 			return;
 
-		auto _obj = focusRel.toASObject();
+		auto _obj = focusRel->toASObject();
 		if (_obj.isNull())
 			return;
 
@@ -480,13 +433,13 @@ void Stage::checkResetFocusTarget(InteractiveObject* removedtarget)
 
 void Stage::addHiddenObject(DisplayObject& obj)
 {
-	auto isHiddenObj = [&hiddenObjects](DisplayObject& obj)
+	auto isHiddenObj = [&](DisplayObject& obj)
 	{
 		return std::find_if
 		(
 			hiddenObjects.begin(),
 			hiddenObjects.end(),
-			[&](const auto& _obj) { return &_obj == &obj; }
+			[&](const auto& _obj) { return &_obj.get() == &obj; }
 		) != hiddenObjects.end();
 	};
 
@@ -680,7 +633,7 @@ void Stage::enterFrame(bool implicit)
 {
 	auto list = cloneDisplayList();
 	for (auto& child : list)
-		child->enterFrame(implicit);
+		child.enterFrame(implicit);
 	executeAVM1Scripts(implicit);
 }
 
@@ -1144,7 +1097,7 @@ void Stage::removeAVM1EventListener(_GC<AVM1Object> obj)
 		avm1EventListeners.erase(it);
 }
 
-void Stage::addAVM1EventListener(_GC<AVM1Object> obj)
+void Stage::addAVM1ResizeListener(_GC<AVM1Object> obj)
 {
 	Locker l(avm1ListenerMutex);
 	auto it = std::find
@@ -1158,7 +1111,7 @@ void Stage::addAVM1EventListener(_GC<AVM1Object> obj)
 		avm1ResizeListeners.emplace_back(obj);
 }
 
-bool Stage::removeAVM1EventListener(_GC<AVM1Object> obj)
+bool Stage::removeAVM1ResizeListener(_GC<AVM1Object> obj)
 {
 	Locker l(avm1ListenerMutex);
 	auto it = std::find

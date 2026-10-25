@@ -199,7 +199,7 @@ InteractiveObject* Button::AVM1getMouseTarget
 	const Vector2Twips& globalPoint,
 	const Vector2Twips& localPoint,
 	bool requiresButtonMode
-)
+) const
 {
 	if (!isVisible() || !getMouseEnabled())
 		return nullptr;

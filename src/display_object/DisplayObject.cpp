@@ -21,8 +21,15 @@
 #include <algorithm>
 #include <array>
 
+#include "backends/cachedsurface.h"
+#include "backends/rendering_context.h"
+#include "display_object/Button.h"
 #include "display_object/DisplayObject.h"
+#include "display_object/Loader.h"
 #include "display_object/MovieClip.h"
+#include "display_object/SimpleButton.h"
+#include "display_object/Stage.h"
+#include "display_object/TextField.h"
 #include "gc/context.h"
 #include "gc/ptr.h"
 #include "scripting/abc.h"
@@ -44,10 +51,10 @@ Optional<Rect<Twips>> DisplayObject::tryGetBounds(const MATRIX& m, bool visibleO
 	{
 		auto ret = std::minmax
 		({
-			m.multiply2D(rect.tl()),
-			m.multiply2D(rect.tr()),
-			m.multiply2D(rect.bl()),
-			m.multiply2D(rect.br())
+			m * rect.tl(),
+			m * rect.tr(),
+			m * rect.bl(),
+			m * rect.br()
 		});
 		return makeOptional(Rect<Twips>(ret.first, ret.second));
 	});
@@ -92,7 +99,6 @@ masker(nullptr),
 maskee(nullptr),
 blendMode(BLENDMODE_NORMAL),
 flags(Flags::Visible),
-inInitFrame(false),
 cachedSurface(new CachedSurface()),
 needsTextureRecalculation(true),
 textureRecalculationSkippable(false),
@@ -108,6 +114,10 @@ void DisplayObject::markAsChanged()
 		requestInvalidation(sys);
 	else
 		requestInvalidationFilterParent();
+}
+
+DisplayObject::~DisplayObject()
+{
 }
 
 void DisplayObject::updatedRect()
@@ -140,13 +150,13 @@ void DisplayObject::requestInvalidationFilterParent(InvalidateQueue* q)
 
 	auto needsRefresh = [&](DisplayObject* obj)
 	{
-		auto surface = obj->cachedSurface
+		auto surface = obj->cachedSurface;
 		return surface->cachedFilterTextureID != UINT32_MAX ||
 		(
 			!surface->isInitialized &&
 			(
 				obj->hasFilters() ||
-				obj->inMask() ||
+				obj->masker != nullptr ||
 				isShaderBlendMode(obj->blendMode)
 			)
 		) || !obj->scalingGrid.isValid();
@@ -156,7 +166,7 @@ void DisplayObject::requestInvalidationFilterParent(InvalidateQueue* q)
 	{
 		if (cachedSurface->getState() != nullptr)
 			cachedSurface->getState()->needsFilterRefresh = true;
-		hasChanged = true;
+		setFlag(Flags::HasChanged, true);
 		requestInvalidationIncludingChildren(q);
 	}
 
@@ -271,7 +281,7 @@ void DisplayObject::setupSurfaceState(IDrawable* d)
 		state->bounds = tryBoundsRect(false).valueOr(state->bounds);
 	}
 	else
-		state->opaqueBackground = opaqueBackground;
+		state->opaqueBackground = opaqueBackground.valueOr(RGB());
 	currentrendermatrix = state->matrix;
 }
 
@@ -393,7 +403,7 @@ MATRIX DisplayObject::getConcatenatedMatrix(bool includeRoot, bool fromCurrentRe
 	).multiplyMatrix(_getMatrix());
 }
 
-float DisplayObject::getScaleFactor() const
+number_t DisplayObject::getScaleFactor() const
 {
 	return 1.0;
 }
@@ -444,13 +454,15 @@ bool DisplayObject::defaultRender(RenderContext& ctxt)
 		surface->tex->isValid() &&
 		surface->tex->width > 0 &&
 		surface->tex->height > 0
-	)
+	);
 	if (!canRender)
 		return true;
 
-	auto r = scalingGrid;
-	if (!scalingGrid.isValid() && parent != nullptr)
-		r = parent->scalingGrid;
+	auto r =
+	(
+		scalingGrid.isValid() ||
+		parent == nullptr
+	) ? scalingGrid : parent->scalingGrid;
 
 	ctxt.lsglLoadIdentity();
 	ColorTransformBase ct = t.colorTransform;
@@ -466,7 +478,7 @@ bool DisplayObject::defaultRender(RenderContext& ctxt)
 		RGB(),
 		surface->getState()->smoothing,
 		m,
-		r->getRect(),
+		r,
 		t.blendmode
 	);
 	return false;
@@ -570,7 +582,7 @@ MATRIX DisplayObject::globalToLocalMatrix(bool fromCurrentRendering) const
 Vector2Twips DisplayObject::localToGlobal
 (
 	const Vector2Twips& point,
-	bool fromRurrentRendering
+	bool fromCurrentRendering
 ) const
 {
 	return localToGlobalMatrix(fromCurrentRendering) * point;
@@ -579,7 +591,7 @@ Vector2Twips DisplayObject::localToGlobal
 Vector2Twips DisplayObject::globalToLocal
 (
 	const Vector2Twips& point,
-	bool fromCurrentRendering = true
+	bool fromCurrentRendering
 ) const
 {
 	return globalToLocalMatrix(fromCurrentRendering) * point;
@@ -602,10 +614,10 @@ void DisplayObject::cacheScaleAndRotation()
 	if (getScaleAndRotationCached())
 		return;
 
-	number_t a = matrix.a;
-	number_t b = matrix.b;
-	number_t c = matrix.c;
-	number_t d = matrix.d;
+	number_t a = matrix.xx;
+	number_t b = matrix.yx;
+	number_t c = matrix.xy;
+	number_t d = matrix.yy;
 	auto rotationX = std::atan2(b, a);
 	auto rotationY = std::atan2(-c, d);
 
@@ -637,10 +649,10 @@ void DisplayObject::setRotation(number_t angle)
 	auto ad = scale * cos;
 	auto bc = scale * sin;
 
-	matrix.a = ad.x;
-	matrix.b = bc.x;
-	matrix.c = bc.y;
-	matrix.d = ad.y;
+	matrix.xx = ad.x;
+	matrix.yx = bc.x;
+	matrix.xy = bc.y;
+	matrix.yy = ad.y;
 
 	setScaleAndRotationCached();
 	setFlag(Flags::HasChanged, true);
@@ -674,8 +686,8 @@ void DisplayObject::setScaleX(number_t val)
 	//Apply the difference
 	auto cos = std::cos(_rotation);
 	auto sin = std::sin(_rotation);
-	matrix.a = cos * value;
-	matrix.b = sin * value;
+	matrix.xx = cos * value;
+	matrix.yx = sin * value;
 
 	setFlag(Flags::HasChanged, true);
 	geometryChanged();
@@ -707,8 +719,8 @@ void DisplayObject::setScaleY(number_t val)
 	//Apply the difference
 	auto cos = std::cos(_rotation);
 	auto sin = std::sin(_rotation);
-	matrix.c = -sin * value;
-	matrix.d = cos * value;
+	matrix.xy = -sin * value;
+	matrix.yy = cos * value;
 
 	setFlag(Flags::HasChanged, true);
 	geometryChanged();
@@ -750,11 +762,11 @@ void DisplayObject::setPerspectiveProjection(const Optional<Proj>& proj)
 
 void DisplayObject::setX(const Twips& x)
 {
-	if (matrix.tx == x)
+	if (matrix.x0 == x)
 		return;
 
 	//Apply translation, it's trivial
-	matrix.tx = x;
+	matrix.x0 = x;
 
 	setTransformedByActionScript(true);
 	setFlag(Flags::HasChanged, true);
@@ -764,11 +776,11 @@ void DisplayObject::setX(const Twips& x)
 
 void DisplayObject::setY(const Twips& y)
 {
-	if (matrix.ty == y)
+	if (matrix.y0 == y)
 		return;
 
 	//Apply translation, it's trivial
-	matrix.ty = y;
+	matrix.y0 = y;
 
 	setTransformedByActionScript(true);
 	setFlag(Flags::HasChanged, true);
@@ -821,9 +833,14 @@ void DisplayObject::geometryChanged()
 		parent->geometryChanged();
 }
 
-RootMovieClip* DisplayObject::getAVM2Root()
+_R<CachedSurface> DisplayObject::getCachedSurface() const
 {
-	return parent != nullptr ? parent->getAVM2Root() : nullptr;
+	return cachedSurface;
+}
+
+_R<CachedSurface> DisplayObject::getCachedSurface()
+{
+	return cachedSurface;
 }
 
 Stage* DisplayObject::getAVM2Stage()
@@ -963,14 +980,22 @@ void DisplayObject::fireAddedEvents()
 	 * the related events must only be sent after the constructor is sent.
 	 * This is from "Order of Operations".
 	 */
-	auto e = _MR(Class<Event>::getInstanceS(sys->worker, "added", true));
-	ABCVm::publicHandleEvent(this, e);
+	auto obj = toASObject();
+	auto evDisp = obj->as<EventDispatcher>();
+	ABCVm::publicHandleEvent(evDisp, _MR(Class<Event>::getInstanceS
+	(
+		sys->worker,
+		"added",
+		true
+	)));
 
-	if (getAVM2Stage() != nullptr)
-	{
-		e = _MR(Class<Event>::getInstanceS(sys->worker, "addedToStage"));
-		ABCVm::publicHandleEvent(this, e);
-	}
+	if (getAVM2Stage() == nullptr)
+		return;
+	ABCVm::publicHandleEvent(evDisp, _MR(Class<Event>::getInstanceS
+	(
+		sys->worker,
+		"addedToStage"
+	)));
 }
 
 void DisplayObject::setOnParentField()
@@ -1193,13 +1218,13 @@ DisplayObject* DisplayObject::findCommonAncestor(DisplayObject* d, int& depth, b
 	return a->parent->findCommonAncestor(b, ++depth, false);
 }
 
-Rect<Twips> boundsRectWithTransform(const MATRIX& mtx) const
+Rect<Twips> DisplayObject::boundsRectWithTransform(const MATRIX& mtx) const
 {
 	if (!scrollRect.hasValue())
 		return boundsRectWithTransformImpl(mtx);
 	// NOTE: Scroll rects completely override a `DisplayObject`'s bounds,
 	// and can even be bigger than the actual content.
-	return mtx * Rect<Twips>(Vector2Twips(), scrollRect->size());
+	return Rect<Twips>(Vector2Twips(), scrollRect->size()) * mtx;
 }
 
 // Compute the minimal, axis aligned bounding box in global
@@ -1238,6 +1263,36 @@ void DisplayObject::avm1Unload()
 	// Unregister any variable bindings, and put them on the unbound list.
 	AVM1VarBinding::unregisterBindings(*this);
 	setRemovedByAVM1(true);
+}
+
+tiny_string DisplayObject::toDebugString() const
+{
+	std::stringstream s;
+	s << [&]
+	{
+		switch (type)
+		{
+			case Type::Stage: return "Stage";
+			case Type::Bitmap: return "Bitmap";
+			case Type::Button: return "Button";
+			case Type::SimpleButton: return "SimpleButton";
+			case Type::TextField: return "TextField";
+			case Type::Shape: return "Shape";
+			case Type::MorphShape: return "MorphShape";
+			case Type::MovieClip: return "MovieClip";
+			case Type::Video: return "Video";
+			case Type::Loader: return "Loader";
+		}
+	}() << "tag=" << getTagID() << ' ';
+
+	if (isCreatedByTimeline())
+		s << "timeline ";
+
+	s << "pa=" << getParent();
+
+	if (isOnStage())
+		s << " onstage";
+	return s.str();
 }
 
 DisplayObject* DisplayObject::getAVM2Root() const
@@ -1376,18 +1431,19 @@ void DisplayObject::setAVM1Prop
 }
 
 template<>
-const DisplayObjectContainer* DisplayObject::as<DisplayObjectContainer>() const
+DisplayObjectContainer* DisplayObject::as<DisplayObjectContainer>() const
 {
+	auto _this = const_cast<DisplayObject*>(this);
 	switch (type)
 	{
 		case Type::Stage:
-			return static_cast<const Stage*>(this);
+			return static_cast<Stage*>(_this);
 		case Type::Button:
-			return static_cast<const Button*>(this);
+			return static_cast<Button*>(_this);
 		case Type::MovieClip:
-			return static_cast<const MovieClip*>(this);
+			return static_cast<MovieClip*>(_this);
 		case Type::Loader:
-			return static_cast<const Loader*>(this);
+			return static_cast<Loader*>(_this);
 		default: return nullptr;
 	}
 }
@@ -1410,22 +1466,23 @@ DisplayObjectContainer* DisplayObject::as<DisplayObjectContainer>()
 }
 
 template<>
-const InteractiveObject* DisplayObject::as<InteractiveObject>() const
+InteractiveObject* DisplayObject::as<InteractiveObject>() const
 {
+	auto _this = const_cast<DisplayObject*>(this);
 	switch (type)
 	{
 		case Type::Stage:
-			return static_cast<const Stage*>(this);
+			return static_cast<Stage*>(_this);
 		case Type::Button:
-			return static_cast<const Button*>(this);
+			return static_cast<Button*>(_this);
 		case Type::SimpleButton:
-			return static_cast<const SimpleButton*>(this);
+			return static_cast<SimpleButton*>(_this);
 		case Type::TextField:
-			return static_cast<const TextField*>(this);
+			return static_cast<TextField*>(_this);
 		case Type::MovieClip:
-			return static_cast<const MovieClip*>(this);
+			return static_cast<MovieClip*>(_this);
 		case Type::Loader:
-			return static_cast<const Loader*>(this);
+			return static_cast<Loader*>(_this);
 		default: return nullptr;
 	}
 }

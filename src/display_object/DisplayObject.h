@@ -291,13 +291,13 @@ private:
 	void setOnParentField();
 	virtual Rect<Twips> boundsRectWithTransformImpl(const MATRIX& mtx) const
 	{
-		return mtx * boundsRectWithoutChildren(false);
+		return boundsRectWithoutChildren(false) * mtx;
 	}
 protected:
 	size_t broadcastEventListenerCount;
 	mutable Mutex spinlock;
 
-	virtual ~DisplayObject() {}
+	virtual ~DisplayObject();
 	RectF computeBoundsForTransformedRect(const RectF& rect, const MATRIX& m) const;
 
 	bool skipRender() const;
@@ -341,9 +341,9 @@ public:
 	}
 
 	void setPerspectiveProjection(const Optional<Proj>& proj);
-	const Twips& getX() const { return matrix.tx; }
+	Twips getX() const { return matrix.x0; }
 	void setX(const Twips& _x);
-	const Twips& getY() const { return matrix.ty; }
+	Twips getY() const { return matrix.y0; }
 	void setY(const Twips& _y);
 	Vector2Twips getXY() const { return Vector2Twips(getX(), getY()); }
 
@@ -519,19 +519,14 @@ public:
 	#undef FLAG_GETTER_SETTER_SUFFIX
 	#undef FLAG_GETTER_SETTER
 
-	virtual bool markAsChanged();
+	virtual void markAsChanged();
 	void resetHasChanged() { setFlag(Flags::HasChanged, false); }
 	void geometryChanged();
 
-	_R<CachedSurface> getCachedSurface() const
-	{
-		return cachedSurface;
-	}
-
-	_R<CachedSurface> getCachedSurface()
-	{
-		return cachedSurface;
-	}
+	// NOTE: These need to be out of line to allow forward declaring
+	// `CachedSurface`.
+	_R<CachedSurface> getCachedSurface() const;
+	_R<CachedSurface> getCachedSurface();
 
 	/**
 	 * Generate a new IDrawable instance for this object
@@ -558,6 +553,7 @@ public:
 
 	bool isOnStage() const;
 
+	virtual tiny_string toDebugString() const;
 	DisplayObject* getAVM2Root() const;
 	Stage* getAVM2Stage() const;
 	DisplayObject* getAVM2Parent() const;
@@ -657,7 +653,6 @@ public:
 	bool findParent(DisplayObject* d) const;
 	const Rect<Twips>& getScalingGrid() const { return scalingGrid; }
 	void setScalingGrid(const Rect<Twips>& rect) { scalingGrid = rect; }
-	bool isInInitFrame() const { return inInitFrame; }
 	MATRIX getConcatenatedMatrix
 	(
 		bool includeRoot = false,
@@ -778,9 +773,10 @@ public:
 	template<typename T>
 	bool is() const;
 	template<typename T>
-	const T* as() const
+	T* as() const
 	{
-		return is<T>() ? static_cast<const T*>(this) : nullptr;
+		auto _this = const_cast<DisplayObject*>(this);
+		return is<T>() ? static_cast<T*>(_this) : nullptr;
 	}
 
 	template<typename T>
@@ -884,11 +880,11 @@ bool DisplayObject::is<InteractiveObject>() const
 }
 
 template<>
-const DisplayObjectContainer* DisplayObject::as<DisplayObjectContainer>() const;
+DisplayObjectContainer* DisplayObject::as<DisplayObjectContainer>() const;
 template<>
 DisplayObjectContainer* DisplayObject::as<DisplayObjectContainer>();
 template<>
-const InteractiveObject* DisplayObject::as<InteractiveObject>() const;
+InteractiveObject* DisplayObject::as<InteractiveObject>() const;
 template<>
 InteractiveObject* DisplayObject::as<InteractiveObject>();
 

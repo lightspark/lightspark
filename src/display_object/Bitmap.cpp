@@ -227,7 +227,7 @@ bool Bitmap::hitTestShape
 	const Vector2Twips& globalPoint,
 	const Vector2Twips& localPoint,
 	const HitTestFlags& flags
-) override
+) const
 {
 	//Simple check inside the area, opacity data should not be considered
 	//NOTE: on the X axis the 0th line must be ignored, while the one past the width is valid

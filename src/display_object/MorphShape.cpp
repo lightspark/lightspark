@@ -80,7 +80,7 @@ bool MorphShape::hitTestShape
 	const Vector2Twips& globalPoint,
 	const Vector2Twips& localPoint,
 	const HitTestFlags& flags
-)
+) const
 {
 	auto _rect = boundsRect(false);
 	if (!_rect.intersects(localPoint))

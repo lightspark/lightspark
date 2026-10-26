@@ -85,7 +85,7 @@ public:
 		const Vector2Twips& globalPoint,
 		const Vector2Twips& localPoint,
 		const HitTestFlags& flags
-	) override;
+	) const override;
 
 	AVM2MouseTarget AVM2getMouseTarget
 	(

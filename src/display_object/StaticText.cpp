@@ -54,7 +54,7 @@ bool StaticText::hitTestShape
 	const Vector2Twips& globalPoint,
 	const Vector2Twips& localPoint,
 	const HitTestFlags& flags
-)
+) const
 {
 	if (flags & HitTestFlags::SkipInvisible && !isVisible())
 		return false;

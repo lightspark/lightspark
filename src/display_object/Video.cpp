@@ -296,7 +296,7 @@ bool Video::hitTestShape
 	const Vector2Twips& globalPoint,
 	const Vector2Twips& localPoint,
 	const HitTestFlags& flags
-)
+) const
 {
 	//TODO: support masks
 	return boundsRect(false).intersects(localPoint);

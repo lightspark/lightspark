@@ -49,7 +49,7 @@ public:
 		const Vector2Twips& globalPoint,
 		const Vector2Twips& localPoint,
 		const HitTestFlags& flags
-	) override;
+	) const override;
 
 	Shape
 	(

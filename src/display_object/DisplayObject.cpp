@@ -941,7 +941,7 @@ bool DisplayObject::hitTestShape
 	const Vector2Twips& globalPoint,
 	const Vector2Twips& localPoint,
 	const HitTestFlags& flags
-)
+) const
 {
 	const bool skipInvis = flags & HitTestFlags::SkipInvisible;
 	// Default to using the bounding box.

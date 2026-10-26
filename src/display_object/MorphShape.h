@@ -74,7 +74,7 @@ public:
 		const Vector2Twips& globalPoint,
 		const Vector2Twips& localPoint,
 		const HitTestFlags& flags
-	) override;
+	) const override;
 
 	void checkRatio(uint16_t ratio, bool inskipping) override;
 	uint32_t getTagID() const override;

@@ -187,7 +187,7 @@ bool MovieClip::hitTestShape
 	const Vector2Twips& globalPoint,
 	const Vector2Twips& localPoint,
 	const HitTestFlags& flags
-)
+) const
 {
 	constexpr auto skipInvis = HitTestFlags::SkipInvisible;
 	constexpr auto skipChildren = HitTestFlags::SkipChildren;

@@ -697,7 +697,7 @@ public:
 		const Vector2Twips& globalPoint,
 		const Vector2Twips& localPoint,
 		const HitTestFlags& flags
-	);
+	) const;
 
 	bool hitTestBounds(const Vector2Twips& point) const
 	{

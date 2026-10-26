@@ -34,22 +34,14 @@
 using namespace lightspark;
 
 DisplayObjectContainer::DisplayObjectContainer(ASWorker* wrk, Class_base* c):InteractiveObject(wrk,c)
-	,mouseChildren(true)
-	,boundsrectXmin(0)
-	,boundsrectYmin(0)
-	,boundsrectXmax(0)
-	,boundsrectYmax(0)
-	,boundsRectDirty(true)
-	,boundsrectVisibleXmin(0)
-	,boundsrectVisibleYmin(0)
-	,boundsrectVisibleXmax(0)
-	,boundsrectVisibleYmax(0)
-	,boundsRectVisibleDirty(true)
-	,initializingFrame(false)
-	,tabChildren(true)
-	,isInaccessibleParent(false)
+DisplayObjectContainer::DisplayObjectContainer(DisplayObject& _base) :
+base(_base),
+mouseChildren(true),
+boundsRectVisible(RectF::zero()),
+boundsRectVisibleDirty(true),
+initializingFrame(false),
+tabChildren(true)
 {
-	subtype=SUBTYPE_DISPLAYOBJECTCONTAINER;
 }
 
 void DisplayObjectContainer::markAsChanged()
@@ -236,12 +228,12 @@ void DisplayObjectContainer::removeChildName(DisplayObject& child)
 
 	auto newObj =
 	(
-		_isAS3 ?
+		base.isAS3() ?
 		asAtomHandler::nullAtom :
 		asAtomHandler::undefinedAtom
 	);
 
-	for (auto& _child : dynamicDisplayList)
+	for (DisplayObject& _child : dynamicDisplayList)
 	{
 		if (&_child == &child || _child.getName() != child.getName())
 			continue;
@@ -371,6 +363,58 @@ void DisplayObjectContainer::transformChildAt
 	child->setLegacyMatrix(mat);
 }
 
+void DisplayObjectContainer::purgeChildren(bool implicit)
+{
+	auto clip = base.as<MovieClip>();
+	if (clip == nullptr)
+		return;
+
+	for (const auto& pair : mapDepthToChild)
+	{
+		if (pair.first >= 0)
+			continue;
+
+		auto& obj = pair.second.get();
+		if (obj.getPlaceFrame() <= clip->state.FP)
+		{
+			if (obj.is<MorphShape>())
+				continue;
+			auto& obj = pair.second.get();
+			if (obj.getPlaceFrame() > clip->state.FP)
+			auto it = mapFrameDepthToChildRemembered.emplace(pair).first;
+			if (&it->second.get() != &obj)
+				it->second = obj;
+			removeChild(obj, false, true, false, false, false);
+			continue;
+		}
+
+		if (implicit)
+			childrenMarkedForDeletion.insert(pair.first);
+		obj.setMarkedForTimelineDeletion(true);
+
+		auto asObj = base.toASObject();
+		if (obj.getName().empty() || asObj.isNull())
+			continue;
+
+		auto sys = getSys();
+		auto wrk = asObj->getInstanceWorker();
+		multiname objName(nullptr);
+		objName.name_type = multiname::NAME_STRING;
+		objName.name_s_id = sys->getUniqueStringId(obj.getName());
+		objName.ns.emplace_back(sys, BUILTIN_STRINGS::EMPTY,NAMESPACE);
+		if (!asObj->hasPropertyByMultiname(objName, true, false, wrk))
+			continue;
+		asObj->setVariableByMultiname
+		(
+			objName,
+			asAtomHandler::nullAtom,
+			CONST_NOT_ALLOWED,
+			nullptr,
+			wrk
+		);
+	}
+}
+
 uint32_t DisplayObjectContainer::getMaxChildDepth() const
 {
 	int32_t max = -1;
@@ -404,7 +448,7 @@ std::vector<DisplayObjectRef> DisplayObjectContainer::cloneDisplayList() const
 
 bool DisplayObjectContainer::fillTabStopsAutomatic
 (
-	std::map<int32_t, DisplayObject&>& distanceMap,
+	std::map<int32_t, DisplayObjectRef>& distanceMap,
 	bool& hasTabIndices
 ) const
 {
@@ -431,7 +475,7 @@ bool DisplayObjectContainer::fillTabStopsAutomatic
 		return false;
 
 	bool filled = false;
-	for (const auto& child : dynamicDisplayList)
+	for (const DisplayObject& child : dynamicDisplayList)
 	{
 		if (!child.isVisible() || !child.isOnStage())
 			continue;
@@ -472,7 +516,7 @@ bool DisplayObjectContainer::fillTabStopsAutomatic
 }
 void DisplayObjectContainer::fillTabStopsByTabIndex
 (
-	std::map<int32_t, DisplayObject&>& indexMap
+	std::map<int32_t, DisplayObjectRef>& indexMap
 ) const
 {
 	if (!hasTabChildren())
@@ -497,7 +541,7 @@ void DisplayObjectContainer::fillTabStopsByTabIndex
 	if (!needsFilling)
 		return;
 
-	for (const auto& child : dynamicDisplayList)
+	for (const DisplayObject& child : dynamicDisplayList)
 	{
 		if (!child.isVisible() || !child.isOnStage())
 			continue;
@@ -520,7 +564,7 @@ void DisplayObjectContainer::fillTabStopsByTabIndex
 void DisplayObjectContainer::dumpDisplayList(size_t level)
 {
 	std::string indent(2 * level, ' ');
-	for (const auto& child : dynamicDisplayList)
+	for (const DisplayObject& child : dynamicDisplayList)
 	{
 		auto pos = child.getXY();
 		auto size = child.getNominalSize();
@@ -555,19 +599,19 @@ void DisplayObjectContainer::dumpDisplayList(size_t level)
 			LOG_INFO,
 			indent << "legacy:" <<
 			pair.first << ' ' <<
-			pair.second.toDebugString()
+			pair.second.get().toDebugString()
 		);
 	}
 }
 
 void DisplayObjectContainer::constructionComplete(bool _explicit, bool forInitAction)
 {
-	if (!_isAS3)
+	if (!base.isAS3())
 		return;
 
 	auto list = cloneDisplayList();
 	for (auto& child : list)
-		child.initFrame();
+		child.get().initFrame();
 }
 
 void DisplayObjectContainer::requestInvalidation
@@ -588,7 +632,7 @@ void DisplayObjectContainer::requestInvalidation
 	// `boundsRect` for cached bitmaps.
 	auto list = cloneDisplayList();
 	for (auto& child : list)	
-		child.markAsChanged(q, true);
+		child.get().markAsChanged(q, true);
 
 	base.setNeedsTextureRecalculation();
 	base.setHasChanged(true);
@@ -638,7 +682,7 @@ bool DisplayObjectContainer::removeChildDeletionMark(int32_t depth)
 void DisplayObjectContainer::requestInvalidationIncludingChildren(InvalidateQueue* q)
 {
 	for (auto& child : dynamicDisplayList)
-		child.requestInvalidationIncludingChildren(q);
+		child.get().requestInvalidationIncludingChildren(q);
 }
 
 IDrawable* DisplayObjectContainer::invalidate(bool smoothing)
@@ -685,7 +729,7 @@ IDrawable* DisplayObjectContainer::invalidate(bool smoothing)
 	}
 
 	auto sys = base.getSys();
-	if (_isAS3 || !base.isTabEnabled() || &base != sys->stage->getFocusTarget())
+	if (base.isAS3() || !base.isTabEnabled() || &base != sys->stage->getFocusTarget())
 		return ret;
 
 	// add rectangle to be rendered for focused Button/Sprite (AVM1 only)
@@ -761,7 +805,7 @@ void DisplayObjectContainer::addChildAt
 	bool wasOnStage = child.isOnStage();
 	child.setPlaceFrame(0);
 	child.setParent(&base, false);
-	if (!_isAS3)
+	if (!base.isAS3())
 		child.setRemovedByAVM1(false);
 
 	{
@@ -773,7 +817,7 @@ void DisplayObjectContainer::addChildAt
 			dynamicDisplayList.end() :
 			dynamicDisplayList.begin() + index
 		);
-		dynamicDisplayList.insert(it, child);
+		dynamicDisplayList.emplace(it, child);
 	}
 
 	handleAddedEvent(base, child, wasOnStage);
@@ -914,7 +958,7 @@ bool DisplayObjectContainer::removeChild
 	if (parent == nullptr || parent != &base)
 		return false;
 
-	if (!_isAS3)
+	if (!base.isAS3())
 		child.removeAVM1Listeners();
 
 	{
@@ -980,12 +1024,12 @@ void DisplayObjectContainer::removeAllChildren(bool sendevents, bool recursive)
 
 void DisplayObjectContainer::removeAVM1Listeners()
 {
-	if (_isAS3())
+	if (base.isAS3())
 		return;
 
 	Locker l(mutexDisplayList);
 	for (auto& child : dynamicDisplayList)
-		child.removeAVM1Listeners();
+		child.get().removeAVM1Listeners();
 }
 
 bool DisplayObjectContainer::contains(const DisplayObject& child) const
@@ -993,7 +1037,7 @@ bool DisplayObjectContainer::contains(const DisplayObject& child) const
 	if (&child == &base)
 		return true;
 
-	for (auto& _child : dynamicDisplayList)
+	for (DisplayObject& _child : dynamicDisplayList)
 	{
 		if (&_child == &child)
 			return true;
@@ -1012,7 +1056,7 @@ void DisplayObjectContainer::stopAllMovieClipsImpl()
 		return clip;
 	});
 
-	for (auto& child : dynamicDisplayList)
+	for (DisplayObject& child : dynamicDisplayList)
 	{
 		auto clip = child.as<MovieClip>();
 		auto container = child.as<DisplayObjectContainer>();
@@ -1058,12 +1102,12 @@ void DisplayObjectContainer::setChildIndexImpl
 	base.requestInvalidation(base.getSys());
 }
 
-std::vector<DisplayObject&> DisplayObjectContainer::getObjectsFromPoint
+std::vector<DisplayObjectRef> DisplayObjectContainer::getObjectsFromPoint
 (
 	const Vector2Twips& point
 )
 {
-	std::vector<DisplayObject&> list;
+	std::vector<DisplayObjectRef> list;
 	getObjectsFromPoint(point, list);
 	return list;
 }
@@ -1071,7 +1115,7 @@ std::vector<DisplayObject&> DisplayObjectContainer::getObjectsFromPoint
 void DisplayObjectContainer::getObjectsFromPoint
 (
 	const Vector2Twips& point,
-	std::vector<DisplayObject&>& list
+	std::vector<DisplayObjectRef>& list
 )
 {
 	const auto flags =
@@ -1095,7 +1139,7 @@ void DisplayObjectContainer::getObjectsFromPoint
 	}
 
 	Locker l(mutexDisplayList);
-	for (auto& child : dynamicDisplayList)
+	for (DisplayObject& child : dynamicDisplayList)
 	{
 		obj = child.hitTestShape
 		(
@@ -1127,22 +1171,23 @@ void DisplayObjectContainer::clearDisplayList()
 	auto& list = dynamicDisplayList;
 	for (auto it = list.rbegin(); it != list.rend(); it = list.erase(it))
 	{
-		removeChildName(*it);
-		it->setParent(nullptr);
-		it->getSys()->removeFromResetParentList(*it);
+		auto& child = it->get();
+		removeChildName(child);
+		child.setParent(nullptr);
+		child.getSys()->removeFromResetParentList(child);
 	}
 
 }
 
 void DisplayObjectContainer::declareFrame(bool implicit)
 {
-	if (!_isAS3)
+	if (!base.isAS3())
 		return;
 	// elements of the dynamicDisplayList may be removed/added during declareFrame() calls,
 	// so we create a temporary list containing all elements
 	auto list = cloneDisplayList();
 	for (auto& child : list)
-		child.declareFrame(true);
+		child.get().declareFrame(true);
 }
 
 /* Go through the hierarchy and add all
@@ -1153,7 +1198,7 @@ void DisplayObjectContainer::declareFrame(bool implicit)
 void DisplayObjectContainer::initFrame()
 {
 	/* call our own constructor, if necassary */
-	DisplayObject::initFrame();
+	base.initFrame();
 
 	/* init the frames and call constructors of our children */
 
@@ -1161,7 +1206,7 @@ void DisplayObjectContainer::initFrame()
 	// so we create a temporary list containing all elements
 	auto list = cloneDisplayList();
 	for (auto& child : list)
-		child.initFrame();
+		child.get().initFrame();
 }
 
 void DisplayObjectContainer::executeFrameScript()
@@ -1170,27 +1215,27 @@ void DisplayObjectContainer::executeFrameScript()
 	// so we create a temporary list containing all elements
 	auto list = cloneDisplayList();
 	for (auto& child : list)
-		child.executeFrameScript();
+		child.get().executeFrameScript();
 }
 
 void DisplayObjectContainer::afterTimelineCreation()
 {
 	auto list = cloneDisplayList();
 	for (auto& child : list)
-		child.afterTimelineCreation();
+		child.get().afterTimelineCreation();
 }
 
 void DisplayObjectContainer::afterTimelineDeletion(bool inskipping)
 {
 	auto list = cloneDisplayList();
 	for (auto& child : list)
-		child.afterTimelineDeletion();
+		child.get().afterTimelineDeletion();
 }
 
 void DisplayObjectContainer::enterFrame(bool implicit)
 {
 	auto list = cloneDisplayList();
-	for (auto& child : list)
+	for (DisplayObject& child : list)
 	{
 		if (base.getSkipFrame())
 			child.setSkipFrame(true);
@@ -1206,12 +1251,12 @@ void DisplayObjectContainer::enterFrame(bool implicit)
 /* This is run in vm's thread context */
 void DisplayObjectContainer::advanceFrame(bool implicit)
 {
-	if (!_isAS3 && implicit)
+	if (!base.isAS3() && implicit)
 		return;
 
 	// elements of the dynamicDisplayList may be removed during advanceFrame() calls,
 	// so we create a temporary list containing all elements
 	auto list = cloneDisplayList();
 	for (auto& child : list)
-		child.advanceFrame(implicit);
+		child.get().advanceFrame(implicit);
 }

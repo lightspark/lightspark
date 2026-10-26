@@ -55,8 +55,8 @@ class DisplayObjectContainer
 	using RefWrapper = std::reference_wrapper<T>;
 	using DisplayObjectRef = RefWrapper<DisplayObject>;
 private:
+	DisplayObject& base;
 	bool mouseChildren;
-	bool _isAS3;
 
 	std::map<int32_t, DisplayObjectRef> mapDepthToChild;
 	std::set<int32_t> childrenMarkedForDeletion;
@@ -79,7 +79,7 @@ protected:
 	void removeChildrenMarkedForDeletion();
 	void stopAllMovieClipsImpl();
 public:
-	DisplayObjectContainer(const SWFMovie& movie);
+	DisplayObjectContainer(DisplayObject& _base);
 
 	void constructionComplete(bool _explicit = false, bool forInitAction = false);
 	DisplayObject* getLastFrameChildAtDepth(int32_t depth, uint32_t id);
@@ -92,11 +92,11 @@ public:
 	void addChildAt(DisplayObject& child, size_t index, bool inskipping = false);
 	bool fillTabStopsAutomatic
 	(
-		std::map<int32_t, DisplayObject&>& distanceMap,
+		std::map<int32_t, DisplayObjectRef>& distanceMap,
 		bool& hasTabIndices
 	);
 
-	void fillTabStopsByTabIndex(std::map<int32_t, DisplayObject&>& indexMap);
+	void fillTabStopsByTabIndex(std::map<int32_t, DisplayObjectRef>& indexMap);
 	void dumpDisplayList(size_t level = 0);
 	static void handleAddedEvent
 	(
@@ -158,6 +158,7 @@ public:
 	DisplayObject* findChildByTagID(uint32_t id);
 	void transformChildAt(int32_t depth, const MATRIX& mat);
 	uint32_t getMaxChildDepth();
+	void purgeChildren(bool implicit);
 	void checkClipDepth();
 	void enterFrame(bool implicit);
 	void advanceFrame(bool implicit);
@@ -167,7 +168,7 @@ public:
 	void afterTimelineCreation();
 	void afterTimelineDeletion(bool inskipping);
 
-	std::vector<DisplayObject&> getObjectsFromPoint
+	std::vector<DisplayObjectRef> getObjectsFromPoint
 	(
 		const Vector2Twips& point
 	);
@@ -175,7 +176,7 @@ public:
 	void getObjectsFromPoint
 	(
 		const Vector2Twips& point,
-		std::vector<DisplayObject&>& list
+		std::vector<DisplayObjectRef>& list
 	);
 };
 

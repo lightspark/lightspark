@@ -943,7 +943,7 @@ bool DisplayObject::hitTestShape
 	const HitTestFlags& flags
 ) const
 {
-	const bool skipInvis = flags & HitTestFlags::SkipInvisible;
+	const bool skipInvis = bool(flags & HitTestFlags::SkipInvisible);
 	// Default to using the bounding box.
 	return (!skipInvis || isVisible()) && hitTestBounds(globalPoint);
 }

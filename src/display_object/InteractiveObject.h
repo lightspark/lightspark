@@ -66,7 +66,7 @@ public:
 		Type::Miss
 	), obj(obj) {}
 
-	AVM2MouseTarget combineWithParent(InteractiveObject& parent) const;
+	AVM2MouseTarget combineWithParent(const InteractiveObject& parent) const;
 	const Type& getType() const { return type; }
 	InteractiveObject* getObj() const
 	{

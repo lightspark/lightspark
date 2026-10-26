@@ -42,7 +42,7 @@ obj(nullptr)
 
 AVM2MouseTarget AVM2MouseTarget::combineWithParent
 (
-	InteractiveObject& parent
+	const InteractiveObject& parent
 ) const
 {
 	auto _parent = parent.as<DisplayObjectContainer>();

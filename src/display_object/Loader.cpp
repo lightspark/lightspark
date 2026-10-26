@@ -24,6 +24,7 @@
 #include "parsing/streams.h"
 #include "scripting/abc.h"
 #include "scripting/avm1/movieclip_ref.h"
+#include "scripting/avm1/toplevel/MovieClipLoader.h"
 #include "scripting/class.h"
 #include "scripting/flash/display/LoaderInfo.h"
 #include "scripting/flash/events/flashevents.h"
@@ -115,8 +116,7 @@ std::streambuf* LoaderThread::getStreamBuf()
 		"Movie loader error",
 		"LoadNeverCompleted",
 		downloader->getRequestStatus(),
-		downloader->isRedirected(),
-		downloader->getURL()
+		downloader->isRedirected()
 	);
 
 	delete ret;
@@ -131,6 +131,18 @@ void LoaderThread::execute()
 		return;
 
 	loader.parseData(data, streamBuf);
+
+	auto pair = [&]
+	{
+		Locker l(downloaderLock);
+		if (downloader == nullptr)
+			return std::make_pair(uint16_t(0), false);
+		return std::make_pair
+		(
+			downloader->getRequestStatus(),
+			downloader->isRedirected()
+		);
+	}();
 
 	if (!isBytes)
 	{
@@ -151,9 +163,8 @@ void LoaderThread::execute()
 			data,
 			"The stream doesn't contain a `RootMovieClip`, or `Bitmap`",
 			"LoadNeverCompleted",
-			status,
-			redirected,
-			_url
+			pair.first,
+			pair.second
 		);
 		return;
 	}
@@ -176,7 +187,7 @@ void LoaderThread::jobFence()
 		auto& data = static_cast<ASLoaderData&>(data);
 		auto obj = loader.toASObject();
 		if (!obj.isNull())
-			vm->addDeletableObject(obj);
+			vm->addDeletableObject(obj.getPtr());
 		vm->addDeletableObject(data.getLoaderInfo());
 	}
 	DownloaderThreadBase::jobFence();
@@ -205,7 +216,7 @@ static void sendBroadcastMsg
 			AVM1Value(name),
 			AVM1Value(target),
 			AVM1Value(args)...
-		});
+		})
 	));
 }
 
@@ -387,7 +398,7 @@ void Loader::onComplete
 
 void Loader::onError
 (
-	LoaderData& loaderData,
+	const LoaderData& loaderData,
 	const tiny_string& msg,
 	const tiny_string& errorCode,
 	uint16_t _status,
@@ -607,7 +618,7 @@ void Loader::load(const URLRequest& req, LoaderData& data)
 			auto loader = data.getBroadcaster();
 			if (evalRet != ALLOWED)
 			{
-				onError(data, loader);
+				onError(data);
 				return {};
 			}
 
@@ -707,9 +718,9 @@ void Loader::loadBytes(Span<uint8_t> bytes, ASLoaderData& data)
 	}
 
 	// better work on a copy of the source data as it may be modified by actionscript before loading is completed
-	std::vector<uint8_t> data(bytes.begin, bytes.end());
+	std::vector<uint8_t> _data(bytes.begin, bytes.end());
 
-	auto thread = new LoaderThread(makeSpan(data), *this, data);
+	auto thread = new LoaderThread(makeSpan(_data), *this, data);
 	if (isVmThread())
 	{
 		thread->execute();
@@ -743,11 +754,15 @@ void Loader::unload(LoaderData& loaderData)
 
 	// removeChild may execute AS code, release the lock before
 	// calling
-	if(contentCopy != nullptr)
-		removeChild(contentCopy);
+	if (contentCopy != nullptr)
+		removeChild(*contentCopy);
 
-	if (contentLoaderInfo != nullptr)
-		contentLoaderInfo->resetState();
+	if (toASObject().isNull() || !toASObject()->is<ASLoader>())
+		return;
+
+	auto obj = toASObject()->as<ASLoader>();
+	if (obj->contentLoaderInfo != nullptr)
+		obj->contentLoaderInfo->resetState();
 }
 
 InteractiveObject* Loader::AVM1getMouseTarget
@@ -931,14 +946,14 @@ void Loader::setContent(LoaderData& loaderData, DisplayObject& obj)
 			auto& act = data.getAct();
 			auto& targetClip = target->resolveClip(act)->second;
 			// _addChild may cause AS code to run, release locks beforehand.
-			obj.tx = targetClip.tx;
-			obj.ty = targetClip.ty;
-			obj.tz = targetClip.tz;
-			obj.rotation = targetClip.rotation;
-			obj.sx = targetClip.sx;
-			obj.sy = targetClip.sy;
-			obj.sz = targetClip.sz;
-			obj.name = targetClip.name;
+			obj.setX(targetClip.getX());
+			obj.setY(targetClip.getY());
+			obj.setZ(targetClip.getZ());
+			obj.setRotation(targetClip.getRotation());
+			obj.setScaleX(targetClip.getScaleX());
+			obj.setScaleY(targetClip.getScaleY());
+			obj.setScaleZ(targetClip.getScaleZ());
+			obj.setName(targetClip.getName());
 
 			if (targetClip.getParent() == nullptr)
 				return;

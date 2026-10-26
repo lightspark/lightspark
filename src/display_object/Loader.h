@@ -212,7 +212,7 @@ public:
 
 	void onError
 	(
-		LoaderData& loaderData,
+		const LoaderData& loaderData,
 		const tiny_string& msg = "",
 		const tiny_string& errorCode = "LoadNeverCompleted",
 		uint16_t _status = 0,

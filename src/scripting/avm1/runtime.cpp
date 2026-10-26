@@ -133,6 +133,8 @@ void AVM1Context::runWithStackFrameForClip
 {
 	using Identifier = AVM1Activation::Identifier;
 
+	auto sys = activeClip->getSys();
+	auto& gcCtx = sys->avm1GcCtx;
 	AVM1Activation activation
 	(
 		sys,

@@ -26,10 +26,12 @@
 #include "display_object/FrameContainer.h"
 #include "display_object/MovieClip.h"
 #include "display_object/RootMovieClip.h"
+#include "display_object/Stage.h"
 #include "gc/context.h"
 #include "gc/ptr.h"
 #include "parsing/tags.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/runtime.h"
 #include "scripting/avm1/value.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/class.h"
@@ -61,10 +63,11 @@ graphics(nullptr),
 soundStream(nullptr),
 soundStartFrame(-1),
 streamingSound(false),
-clipFlags(0),
+clipFlags(ClipFlags(0)),
 totalFrames(f != nullptr ? f->getFramesLoaded() : 1),
 lastFrameScriptExecuted(UINT32_MAX),
 lastRatio(0),
+hasMouse(false),
 buttonMode(false),
 avm2Enabled(true),
 avm2UseHandCursor(true),
@@ -193,9 +196,9 @@ bool MovieClip::hitTestShape
 	constexpr auto skipChildren = HitTestFlags::SkipChildren;
 	constexpr auto skipMask = HitTestFlags::SkipMask;
 
-	const bool _skipInvis = flags & skipInvis;
-	const bool _skipChildren = flags & skipChildren;
-	const bool _skipMask = flags & skipMask;
+	const bool _skipInvis = bool(flags & skipInvis);
+	const bool _skipChildren = bool(flags & skipChildren);
+	const bool _skipMask = bool(flags & skipMask);
 	if (_skipInvis && !isVisible() && getMaskee() == nullptr)
 		return false;
 	if (_skipMask && getMaskee() != nullptr)
@@ -204,23 +207,31 @@ bool MovieClip::hitTestShape
 		return false;
 
 	auto localMtx = globalToLocalMatrix();
-	if (!localMtx.isValid())
+	if (std::isnan(localMtx.xx))
 		return false;
 
-	bool pointNotInMask =
+	auto _hitTestShape = [&]
 	(
-		getMasker() != nullptr &&
-		!getMasker()->hitTestShape(globalPoint, skipInvis)
-	);
+		DisplayObject* obj,
+		const HitTestFlags& _flags
+	)
+	{
+		return obj != nullptr && obj->hitTestShape
+		(
+			globalPoint,
+			localPoint * obj->getMatrix(),
+			_flags
+		);
+	};
 
-	if (pointNotInMask)
+	if (!_hitTestShape(getMasker(), skipInvis))
 		return false;
 
 	if (!_skipChildren && hitTestShapeChildren(globalPoint, flags))
 		return true;
 
 	if (hitArea != nullptr)
-		return hitArea->hitTestShape(globalPoint, flags);
+		return _hitTestShape(hitArea, flags);
 
 	return graphics != nullptr && graphics->hitTest
 	(
@@ -236,9 +247,6 @@ InteractiveObject* MovieClip::AVM1getMouseTarget
 	bool requiresButtonMode
 ) const
 {
-	constexpr auto skipInvis = HitTestFlags::SkipInvisible;
-	constexpr auto skipMask = HitTestFlags::SkipMask;
-
 	if (isAS3() || !isVisible())
 		return nullptr;
 
@@ -246,11 +254,11 @@ InteractiveObject* MovieClip::AVM1getMouseTarget
 	(
 		globalPoint,
 		localPoint * getMasker()->getMatrix(),
-		skipInvis
+		HitTestFlags::SkipInvisible
 	))
 		return nullptr;
 
-	auto flags = HitTestFlags::SkipInvis;
+	auto flags = HitTestFlags::SkipInvisible;
 	if (getMaskee() == nullptr)
 		flags |= HitTestFlags::SkipMask;
 
@@ -261,7 +269,7 @@ InteractiveObject* MovieClip::AVM1getMouseTarget
 		isButtonMode() &&
 		hitTestShape(globalPoint, localPoint, flags)
 	)
-		return this;
+		return const_cast<MovieClip*>(this);
 
 	Locker l(mutexDisplayList);
 	const auto& list = dynamicDisplayList;
@@ -269,7 +277,7 @@ InteractiveObject* MovieClip::AVM1getMouseTarget
 	InteractiveObject* ret = nullptr;
 	for (auto it = list.rbegin(); it != list.rend(); ++it)
 	{
-		const auto& child = *it;
+		const auto& child = it->get();
 		auto _clipDepth = child.getClipDepth();
 		auto point = localPoint * child.getMatrix();
 		if (_clipDepth > 0)
@@ -336,7 +344,7 @@ AVM2MouseTarget MovieClip::AVM2getMouseTarget
 		return MouseTargetType::Miss;
 
 	auto localMtx = globalToLocalMatrix();
-	if (!localMtx.isValid())
+	if (std::isnan(localMtx.xx))
 		return MouseTargetType::Miss;
 	if (getMasker() != nullptr && !getMasker()->hitTestShape
 	(
@@ -354,46 +362,46 @@ AVM2MouseTarget MovieClip::AVM2getMouseTarget
 	if (getMaskee() == nullptr)
 		flags |= HitTestFlags::SkipMask;
 
-	template<typename T>
-	using RefWrapper = std::refernece_wrapper<T>;
-
 	std::vector<std::tuple
 	<
-		RefWrapper<DisplayObject>,
+		DisplayObjectRef,
 		size_t,
 		size_t
 	>> clipLayers;
-	std::vector<RefWrapper<DisplayObject>> objs;
+	std::vector<DisplayObjectRef> objs;
 
 	{
+
 		Locker l(mutexDisplayList);
 		for (const auto& child : dynamicDisplayList)
 		{
-			if (child.getClipDepth() <= 0)
+			const auto& _child = child.get();
+			if (_child.getClipDepth() <= 0)
 				continue;
 			// NOTE: We intentionally use `child.getDepth()` instead of
 			// the position in the display list. This matches Flash
 			// Player's behaviour. The child's `depth` comes from the
 			// `PlaceObject` tag.
-			clipLayers.emplace_front
+			clipLayers.emplace
 			(
+				clipLayers.begin(),
 				child,
-				child.getDepth() + 1,
-				child.getClipDepth()
+				_child.getDepth() + 1,
+				_child.getClipDepth()
 			);
 		}
 
 		const auto& list = dynamicDisplayList;
 		for (auto it = list.rbegin(); it != list.rend(); ++it)
 		{
-			auto child = it->as<InteractiveObject>();
+			auto child = it->get().as<InteractiveObject>();
 			if (child != nullptr)
 				objs.emplace_back(*it);
 		}
 
 		for (auto it = list.rbegin(); it != list.rend(); ++it)
 		{
-			auto child = it->as<InteractiveObject>();
+			auto child = it->get().as<InteractiveObject>();
 			if (child == nullptr)
 				objs.emplace_back(*it);
 		}
@@ -425,25 +433,25 @@ AVM2MouseTarget MovieClip::AVM2getMouseTarget
 			);
 		}
 
-		if (!child.hitTestShape(globalPoint childPoint, flags))
+		if (!child.hitTestShape(globalPoint, childPoint, flags))
 			return MouseTargetType::Miss;
 
 		auto masker = child.getMasker();
-		if (masker == nullptr || !child.getMasker().hitTestShape
+		if (masker == nullptr || !masker->hitTestShape
 		(
 			globalPoint,
-			localPoint * masker.getMatrix(),
+			localPoint * masker->getMatrix(),
 			flags
 		))
 			return MouseTargetType::Miss;
 
 		if (getMouseEnabled())
-			return this;
+			return const_cast<MovieClip*>(this);
 		return MouseTargetType::PropagateToParent;
 	};
 
 	Optional<AVM2MouseTarget> propagate;
-	for (const auto& child : objs)
+	for (const DisplayObject& child : objs)
 	{
 		// Mask children aren't clickable.
 		if (child.getClipDepth() > 0 || child.getMaskee() != nullptr)
@@ -453,7 +461,7 @@ AVM2MouseTarget MovieClip::AVM2getMouseTarget
 		auto ret = getMouseTarget(child, point);
 		for (const auto& tuple : clipLayers)
 		{
-			auto& clip = std::get<0>(tuple).get();
+			const auto& clip = std::get<0>(tuple).get();
 			auto pair = std::make_pair
 			(
 				std::get<1>(tuple),
@@ -504,14 +512,14 @@ AVM2MouseTarget MovieClip::AVM2getMouseTarget
 
 	if
 	(
-		!boundsRectWithoutChildren(false).contains(localPoint)
+		!boundsRectWithoutChildren(false).contains(localPoint) ||
 		graphics == nullptr ||
 		!graphics->hitTest(localPoint, localMtx)
 	)
 		return MouseTargetType::Miss;
 
 	if (getMouseEnabled())
-		return this;
+		return const_cast<MovieClip*>(this);
 	return MouseTargetType::PropagateToParent;
 }
 
@@ -570,7 +578,7 @@ Graphics& MovieClip::getGraphics()
 
 void MovieClip::handleMouseCursor(bool rollover)
 {
-	hasMouse = !rollover;
+	hasMouse = rollover;
 	getSys()->setMouseCursor
 	(
 		rollover &&
@@ -613,7 +621,7 @@ void MovieClip::setPlaying()
 	if (isOnStage() && isAS3())
 		advanceFrame(true);
 	else
-		getSys()->stage->addHiddenObject(this);
+		getSys()->stage->addHiddenObject(*this);
 }
 void MovieClip::setStopped()
 {
@@ -628,7 +636,7 @@ void MovieClip::setStopped()
 
 void MovieClip::gotoFrame(uint16_t frame, bool stop)
 {
-	bool newFrame = state.FP != next_FP;
+	bool newFrame = state.FP != state.next_FP;
 
 	if (!stop && !newFrame && !isAS3())
 	{
@@ -648,7 +656,7 @@ void MovieClip::gotoFrame(uint16_t frame, bool stop)
 	else if (isAS3())
 	{
 		state.gotoQueued = false;
-		getSys()->runInnerGotoFrame(this);
+		getSys()->runInnerGotoFrame(*this);
 	}
 }
 
@@ -668,7 +676,7 @@ void MovieClip::runGoto(bool newFrame)
 		advanceFrame(false);
 	}
 
-	getSys()->runInnerGotoFrame(this, removedFrameScripts);
+	getSys()->runInnerGotoFrame(*this, removedFrameScripts);
 }
 
 void MovieClip::AVM1gotoFrameLabel
@@ -698,7 +706,7 @@ void MovieClip::AVM1gotoFrame
 	uint16_t frame,
 	bool stop,
 	bool switchPlayState,
-	bool advanceFrame = true
+	bool advanceFrame
 )
 {
 	state.next_FP = frame;
@@ -771,7 +779,7 @@ uint16_t MovieClip::getFramesLoaded() const
 {
 	if (frameContainer == nullptr)
 		return 1;
-	return std::min(frameContainer->getFramesLoaded(), 1);
+	return std::min<size_t>(frameContainer->getFramesLoaded(), 1);
 }
 
 std::vector<Scene> MovieClip::getScenes() const
@@ -781,11 +789,11 @@ std::vector<Scene> MovieClip::getScenes() const
 	return frameContainer->getScenes(totalFrames);
 }
 
-Scene* MovieClip::getCurrentScene() const
+Optional<Scene> MovieClip::getCurrentScene() const
 {
 	if (frameContainer == nullptr)
-		return nullptr;
-	return frameContainer->getScene("", totalFrames);
+		return {};
+	return frameContainer->createCurrentScene(state.FP, totalFrames);
 }
 
 Optional<tiny_string> MovieClip::getCurrentFrameLabel() const
@@ -863,8 +871,8 @@ void MovieClip::afterTimelineCreation()
 
 void MovieClip::afterTimelineDeletion(bool inskipping)
 {
-	getSys()->stage->AVM1RemoveMouseListener(this);
-	getSys()->stage->AVM1RemoveKeyboardListener(this);
+	getSys()->stage->removeAVM1MouseListener(*this);
+	getSys()->stage->removeAVM1KeyboardListener(*this);
 	DisplayObjectContainer::afterTimelineDeletion(inskipping);
 }
 
@@ -1118,23 +1126,28 @@ void MovieClip::setupActions(const CLIPACTIONS& clipActions)
 		clipActions.AllEventFlags.ClipEventUnload
 	);
 
+	auto stage = getSys()->stage;
 	if (hasMouseEvents)
 	{
 		setMouseEnabled(true);
-		AVM1addOneMouseEventListener();
+		stage->addAVM1MouseListener(*this);
 	}
 
 	if (hasKeyEvents)
-		AVM1addOneKeyboardEventListener();
+		stage->addAVM1KeyListener(*this);
+
+	auto obj = tryToAVM1Object();
+	if (obj.isNull())
+		return;
 
 	if (hasLoadEvents)
 	{
 		setHasAVM1LoadEvent(true);
-		AVM1addOneEventListener();
+		stage->addAVM1EventListener(_MGC(obj));
 	}
 
 	if (clipActions.AllEventFlags.ClipEventEnterFrame)
-		AVM1addOneEventListener();
+		stage->addAVM1EventListener(obj);
 }
 
 void MovieClip::forEachFrameAction
@@ -1193,7 +1206,7 @@ void MovieClip::declareFrame(bool implicit)
 	 */
 	if ((int)state.FP < state.last_FP)
 	{
-		purgeLegacyChildren(implicit);
+		purgeChildren(implicit);
 		resetToStart();
 	}
 
@@ -1214,7 +1227,7 @@ void MovieClip::declareFrame(bool implicit)
 		state.frameadvanced = true;
 
 	// remove all legacy objects that have not been handled in the PlaceObject/RemoveObject tags
-	LegacyChildEraseDeletionMarked();
+	removeChildrenMarkedForDeletion();
 	if (!isAS3())
 		return;
 	DisplayObjectContainer::declareFrame(implicit);
@@ -1284,7 +1297,8 @@ void MovieClip::executeFrameScript()
 		lastFrameScriptExecuted = f;
 		setExecutingFrameScript(true);
 
-		auto obj = toASObject();
+		auto wrk = toASObject()->getInstanceWorker();
+		auto obj = toASAtomOrNull();
 		auto frameScript = frameScripts.at(f);
 		auto frameScriptVal = asAtomHandler::fromObject
 		(
@@ -1297,9 +1311,9 @@ void MovieClip::executeFrameScript()
 			asAtomHandler::callFunction
 			(
 				frameScriptVal,
-				obj->getInstanceWorker(),
+				wrk,
 				v,
-				toASAtomOrNull(),
+				obj,
 				nullptr,
 				0,
 				false
@@ -1481,7 +1495,7 @@ void MovieClip::AVM1handleConstruction
 	if (obj->isConstructed() && runFrame)
 	{
 		AVM1runFrame();
-		runStackFrameForClip(this, AVM1VarBinding::bindVars);
+		AVM1Context::runWithStackFrameForClip(this, AVM1VarBinding::bindVars);
 		return;
 	}
 
@@ -1541,7 +1555,7 @@ void MovieClip::AVM1handleConstruction
 	if (!hasClipEvents)
 	{
 		getSys()->pushAction(this, ConstructAction(ctor, {}));
-		runStackFrameForClip(this, AVM1VarBinding::bindVars);
+		AVM1Context::runWithStackFrameForClip(this, AVM1VarBinding::bindVars);
 		return;
 	}
 
@@ -1556,7 +1570,7 @@ void MovieClip::AVM1handleConstruction
 	}
 
 	getSys()->pushAction(this, ConstructAction(ctor, events));
-	runStackFrameForClip(this, AVM1VarBinding::bindVars);
+	AVM1Context::runWithStackFrameForClip(this, AVM1VarBinding::bindVars);
 }
 
 void MovieClip::constructionComplete(bool _explicit)

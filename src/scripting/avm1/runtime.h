@@ -150,7 +150,7 @@ public:
 	// Add a stack frame, that executes code in an initializer scope.
 	//
 	// This creates a new stack frame.
-	void runWithStackFrameForClip
+	static void runWithStackFrameForClip
 	(
 		MovieClip* activeClip,
 		std::function<void(AVM1Activation&)> func

@@ -62,6 +62,7 @@ template<typename T>
 class Optional;
 class RenderContext;
 class SWFMovie;
+struct Scene;
 class Stage;
 enum VMCreator;
 
@@ -109,6 +110,7 @@ private:
 	uint32_t lastFrameScriptExecuted;
 	uint32_t lastRatio;
 
+	bool hasMouse;
 	bool buttonMode;
 	bool avm2Enabled;
 	bool avm2UseHandCursor;
@@ -291,7 +293,8 @@ public:
 	uint16_t getTotalFrames() const { return totalFrames; }
 	uint16_t getFramesLoaded() const;
 	std::vector<Scene> getScenes() const;
-	Scene* getCurrentScene() const;
+	Optional<Scene> getCurrentScene() const;
+	bool getHasMouse() const { return hasMouse; }
 	bool getIsPlaying() const { return !state.stop_FP; }
 	size_t getBytesTotal() const;
 	size_t getBytesTotalCompressed() const;
@@ -341,6 +344,7 @@ public:
 	void afterTimelineDeletion(bool inskipping) override;
 
 	uint32_t getTagID() const override;
+	size_t getTagSize() const;
 	LoaderInfo* getLoaderInfo() const override { return loaderInfo; }
 	const SWFMovie& getMovie() const override { return movie; }
 	bool hitTestShape

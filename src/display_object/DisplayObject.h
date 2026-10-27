@@ -360,7 +360,7 @@ public:
 	number_t getScaleY() const;
 	void setScaleY(number_t val);
 	uint16_t getRatio() const { return ratio; }
-	void setRatio(uint16_t _ratio bool inskipping);
+	void setRatio(uint16_t _ratio, bool inskipping);
 	const tiny_string& getName() const { return name; }
 	void setName(const tiny_string& _name) { name = _name; }
 	const std::vector<Filter>& getFilters() const { return filters; }

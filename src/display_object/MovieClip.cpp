@@ -52,6 +52,7 @@ MovieClip::MovieClip
 	Optional<const tiny_string&> name
 ) :
 InteractiveObject(Type::MovieClip, sys, name),
+DisplayObjectContainer(static_cast<DisplayObject&>(*this)),
 TokenContainer(this),
 movie(_movie),
 tag(_tag),
@@ -63,6 +64,8 @@ graphics(nullptr),
 soundStream(nullptr),
 soundStartFrame(-1),
 streamingSound(false),
+nextAVM1Clip(nullptr),
+prevAVM1Clip(nullptr),
 clipFlags(ClipFlags(0)),
 totalFrames(f != nullptr ? f->getFramesLoaded() : 1),
 lastFrameScriptExecuted(UINT32_MAX),
@@ -865,14 +868,14 @@ size_t MovieClip::getBytesLoadedCompressed() const
 
 void MovieClip::afterTimelineCreation()
 {
-	lastRatio = ratio;
+	lastRatio = getRatio();
 	DisplayObjectContainer::afterTimelineCreation();
 }
 
 void MovieClip::afterTimelineDeletion(bool inskipping)
 {
 	getSys()->stage->removeAVM1MouseListener(*this);
-	getSys()->stage->removeAVM1KeyboardListener(*this);
+	getSys()->stage->removeAVM1KeyListener(*this);
 	DisplayObjectContainer::afterTimelineDeletion(inskipping);
 }
 
@@ -1338,7 +1341,7 @@ void MovieClip::executeFrameScript()
 	DisplayObjectContainer::executeFrameScript();
 }
 
-void MovieClip::checkRatio(uint32_t ratio, bool inskipping)
+void MovieClip::checkRatio(uint16_t ratio, bool inskipping)
 {
 	// according to http://wahlers.com.br/claus/blog/hacking-swf-2-placeobject-and-ratio/
 	// if the ratio value is different from the previous ratio value for this MovieClip, this clip is resetted to frame 0

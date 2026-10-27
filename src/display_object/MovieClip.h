@@ -104,6 +104,9 @@ private:
 	size_t soundStartFrame;
 	bool streamingSound;
 
+	MovieClip* nextAVM1Clip;
+	MovieClip* prevAVM1Clip;
+
 	ClipFlags clipFlags;
 
 	uint16_t totalFrames;
@@ -286,6 +289,11 @@ public:
 	size_t getSoundStartFrame() const { return soundStartFrame; }
 	void setSoundStartFrame(size_t frame) { soundStartFrame = frame; }
 
+	MovieClip* getNextAVM1Clip() const { return nextAVM1Clip; }
+	void setNextAVM1Clip(MovieClip* clip) { nextAVM1Clip = clip; }
+	MovieClip* getPrevAVM1Clip() const { return prevAVM1Clip; }
+	void setPrevAVM1Clip(MovieClip* clip) { prevAVM1Clip = clip; }
+
 	uint16_t getCurrentFrame() const { return state.FP; }
 	Optional<tiny_string> getCurrentFrameLabel() const;
 	Optional<tiny_string> getCurrentLabel() const;
@@ -331,7 +339,7 @@ public:
 	void declareFrame(bool implicit) override;
 	void initFrame() override;
 	void executeFrameScript() override;
-	void checkRatio(uint32_t ratio, bool inskipping) override;
+	void checkRatio(uint16_t ratio, bool inskipping) override;
 	void handleMouseCursor(bool rollover) override;
 	bool allowAsMask() const override
 	{

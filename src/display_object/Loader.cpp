@@ -28,11 +28,49 @@
 #include "scripting/class.h"
 #include "scripting/flash/display/LoaderInfo.h"
 #include "scripting/flash/events/flashevents.h"
+#include "scripting/flash/system/ApplicationDomain.h"
 #include "scripting/flash/system/flashsystem.h"
+#include "scripting/toplevel/Error.h"
+#include "swf_movie.h"
 #include "tiny_string.h"
 
 using namespace std;
 using namespace lightspark;
+
+ASLoaderData::ASLoaderData
+(
+	_R<LoaderInfo> _loaderInfo,
+	_NR<LoaderContext> _context,
+	_R<ApplicationDomain> domain,
+	_R<SecurityDomain> _secDomain
+) :
+LoaderData(Type::AVM2),
+loaderInfo(_loaderInfo),
+context(_context),
+defaultDomain(domain),
+secDomain(_secDomain)
+{
+}
+
+_R<LoaderInfo> ASLoaderData::getLoaderInfo() const
+{
+	return loaderInfo;
+}
+
+_NR<LoaderContext> ASLoaderData::getContext() const
+{
+	return context;
+}
+
+_R<ApplicationDomain> ASLoaderData::getDefaultDomain() const
+{
+	return defaultDomain;
+}
+
+_R<SecurityDomain> ASLoaderData::getSecDomain() const
+{
+	return secDomain;
+}
 
 LoaderThread::LoaderThread
 (
@@ -50,7 +88,7 @@ isBytes(false)
 LoaderThread::LoaderThread
 (
 	Span<uint8_t> _bytes,
-	Loader& _loader
+	Loader& _loader,
 	LoaderData& _data
 ) :
 DownloaderThreadBase(nullptr, _loader),
@@ -66,8 +104,8 @@ std::streambuf* LoaderThread::getStreamBuf()
 	if (isBytes)
 	{
 		assert_and_throw(bytes.getData() != nullptr);
-		loader.onProgress(data, bytes.getSize(), bytes.getSize());
-		return new bytes_buf(bytes);
+		loader.setOpened(data, true, bytes.getSize());
+		return new bytes_buf(bytes.getData(), bytes.getSize());
 
 // extract embedded swf to separate file
 //		char* name_used=nullptr;
@@ -93,13 +131,7 @@ std::streambuf* LoaderThread::getStreamBuf()
 
 	if (!cache->hasFailed())
 	{
-		loader.onProgress
-		(
-			data,
-			downloader->getLength(),
-			downloader->getReceivedLength()
-		);
-		loader.onStart(data);
+		loader.setOpened(data, false, downloader->getLength());
 		return ret;
 	}
 
@@ -237,7 +269,12 @@ void Loader::parseData(LoaderData& data, std::streambuf* _streamBuf)
 	parseThread->execute();
 }
 
-void Loader::setOpened(LoaderData& loaderData, bool fromBytes)
+void Loader::setOpened
+(
+	LoaderData& loaderData,
+	bool fromBytes,
+	size_t bytesTotal
+)
 {
 	if (loadStatus >= LoadStatus::Opened)
 		return;
@@ -389,7 +426,7 @@ void Loader::onComplete
 		[&](const ASLoaderData& data)
 		{
 			auto obj = data.getLoaderInfo();
-			if (!url.empty())
+			if (!url.isEmpty())
 				sendEvent<HTTPStatusEvent>(getSys(), obj);
 			sendEvent(getSys(), obj, "complete");
 		}
@@ -446,13 +483,13 @@ void Loader::onSecError(LoaderData& loaderData, const tiny_string& msg)
 
 bool Loader::clipLoaded(LoaderData& loaderData)
 {
-
 	if (!loaderData.isAVM1())
 		return false;
 
 	if (loadStatus < LoadStatus::InitSent)
 	{
-		onProgress(bytesTotal, bytesTotal);
+		auto bytesTotal = content->getMovie().getCompressedSize();
+		onProgress(loaderData, bytesTotal, bytesTotal);
 		return true;
 	}
 
@@ -473,25 +510,23 @@ void Loader::close()
 
 bool Loader::checkSecurityDomain(LoaderData& loaderData)
 {
-	if (!_data.isAVM2())
-		return false;
-
-	SecurityDomain* secDomain = nullptr;
+	_NR<SecurityDomain> secDomain;
 	SecurityDomain* curSecDomain = nullptr;
+
 	bool ret = loaderData.visit(makeVisitor
 	(
 		[&](const ASLoaderData& data)
 		{
-			if (ctx.isNull())
+			if (data.getContext().isNull())
 				return true;
 			auto ctx = data.getContext();
 			auto loaderInfo = data.getLoaderInfo();
 			auto wrk = loaderInfo->getInstanceWorker();
 			//Check if a security domain has been manually set
-			curSecDomain = getAVM2Root()->securityDomain.getPtr();
+			curSecDomain = data.getSecDomain().getPtr();
 			auto ctxDomain = ctx->securityDomain;
 			//The passed domain must be the current one. See Loader::load specs.
-			if (ctxDomain != nullptr && ctxDomain != curSecDomain)
+			if (!ctxDomain.isNull() && ctxDomain != curSecDomain)
 			{
 				createError<SecurityError>
 				(
@@ -502,8 +537,8 @@ bool Loader::checkSecurityDomain(LoaderData& loaderData)
 				);
 				return false;
 			}
-			else if (ctxDomain != nullptr)
-				secDomain = _MR(curSecDomain);
+			else if (!ctxDomain.isNull())
+				secDomain = _MNR(curSecDomain);
 
 			bool sameDomain = secDomain == curSecDomain;
 			allowCodeImport = !sameDomain || ctx->getAllowCodeImport();
@@ -533,7 +568,7 @@ bool Loader::checkSecurityDomain(LoaderData& loaderData)
 	(
 		!ctx.isNull() &&
 		!ctx->applicationDomain.isNull()
-	) ? *ctx->applicationDomain : *data.getDefaultDomain();
+	) ? *ctx->applicationDomain.getPtr() : *defDomain.getPtr();
 
 	// empty origin is possible if swf is loaded by loadBytes()
 	auto origin = domain.getOrigin();
@@ -545,7 +580,7 @@ bool Loader::checkSecurityDomain(LoaderData& loaderData)
 	)
 	{
 		//Different domain
-		loaderInfo->appDomain = _MR(Class<ApplicationDomain>::getInstanceS
+		loaderInfo->applicationDomain = _MR(Class<ApplicationDomain>::getInstanceS
 		(
 			wrk,
 			_MR(getSys()->systemDomain)
@@ -566,7 +601,7 @@ bool Loader::checkSecurityDomain(LoaderData& loaderData)
 	if (parentDomain != nullptr)
 		parentDomain->incRef();
 	//Support for LoaderContext
-	loaderInfo->appDomain =
+	loaderInfo->applicationDomain =
 	(
 		ctx.isNull() ||
 		ctx->applicationDomain.isNull()
@@ -574,7 +609,7 @@ bool Loader::checkSecurityDomain(LoaderData& loaderData)
 	(
 		wrk,
 		_MNR(parentDomain)
-	)) : ctx->applicationDomain;
+	)) : _MR(ctx->applicationDomain);
 
 	curSecDomain->incRef();
 	loaderInfo->securityDomain = _MNR(curSecDomain);
@@ -602,7 +637,7 @@ void Loader::load(const URLRequest& req, LoaderData& data)
 		SecurityManager::LOCAL_TRUSTED
 	);
 
-	auto checkPolicyFile = loaderData.visit(makeVisitor
+	auto checkPolicyFile = data.visit(makeVisitor
 	(
 		[&](const AVM1LoaderData& data) -> Optional<bool>
 		{
@@ -616,7 +651,7 @@ void Loader::load(const URLRequest& req, LoaderData& data)
 			);
 
 			auto loader = data.getBroadcaster();
-			if (evalRet != ALLOWED)
+			if (evalRet != SecurityManager::ALLOWED)
 			{
 				onError(data);
 				return {};
@@ -687,21 +722,21 @@ void Loader::loadBytes(Span<uint8_t> bytes, ASLoaderData& data)
 	auto wrk = loaderInfo->getInstanceWorker();
 	auto parentDomain = data.getDefaultDomain();
 	parentDomain->incRef();
-	loaderInfo->appDomain =
+	loaderInfo->applicationDomain =
 	(
 		!ctx.isNull() &&
 		!ctx->applicationDomain.isNull()
-	) ? ctx->applicationDomain : _MR(Class<ApplicationDomain>::getInstanceS
+	) ? _MR(ctx->applicationDomain) : _MR(Class<ApplicationDomain>::getInstanceS
 	(
 		wrk,
-		_MNR(parentDomain)
+		parentDomain
 	));
 
 	//Always loaded in the current security domain
 	auto curSecDomain = ABCVm::getCurrentSecurityDomain(wrk->currentCallContext);
 	if (curSecDomain != nullptr)
 		curSecDomain->incRef();
-	loaderInfo->secDomain = _MNR(curSecDomain);
+	loaderInfo->securityDomain = _MNR(curSecDomain);
 
 	allowCodeImport = ctx.isNull() || ctx->getAllowCodeImport();
 	if (!ctx.isNull() && !ctx->parameters.isNull())
@@ -718,7 +753,7 @@ void Loader::loadBytes(Span<uint8_t> bytes, ASLoaderData& data)
 	}
 
 	// better work on a copy of the source data as it may be modified by actionscript before loading is completed
-	std::vector<uint8_t> _data(bytes.begin, bytes.end());
+	std::vector<uint8_t> _data(bytes.begin(), bytes.end());
 
 	auto thread = new LoaderThread(makeSpan(_data), *this, data);
 	if (isVmThread())
@@ -780,7 +815,7 @@ InteractiveObject* Loader::AVM1getMouseTarget
 	auto& list = dynamicDisplayList;
 	for (auto it = list.rbegin(); it != list.rend(); ++it)
 	{
-		auto child = it->as<InteractiveObject>();
+		auto child = it->get().as<InteractiveObject>();
 		if (child == nullptr)
 			continue;
 		auto point = localPoint * child->getMatrix();
@@ -861,7 +896,8 @@ Loader::Loader
 	SWFMovie& _movie
 ) :
 InteractiveObject(Type::Loader, sys),
-DisplayObjectContainer(_movie),
+DisplayObjectContainer(static_cast<DisplayObject&>(*this)),
+movie(_movie),
 content(nullptr),
 loadStatus(LoadStatus::Start),
 parseThread(nullptr),
@@ -916,7 +952,7 @@ void Loader::setContent(LoaderData& loaderData, DisplayObject& obj)
 		loaded = true;
 		if (!addAVM1Movie)
 		{
-			obj.isLoadedRoot = true;
+			obj.setIsRoot(true);
 			return &obj;
 		}
 
@@ -934,7 +970,7 @@ void Loader::setContent(LoaderData& loaderData, DisplayObject& obj)
 			false,
 			false
 		);
-		m->isLoadedRoot = true;
+		m->setIsRoot(true);
 		return m;
 	}();
 
@@ -944,15 +980,13 @@ void Loader::setContent(LoaderData& loaderData, DisplayObject& obj)
 		{
 			auto target = data.getTarget();
 			auto& act = data.getAct();
-			auto& targetClip = target->resolveClip(act)->second;
+			const auto& targetClip = target->resolveRef(act)->second;
 			// _addChild may cause AS code to run, release locks beforehand.
 			obj.setX(targetClip.getX());
 			obj.setY(targetClip.getY());
-			obj.setZ(targetClip.getZ());
 			obj.setRotation(targetClip.getRotation());
 			obj.setScaleX(targetClip.getScaleX());
 			obj.setScaleY(targetClip.getScaleY());
-			obj.setScaleZ(targetClip.getScaleZ());
 			obj.setName(targetClip.getName());
 
 			if (targetClip.getParent() == nullptr)

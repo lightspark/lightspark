@@ -39,7 +39,9 @@ class AVM1MovieClipRef;
 class ApplicationDomain;
 class LoaderContext;
 class LoaderInfo;
+class ParseThread;
 class SWFMovie;
+class SecurityDomain;
 class URLRequest;
 class tiny_string;
 
@@ -96,21 +98,20 @@ private:
 	_R<LoaderInfo> loaderInfo;
 	_NR<LoaderContext> context;
 	_R<ApplicationDomain> defaultDomain;
+	_R<SecurityDomain> secDomain;
 public:
 	ASLoaderData
 	(
 		_R<LoaderInfo> _loaderInfo,
 		_NR<LoaderContext> _context,
-		_R<ApplicationDomain> domain
-	) :
-	LoaderData(Type::AVM2),
-	loaderInfo(_loaderInfo),
-	context(_context),
-	defaultDomain(domain) {}
+		_R<ApplicationDomain> domain,
+		_R<SecurityDomain> _secDomain
+	);
 
-	_R<LoaderInfo> getLoaderInfo() const { return loaderInfo; }
-	_NR<LoaderContext> getContext() const { return context; }
-	_R<ApplicationDomain> getDefaultDomain() const { return defaultDomain; }
+	_R<LoaderInfo> getLoaderInfo() const;
+	_NR<LoaderContext> getContext() const;
+	_R<ApplicationDomain> getDefaultDomain() const;
+	_R<SecurityDomain> getSecDomain() const;
 };
 
 template<typename V>
@@ -188,12 +189,19 @@ private:
 	 * sendInit should be called with the spinlock held
 	 */
 	void sendInit(LoaderData& loaderData);
-	void checkSendComplete();
+	void checkSendComplete(LoaderData& loaderData);
+	bool checkSecurityDomain(LoaderData& loaderData);
 public:
 	Loader(SystemState* sys, SWFMovie& _movie);
 	~Loader();
 	void parseData(LoaderData& loaderData, std::streambuf* _streamBuf);
-	void setOpened(LoaderData& loaderData, bool fromBytes);
+	void setOpened
+	(
+		LoaderData& loaderData,
+		bool fromBytes,
+		size_t bytesTotal
+	);
+
 	void setComplete(LoaderData& loaderData);
 	void onStart(LoaderData& loaderData);
 	void onProgress

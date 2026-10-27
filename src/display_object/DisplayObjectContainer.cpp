@@ -439,6 +439,26 @@ void DisplayObjectContainer::checkClipDepth()
 	}
 }
 
+void DisplayObjectContainer::forEachChild
+(
+	std::function<void(const DisplayObject&)> func
+) const
+{
+	Locker l(mutexDisplayList);
+	for (const auto& child : dynamicDisplayList)
+		func(child);
+}
+
+void DisplayObjectContainer::forEachChild
+(
+	std::function<void(DisplayObject&)> func
+)
+{
+	Locker l(mutexDisplayList);
+	for (auto& child : dynamicDisplayList)
+		func(child);
+}
+
 std::vector<DisplayObjectRef> DisplayObjectContainer::cloneDisplayList() const
 {
 	Locker l(mutexDisplayList);
@@ -1005,13 +1025,13 @@ void DisplayObjectContainer::removeFromDisplayList(DisplayObject& child)
 	dynamicDisplayList.erase(it);
 }
 
-void DisplayObjectContainer::removeAllChildren(bool sendevents, bool recursive)
+void DisplayObjectContainer::removeAllChildren(bool recursive)
 {
 	if (dynamicDisplayList.empty())
 		return; // no need to request invalidation if this container is already empty
 
 	auto list = cloneDisplayList();
-	for (auto& child : list)
+	for (DisplayObject& child : list)
 	{
 		auto container = child.as<DisplayObjectContainer>();
 		if (recursive && container != nullptr)

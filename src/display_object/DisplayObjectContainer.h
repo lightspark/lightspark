@@ -23,6 +23,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <map>
 #include <utility>
 #include <vector>
@@ -80,6 +81,7 @@ protected:
 	void stopAllMovieClipsImpl();
 public:
 	DisplayObjectContainer(DisplayObject& _base);
+	virtual ~DisplayObjectContainer() {}
 
 	void constructionComplete(bool _explicit = false, bool forInitAction = false);
 	DisplayObject* getLastFrameChildAtDepth(int32_t depth, uint32_t id);
@@ -128,6 +130,8 @@ public:
 	void markAsChanged();
 	void markBoundsRectDirty() { boundsRectVisibleDirty = true; }
 	void markBoundsRectDirtyChildren();
+	void forEachChild(std::function<void(const DisplayObject&)> func) const;
+	void forEachChild(std::function<void(DisplayObject&)> func);
 	void cloneDisplayList(std::vector<DisplayObjectRef>& displayListCopy) const
 	{
 		displayListCopy = cloneDisplayList();

@@ -87,7 +87,9 @@ void AVM1Context::runStackFrameForAction
 )
 {
 	using Identifier = AVM1Activation::Identifier;
-	if (halted)
+
+	auto sys = activeClip->getSys();
+	if (sys->avm1Ctx.halted)
 	{
 		// We've been told to halt action execution.
 		return;
@@ -100,6 +102,7 @@ void AVM1Context::runStackFrameForAction
 		activeClip
 	);
 
+	auto& gcCtx = sys->avm1GcCtx;
 	AVM1Activation childAct
 	(
 		parentAct.getSys(),
@@ -154,7 +157,9 @@ void AVM1Context::runStackFrameForInitAction
 )
 {
 	using Identifier = AVM1Activation::Identifier;
-	if (halted)
+
+	auto sys = activeClip->getSys();
+	if (sys->avm1Ctx.halted)
 	{
 		// We've been told to halt action execution.
 		return;
@@ -167,6 +172,7 @@ void AVM1Context::runStackFrameForInitAction
 		activeClip
 	);
 
+	auto& gcCtx = sys->avm1GcCtx;
 	AVM1Activation childAct
 	(
 		parentAct.getSys(),
@@ -201,7 +207,9 @@ void AVM1Context::runStackFrameForMethod
 )
 {
 	using Identifier = AVM1Activation::Identifier;
-	if (halted)
+
+	auto sys = activeClip->getSys();
+	if (sys->avm1Ctx.halted)
 	{
 		// We've been told to halt action execution.
 		return;
@@ -226,24 +234,26 @@ void AVM1Context::notifySystemListeners
 )
 {
 	using Identifier = AVM1Activation::Identifier;
-	AVM1Activation activation
+
+	auto sys = activeClip->getSys();
+	AVM1Activation act
 	(
 		sys,
 		Identifier("System Listeners"),
 		activeClip
 	);
 
-	auto broadcaster = getGlobalObject()->getProp
+	auto broadcaster = act.getCtx().getGlobal()->getProp
 	(
 		sys,
 		broadcasterName,
-		activation
-	)->as<AVM1Broadcaster>(activation);
+		act
+	)->as<AVM1Broadcaster>(act);
 
 	bool hasListener = broadcaster->tryBroadcast
 	(
 		sys,
-		activation,
+		act,
 		args,
 		method
 	);

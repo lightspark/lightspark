@@ -39,6 +39,7 @@
 #include "scripting/flash/display/Stage3D.h"
 #include "scripting/flash/display3d/flashdisplay3d.h"
 #include "scripting/flash/events/FocusEvent.h"
+#include "scripting/flash/events/HttpStatusEvent.h"
 #include "scripting/flash/events/flashevents.h"
 #include "swf.h"
 #include "swf_movie.h"
@@ -101,7 +102,6 @@ void Stage::render(RenderContext& ctx, const MATRIX* startMatrix)
 
 void Stage::AVM1RemoveAllListeners()
 {
-	avm1FocusListeners.clear();
 	avm1KeyListeners.clear();
 	avm1MouseListeners.clear();
 	avm1EventListeners.clear();
@@ -115,14 +115,15 @@ Stage::Stage
 	Optional<const tiny_string&> name
 ) :
 InteractiveObject(Type::Stage, sys, name),
+DisplayObjectContainer(static_cast<DisplayObject&>(*this)),
 movie(_movie),
 loaderInfo(nullptr),
 gcCtx(*this),
 focus(nullptr),
 avm1Focus(nullptr),
 root(nullptr),
-avm1DisplayObjectFirst(nullptr),
-avm1DisplayObjectLast(nullptr),
+firstAVM1Clip(nullptr),
+lastAVM1Clip(nullptr),
 hasAVM1Clips(false),
 scaleMode(StageScale::ShowAll),
 invalidated(false),
@@ -157,10 +158,10 @@ void Stage::markReachableResources()
 {
 	auto trySetReachable = [](DisplayObject& obj)
 	{
-		auto obj = obj.tryToAVM1Object();
-		if (obj.isNull())
+		auto _obj = obj.tryToAVM1Object();
+		if (_obj.isNull())
 			return;
-		obj->setReachable();
+		_obj->setReachable();
 	};
 
 	cleanupRemovedDisplayObjects();
@@ -227,10 +228,10 @@ InteractiveObject* Stage::getAVM1FocusTarget()
 
 void Stage::setTabFocusTarget(bool next)
 {
-	using MapType = std::map<int32_t, DisplayObject&>;
+	using MapType = std::map<int32_t, DisplayObjectRef>;
 	using Iter = typename MapType::const_iterator;
 	auto& focusTarget = getFocusTarget();
-	auto startPos; focusTarget.localToGlobal(Vector2Twips());
+	auto startPos = focusTarget.localToGlobal(Vector2Twips());
 	MapType distMap;
 	bool hasTabIndices = false;
 	fillTabStopsAutomatic(distMap, hasTabIndices);
@@ -242,7 +243,7 @@ void Stage::setTabFocusTarget(bool next)
 			it = map.begin();
 		else if (!next && it == map.begin())
 			it = std::prev(map.end());
-		return &it->second;
+		return &it->second.get();
 	};
 
 	auto newFocusTarget = [&]() -> DisplayObject*
@@ -392,7 +393,6 @@ bool Stage::setFocusTarget
 		if (rootClip == nullptr)
 			return;
 
-
 		auto oldFocusVal =
 		(
 			oldAVM1Focus != nullptr ?
@@ -424,10 +424,10 @@ bool Stage::setFocusTarget
 	return ret;
 }
 
-void Stage::checkResetFocusTarget(InteractiveObject* removedtarget)
+void Stage::checkResetFocusTarget(InteractiveObject& removedTarget)
 {
 	Locker l(focusSpinlock);
-	if (focus == removedtarget && !getSys()->isShuttingDown())
+	if (focus == &removedTarget && !getSys()->isShuttingDown())
 		setFocusTarget(nullptr, false);
 }
 
@@ -474,7 +474,7 @@ void Stage::removeHiddenObject(DisplayObject& obj)
 		hiddenObjects.erase(it);
 }
 
-void Stage::forEachHiddenObject(std::function<void(DisplayObject*)> callback, bool allowInvalid)
+void Stage::forEachHiddenObject(std::function<void(DisplayObject&)> callback, bool allowInvalid)
 {
 	auto& list = hiddenObjects;
 	// NOTE: A range for loop can't be used here because a clip can be
@@ -488,7 +488,7 @@ void Stage::forEachHiddenObject(std::function<void(DisplayObject*)> callback, bo
 		// NOTE: Because the clip can be removed from the list during the
 		// callback, we need to get the previous iterator for later.
 		auto prevIt = std::prev(it);
-		callback(&clip);
+		callback(clip);
 
 		if (std::next(prevIt) != it)
 		{
@@ -543,67 +543,67 @@ void Stage::cleanupRemovedDisplayObjects()
 	}
 }
 
-void Stage::AVM1AddDisplayObject(DisplayObject& obj)
+void Stage::addAVM1Clip(MovieClip& clip)
 {
-	if (!hasAVM1Clips || obj.isAS3())
+	if (!hasAVM1Clips || clip.isAS3())
 		return;
 
-	Locker l(avm1DisplayObjectMutex);
+	Locker l(avm1ClipMutex);
 	bool canAdd =
 	(
-		obj.avm1PrevDisplayObject == nullptr &&
-		obj.avm1NextDisplayObject == nullptr &&
-		avm1DisplayObjectFirst != &obj
+		clip.getPrevAVM1Clip() == nullptr &&
+		clip.getNextAVM1Clip() == nullptr &&
+		firstAVM1Clip != &clip
 	);
 
 	if (!canAdd)
 		return;
 
-	if (avm1DisplayObjectFirst == nullptr)
+	if (firstAVM1Clip == nullptr)
 	{
-		avm1DisplayObjectFirst = &obj;
-		avm1DisplayObjectLast = &dobj;
+		firstAVM1Clip = &clip;
+		lastAVM1Clip = &clip;
 		return;
 	}
 
-	obj.avm1NextDisplayObject = avm1DisplayObjectFirst;
-	avm1DisplayObjectFirst->avm1PrevDisplayObject = &obj;
-	avm1DisplayObjectFirst = &obj;
+	clip.setNextAVM1Clip(firstAVM1Clip);
+	firstAVM1Clip->setPrevAVM1Clip(&clip);
+	firstAVM1Clip = &clip;
 }
 
-void Stage::AVM1RemoveDisplayObject(DisplayObject& obj)
+void Stage::removeAVM1Clip(MovieClip& clip)
 {
 	if (!hasAVM1Clips)
 		return;
 
-	Locker l(avm1DisplayObjectMutex);
+	Locker l(avm1ClipMutex);
 	bool canRemove =
 	(
-		obj.avm1PrevDisplayObject != nullptr ||
-		dobj.avm1NextDisplayObject != nullptr
+		clip.getPrevAVM1Clip() != nullptr ||
+		clip.getNextAVM1Clip() != nullptr
 	);
 
 	if (!canRemove)
 		return;
 
-	if (obj.avm1PrevDisplayObject != nullptr)
-		obj.avm1PrevDisplayObject->avm1NextDisplayObject = obj.avm1NextDisplayObject;
+	if (clip.getPrevAVM1Clip() != nullptr)
+		clip.getPrevAVM1Clip()->setNextAVM1Clip(clip.getNextAVM1Clip());
 	else
 	{
-		avm1DisplayObjectFirst = dobj.avm1NextDisplayObject;
-		avm1DisplayObjectFirst->avm1PrevDisplayObject = nullptr;
+		firstAVM1Clip = clip.getNextAVM1Clip();
+		firstAVM1Clip->setPrevAVM1Clip(nullptr);
 	}
 
-	if (obj.avm1NextDisplayObject != nullptr)
-		obj.avm1NextDisplayObject->avm1PrevDisplayObject = dobj.avm1PrevDisplayObject;
+	if (clip.getNextAVM1Clip() != nullptr)
+		clip.getNextAVM1Clip()->setPrevAVM1Clip(clip.getPrevAVM1Clip());
 	else
 	{
-		avm1DisplayObjectLast = obj.avm1PrevDisplayObject;
-		obj.avm1PrevDisplayObject->avm1NextDisplayObject = nullptr;
+		lastAVM1Clip = clip.getPrevAVM1Clip();
+		clip.getPrevAVM1Clip()->setNextAVM1Clip(nullptr);
 	}
 
-	obj.avm1PrevDisplayObject = nullptr;
-	obj.avm1NextDisplayObject = nullptr;
+	clip.setPrevAVM1Clip(nullptr);
+	clip.setNextAVM1Clip(nullptr);
 }
 
 void Stage::AVM1AddScriptToExecute(AVM1scriptToExecute& script)
@@ -620,7 +620,7 @@ void Stage::AVM1SetLevelRoot(int32_t level, RootMovieClip& root)
 
 void Stage::AVM1removeLevelRoot(int32_t level)
 {
-	deleteChildAt(level);
+	deleteChildAt(level, false);
 }
 
 RootMovieClip* Stage::AVM1getLevelRoot(int32_t level)
@@ -633,7 +633,7 @@ void Stage::enterFrame(bool implicit)
 {
 	auto list = cloneDisplayList();
 	for (auto& child : list)
-		child.enterFrame(implicit);
+		child.get().enterFrame(implicit);
 	executeAVM1Scripts(implicit);
 }
 
@@ -645,9 +645,9 @@ void Stage::advanceFrame(bool implicit)
 	if (root->getParent() == nullptr)
 		insertChildAt(0, *root, false, false);
 
-	forEachHiddenObject([&](DisplayObject* obj)
+	forEachHiddenObject([&](DisplayObject& obj)
 	{
-		obj->advanceFrame(implicit);
+		obj.advanceFrame(implicit);
 	});
 
 	DisplayObjectContainer::advanceFrame(implicit);
@@ -660,28 +660,30 @@ void Stage::executeAVM1Scripts(bool implicit)
 		return;
 
 	// scripts on AVM1 clips are executed in order of instantiation
-	avm1DisplayObjectMutex.lock();
-	auto obj = avm1DisplayObjectFirst;
-	avm1DisplayObjectMutex.unlock();
+	auto obj = [&]
+	{
+		Locker l(avm1ClipMutex);
+		return firstAVM1Clip;
+	}();
 
-	DisplayObject* prev = nullptr;
-	DisplayObject* next = nullptr;
+	MovieClip* prev = nullptr;
+	MovieClip* next = nullptr;
 
 	for (; obj != nullptr; obj = next)
 	{
 		if (!obj->isAS3() && obj->isCreatedByTimeline())
 			obj->advanceFrame(implicit);
 
-		Locker l(avm1DisplayObjectMutex);
+		Locker l(avm1ClipMutex);
 		bool isRemoved =
 		(
-			obj->avm1NextDisplayObject == nullptr &&
-			obj->avm1PrevDisplayObject == nullptr
+			obj->getNextAVM1Clip() == nullptr &&
+			obj->getPrevAVM1Clip() == nullptr
 		);
 
 		if (!isRemoved)
 		{
-			next = obj->avm1NextDisplayObject;
+			next = obj->getNextAVM1Clip();
 			prev = obj;
 			continue;
 		}
@@ -690,50 +692,78 @@ void Stage::executeAVM1Scripts(bool implicit)
 		next =
 		(
 			prev != nullptr ?
-			prev->avm1NextDisplayObject :
-			obj != avm1DisplayObjectFirst ?
-			avm1DisplayObjectFirst :
+			prev->getNextAVM1Clip() :
+			obj != firstAVM1Clip ?
+			firstAVM1Clip :
 			nullptr
 		);
 	}
 
-	avm1ScriptMutex.lock();
-	auto& list = avm1ScriptsToExecute;
-	for (auto it = list.begin(); it != list.end(); it = list.erase(it))
 	{
-		if (!it->clip->isMarkedForTimelineDeletion())
-			it->execute();
+		Locker l(avm1ScriptMutex);
+		for (auto& script : avm1ScriptsToExecute)
+		{
+			if (!script.clip->isMarkedForTimelineDeletion())
+				script.execute();
+		}
+		avm1ScriptsToExecute.clear();
 	}
-	avm1ScriptMutex.unlock();
 
-	avm1DisplayObjectMutex.lock();
-	obj = avm1DisplayObjectFirst;
-	for (; obj != nullptr; obj = obj->avm1NextDisplayObject)
 	{
-		if (obj->isCreatedByTimeline())
-			obj->AVM1AfterAdvance();
+		Locker l(avm1ClipMutex);
+		obj = firstAVM1Clip;
+		for (; obj != nullptr; obj = obj->getNextAVM1Clip())
+		{
+			if (obj->isCreatedByTimeline())
+				obj->AVM1AfterAdvance();
+		}
 	}
-	avm1DisplayObjectMutex.unlock();
 	AVM1AfterAdvance();
 }
 
 void Stage::initFrame()
 {
-	forEachHiddenObject([&](DisplayObject* obj)
+	forEachHiddenObject([&](DisplayObject& obj)
 	{
-		if (obj->isConstructed())
-			obj->initFrame();
+		if (obj.isConstructed())
+			obj.initFrame();
 	});
 	DisplayObjectContainer::initFrame();
 }
 
 void Stage::executeFrameScript()
 {
-	forEachHiddenObject([&](DisplayObject* obj)
+	forEachHiddenObject([&](DisplayObject& obj)
 	{
-		obj->executeFrameScript();
+		obj.executeFrameScript();
 	});
 	DisplayObjectContainer::executeFrameScript();
+}
+
+MovieClip* Stage::getRootClip()
+{
+	auto _root = getRoot();
+	return _root != nullptr ? _root->as<MovieClip>() : nullptr;
+}
+
+Span<const _R<Stage3D>> Stage::getStage3Ds() const
+{
+	return makeSpan(stage3Ds);
+}
+
+Span<_R<Stage3D>> Stage::getStage3Ds()
+{
+	return makeSpan(stage3Ds);
+}
+
+_NR<NativeWindow> Stage::getNativeWindow() const
+{
+	return nativeWindow;
+}
+
+void Stage::setNativeWindow(_NR<NativeWindow> window)
+{
+	nativeWindow = window;
 }
 
 void Stage::AVM1HandleEvent(EventDispatcher* dispatcher, Event* e)

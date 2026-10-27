@@ -48,6 +48,7 @@ class AVM1Object;
 class AVM1Value;
 class Event;
 class LoaderInfo;
+class MovieClip;
 class NativeWindow;
 class Stage3D;
 class SWFMovie;
@@ -123,7 +124,7 @@ private:
 	GcContext gcCtx;
 
 	Mutex avm1ListenerMutex;
-	Mutex avm1DisplayObjectMutex;
+	Mutex avm1ClipMutex;
 	Mutex avm1ScriptMutex;
 	// Keyboard focus object is accessed from the VM thread (AS
 	// code) and the input thread and is protected focusSpinlock
@@ -138,8 +139,8 @@ private:
 	std::vector<_GC<AVM1Object>> avm1ResizeListeners;
 	// double linked list of AVM1 MovieClips currently on Stage that have scripts to execute
 	// this is needed to execute the scripts in the correct order
-	DisplayObject* avm1DisplayObjectFirst;
-	DisplayObject* avm1DisplayObjectLast;
+	MovieClip* firstAVM1Clip;
+	MovieClip* lastAVM1Clip;
 	std::list<AVM1scriptToExecute> avm1ScriptsToExecute;
 	bool hasAVM1Clips;
 	void executeAVM1Scripts(bool implicit);
@@ -190,12 +191,12 @@ public:
 		bool preventAVM1Events = false
 	);
 
-	void checkResetFocusTarget(InteractiveObject& removedtarget);
+	void checkResetFocusTarget(InteractiveObject& removedTarget);
 	void addHiddenObject(DisplayObject& obj);
 	void removeHiddenObject(DisplayObject& obj);
 	void forEachHiddenObject
 	(
-		std::function<void(DisplayObject*)> callback,
+		std::function<void(DisplayObject&)> callback,
 		bool allowInvalid = false
 	);
 
@@ -206,6 +207,8 @@ public:
 	void advanceFrame(bool implicit) override;
 	void initFrame() override;
 	void executeFrameScript() override;
+	DisplayObject* getRoot() { return tryGetChildAt(0); }
+	MovieClip* getRootClip();
 	const SWFMovie& getMovie() const override { return movie; }
 	LoaderInfo* getLoaderInfo() const override { return loaderInfo; }
 	void setLoaderInfo(LoaderInfo* info) { loaderInfo = info; }
@@ -276,11 +279,8 @@ public:
 	void setStageFocusRect(bool flag) { stageFocusRect = flag; }
 	bool getAllowsFullScreen() const { return allowsFullScreen; }
 	void setAllowsFullScreen(bool flag) { allowsFullScreen = flag; }
-	Span<_R<Stage3D>> getStage3Ds() const
-	{
-		return makeSpan(stage3Ds);
-	}
-
+	Span<const _R<Stage3D>> getStage3Ds() const;
+	Span<_R<Stage3D>> getStage3Ds();
 	const RectF& getSoftKeyboardRect() const
 	{
 		return softKeyboardRect;
@@ -301,11 +301,8 @@ public:
 		contentsScaleFactor = scale;
 	}
 
-	_NR<NativeWindow> getNativeWindow() const { return nativeWindow; }
-	void setNativeWindow(_NR<NativeWindow> window)
-	{
-		nativeWindow = window;
-	}
+	_NR<NativeWindow> getNativeWindow() const;
+	void setNativeWindow(_NR<NativeWindow> window);
 	
 	void AVM1HandleEvent(EventDispatcher *dispatcher, Event* e) override;
 	bool addAVM1KeyListener(DisplayObject& obj);
@@ -318,8 +315,8 @@ public:
 	void removeAVM1EventListener(_GC<AVM1Object> obj);
 	void addAVM1ResizeListener(_GC<AVM1Object> obj);
 	bool removeAVM1ResizeListener(_GC<AVM1Object> obj);
-	void AVM1AddDisplayObject(DisplayObject& obj);
-	void AVM1RemoveDisplayObject(DisplayObject& obj);
+	void addAVM1Clip(MovieClip& obj);
+	void removeAVM1Clip(MovieClip& obj);
 	void AVM1AddScriptToExecute(AVM1scriptToExecute& script);
 	void AVM1SetLevelRoot(int32_t level, RootMovieClip& root);
 	void AVM1removeLevelRoot(int32_t level);

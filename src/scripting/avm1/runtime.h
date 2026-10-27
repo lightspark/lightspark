@@ -140,7 +140,7 @@ public:
 	// Add a stack frame, that executes code in a timeline scope.
 	//
 	// This creates a new stack frame.
-	void runStackFrameForAction
+	static void runStackFrameForAction
 	(
 		MovieClip* activeClip,
 		const tiny_string& name,
@@ -159,7 +159,7 @@ public:
 	// Add a stack frame, that executes code in an initializer scope.
 	//
 	// This creates a new stack frame.
-	void runStackFrameForInitAction
+	static void runStackFrameForInitAction
 	(
 		MovieClip* activeClip,
 		const std::vector<uint8_t>& code
@@ -169,7 +169,7 @@ public:
 	// object method, such as an event handler.
 	//
 	// This creates a new stack frame.
-	void runStackFrameForMethod
+	static void runStackFrameForMethod
 	(
 		MovieClip* activeClip,
 		AVM1Object* obj,
@@ -177,7 +177,7 @@ public:
 		const std::vector<AVM1Value>& args
 	);
 
-	void notifySystemListeners
+	static void notifySystemListeners
 	(
 		MovieClip* activeClip,
 		const tiny_string& broadcasterName,

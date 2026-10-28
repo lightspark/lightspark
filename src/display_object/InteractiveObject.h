@@ -64,7 +64,7 @@ public:
 		_obj != nullptr ?
 		Type::Hit :
 		Type::Miss
-	), obj(obj) {}
+	), obj(_obj) {}
 
 	AVM2MouseTarget combineWithParent(const InteractiveObject& parent) const;
 	const Type& getType() const { return type; }

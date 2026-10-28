@@ -314,8 +314,8 @@ InteractiveObject* MovieClip::AVM1getMouseTarget
 		(
 			!requiresButtonMode &&
 			getMouseEnabled() &&
-			child.hitTestShape(globalPoint, flags)
-		) ? this : ret;
+			child.hitTestShape(globalPoint, point, flags)
+		) ? const_cast<MovieClip*>(this) : ret;
 
 		if (ret != nullptr)
 			hitDepth = child.getDepth();
@@ -841,7 +841,7 @@ size_t MovieClip::getBytesTotal() const
 
 size_t MovieClip::getBytesTotalCompressed() const
 {
-	auto compresseMovieSize = movie.getCompressedSize();
+	auto compressedMovieSize = movie.getCompressedSize();
 	if (isRoot())
 		return compressedMovieSize;
 

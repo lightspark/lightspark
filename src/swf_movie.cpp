@@ -105,6 +105,7 @@ url("file:///"),
 loaderURL(_loaderURL),
 encoding(TextEncoding::UTF8),
 compressedSize(0),
+bytesLoaded(0),
 _isMovie(false),
 sandboxType(inferSandboxType(url, header))
 {
@@ -124,6 +125,7 @@ url("file:///"),
 loaderURL(_loaderURL),
 encoding(TextEncoding::UTF8),
 compressedSize(_compressedSize),
+bytesLoaded(0),
 _isMovie(false),
 sandboxType(inferSandboxType(url, header))
 {
@@ -144,6 +146,7 @@ url("file:///"),
 loaderURL(_loaderURL),
 encoding(TextEncoding::UTF8),
 compressedSize(compressedData.getSize()),
+bytesLoaded(0),
 _isMovie(false),
 sandboxType(inferSandboxType(url, header))
 {
@@ -155,6 +158,7 @@ sys(_sys),
 url(_url),
 encoding(TextEncoding::UTF8),
 compressedSize(0),
+bytesLoaded(0),
 _isMovie(false),
 sandboxType(inferSandboxType(_url, header))
 {
@@ -172,6 +176,7 @@ sys(_sys),
 url(_url),
 loaderURL(_loaderURL),
 compressedSize(_data.getSize()),
+bytesLoaded(0),
 _isMovie(true)
 {
 	bytes_buf buf(_data.getData(), _data.getSize());
@@ -190,6 +195,7 @@ header(size),
 url(_url),
 encoding(TextEncoding::UTF8),
 compressedSize(size),
+bytesLoaded(0),
 _isMovie(false),
 sandboxType(inferSandboxType(_url, header))
 {

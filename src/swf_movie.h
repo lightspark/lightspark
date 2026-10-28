@@ -66,6 +66,7 @@ private:
 	std::vector<FlashVarPair> flashVars;
 	TextEncoding encoding;
 	size_t compressedSize;
+	size_t bytesLoaded;
 	bool _isMovie;
 	SandboxType sandboxType;
 
@@ -142,6 +143,7 @@ public:
 	}
 
 	size_t getCompressedSize() const { return compressedSize; }
+	size_t getBytesLoaded() const { return bytesLoaded; }
 	size_t getSize() const { return header.size; }
 	bool isAS3() const { return header.isAS3(); }
 	const Rect<Twips>& getFrameSize() const

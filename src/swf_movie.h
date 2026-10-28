@@ -55,7 +55,7 @@ private:
 	<
 		tiny_string,
 		FontTagRef,
-		CaselessEqual
+		CaselessHash
 	> embeddedFonts;
 	std::map<uint32_t, FontTagRef> embeddedFontsByID;
 	SWFExtHeader header;
@@ -113,11 +113,11 @@ public:
 	SWFMovie(SystemState* _sys, const URLInfo& _url, size_t size);
 	SystemState* getSys() const { return sys; }
 	const SWFHeader& getHeader() const { return header; }
-	uint8_t getVersion() const { return header.getVersion(); }
+	uint8_t getVersion() const { return header.version; }
 	Span<const uint8_t> getData() const { return makeSpan(data); }
 	const TextEncoding& getEncoding() const { return encoding; }
-	const Twips& getWidth() const { return getStageSize().x; }
-	const Twips& getHeight() const { return getStageSize().y; }
+	Twips getWidth() const { return getStageSize().x; }
+	Twips getHeight() const { return getStageSize().y; }
 	const URLInfo& getURL() const { return url; }
 	void setURL(const URLInfo& _url) { url = _url; }
 	Optional<const URLInfo&> getLoaderURL() const
@@ -142,25 +142,22 @@ public:
 	}
 
 	size_t getCompressedSize() const { return compressedSize; }
-	size_t getSize() const { return header.getSize(); }
+	size_t getSize() const { return header.size; }
 	bool isAS3() const { return header.isAS3(); }
-	const Vector2Twips& getStageSize() const
+	const Rect<Twips>& getFrameSize() const
 	{
-		return header.getStageSize();
+		return header.frameSize;
 	}
 
-	uint16_t getTotalFrames() const
+	Vector2Twips getStageSize() const
 	{
-		return header.getTotalFrames();
+		return getFrameSize().size();
 	}
 
-	const Fixed8& getFrameRate() const
-	{
-		return header.getFrameRate();
-	}
-
+	uint16_t getTotalFrames() const { return header.frameCount; }
+	const FIXED8& getFrameRate() const { return header.frameRate; }
 	bool isMovie() const { return _isMovie; }
-	const SandboxType getSandboxType() { return sandboxType; }
+	const SandboxType& getSandboxType() const { return sandboxType; }
 
 	void addToDictionary(DictionaryTag& tag);
 	DictionaryTag* dictionaryLookup(uint32_t id);

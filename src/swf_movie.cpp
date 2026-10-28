@@ -67,7 +67,7 @@ SWFMovie::SandboxType SWFMovie::inferSandboxType
 		return SandboxType::REMOTE;
 	return
 	(
-		header.useNetworkSandbox() ?
+		header.useNetwork() ?
 		SandboxType::LOCAL_WITH_NETWORK :
 		SandboxType::LOCAL_WITH_FILE
 	);

@@ -39,7 +39,7 @@ private:
 	ArrayType data;
 public:
 	template<typename... Args, EnableIf<sizeof...(Args) == 16, bool> = false>
-	constexpr Matrix3D(Args&&... args) : data({ args... }) {}
+	constexpr Matrix3D(Args&&... args) : data({ number_t(args)... }) {}
 	constexpr Matrix3D(const ArrayType& _data) : data(_data) {}
 	constexpr Matrix3D(const MATRIX& mtx) : data
 	({

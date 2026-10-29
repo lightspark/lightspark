@@ -191,6 +191,17 @@ void DisplayObject::requestInvalidationIncludingChildren(InvalidateQueue* q)
 		masker->requestInvalidationIncludingChildren(q);
 }
 
+Transform2D DisplayObject::getTransform(bool applyMatrix) const
+{
+	return Transform2D
+	(
+		applyMatrix ? matrix : MATRIX(),
+		colorTransform,
+		blendMode,
+		perspectiveProjection
+	);
+}
+
 void DisplayObject::setMatrix(const MATRIX& mtx)
 {
 	Locker locker(spinlock);
@@ -1110,18 +1121,6 @@ void DisplayObject::setNeedsTextureRecalculation(bool skippable)
 	if (!cachedSurface->isChunkOwner)
 		cachedSurface->tex = nullptr;
 	cachedSurface->isChunkOwner = true;
-}
-
-string DisplayObject::toDebugString() const
-{
-	std::string res = EventDispatcher::toDebugString();
-	res += "tag=";
-	char buf[100];
-	sprintf(buf,"%u %s pa=%p",getTagID(),legacy ? "legacy":"",getParent());
-	res += buf;
-	if (onStage)
-		res += " onstage";
-	return res;
 }
 
 IDrawable* DisplayObject::getFilterDrawable(bool smoothing)

@@ -73,6 +73,7 @@ class Shape;
 class SimpleButton;
 class Stage;
 class TextField;
+struct Transform2D;
 class Video;
 
 // Determines how hit testing is performed.
@@ -330,7 +331,7 @@ public:
 	void setDepth(uint16_t _depth) { depth = _depth; }
 	uint16_t getPlaceFrame() const { return placeFrame; }
 	void setPlaceFrame(uint16_t frame) { placeFrame = frame; }
-	Transform getTransform(bool applyMatrix = true) const;
+	Transform2D getTransform(bool applyMatrix = true) const;
 	const MATRIX& getMatrix() const { return matrix; }
 	void setMatrix(const MATRIX& mtx);
 	const ColorTransform& getColorTransform() const { return colorTransform; }

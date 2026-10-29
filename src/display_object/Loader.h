@@ -27,6 +27,7 @@
 #include "display_object/DisplayObjectContainer.h"
 #include "display_object/InteractiveObject.h"
 #include "gc/ptr.h"
+#include "interfaces/backends/netutils.h"
 #include "smartrefs.h"
 #include "utils/span.h"
 

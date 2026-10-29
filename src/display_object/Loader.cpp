@@ -27,6 +27,7 @@
 #include "scripting/avm1/toplevel/MovieClipLoader.h"
 #include "scripting/class.h"
 #include "scripting/flash/display/LoaderInfo.h"
+#include "scripting/flash/display/flashdisplay.h"
 #include "scripting/flash/events/flashevents.h"
 #include "scripting/flash/system/ApplicationDomain.h"
 #include "scripting/flash/system/flashsystem.h"
@@ -181,7 +182,7 @@ void LoaderThread::execute()
 		//Acquire the lock to ensure consistency in threadAbort
 		Locker l(downloaderLock);
 		if (downloader != nullptr)
-			loaderInfo.getSys()->downloadManager->destroy(downloader);
+			loader.getSys()->downloadManager->destroy(downloader);
 		downloader = nullptr;
 	}
 
@@ -216,11 +217,11 @@ void LoaderThread::jobFence()
 	auto vm = getVm(loader.getSys());
 	if (vm != nullptr && data.isAVM2())
 	{
-		auto& data = static_cast<ASLoaderData&>(data);
+		auto& _data = static_cast<ASLoaderData&>(data);
 		auto obj = loader.toASObject();
 		if (!obj.isNull())
 			vm->addDeletableObject(obj.getPtr());
-		vm->addDeletableObject(data.getLoaderInfo());
+		vm->addDeletableObject(_data.getLoaderInfo().getPtr());
 	}
 	DownloaderThreadBase::jobFence();
 }
@@ -694,7 +695,7 @@ void Loader::load(const URLRequest& req, LoaderData& data)
 		{
 			onSecError
 			(
-				loaderData,
+				data,
 				"SecurityError: "
 				"connection to domain not allowed by "
 				"securityManager"
@@ -956,7 +957,7 @@ void Loader::setContent(LoaderData& loaderData, DisplayObject& obj)
 			return &obj;
 		}
 
-		auto& data = static_cast<ASLoaderData&>(data);
+		auto& data = static_cast<ASLoaderData&>(loaderData);
 		auto loaderInfo = data.getLoaderInfo();
 		auto wrk = loaderInfo->getInstanceWorker();
 		auto m = Class<AVM1Movie>::getInstanceS(wrk);
@@ -980,7 +981,7 @@ void Loader::setContent(LoaderData& loaderData, DisplayObject& obj)
 		{
 			auto target = data.getTarget();
 			auto& act = data.getAct();
-			const auto& targetClip = target->resolveRef(act)->second;
+			auto& targetClip = target->resolveRef(act)->second;
 			// _addChild may cause AS code to run, release locks beforehand.
 			obj.setX(targetClip.getX());
 			obj.setY(targetClip.getY());
@@ -993,17 +994,21 @@ void Loader::setContent(LoaderData& loaderData, DisplayObject& obj)
 				return;
 
 			auto parent = targetClip.getParent();
+			auto _parent = parent->as<DisplayObjectContainer>();
+			if (_parent == nullptr)
+				return;
+
 			auto depth = targetClip.getDepth();
 			auto _targetClip = targetClip.as<DisplayObjectContainer>();
 
 			if (_targetClip != nullptr)
-				_targetClip->removeAllChildren(true, true);
+				_targetClip->removeAllChildren(true);
 
 			if (parent->is<Stage>() && !target->hasLevel())
-				parent->removeChild(targetClip);
+				_parent->removeChild(targetClip);
 			else
-				parent->deleteChildAt(depth, false);
-			parent->insertChildAt(depth, obj, false, false);
+				_parent->deleteChildAt(depth, false);
+			_parent->insertChildAt(depth, obj, false, false);
 		},
 		[&](const auto&) { addChildAt(*content, 0); }
 	));

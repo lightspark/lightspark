@@ -353,7 +353,7 @@ public:
 	// if `_[xy]scale`, or `_rotation` are accessed.
 	void cacheScaleAndRotation();
 
-	number_t getRotaion() const;
+	number_t getRotation() const;
 	void setRotation(number_t angle);
 	number_t getScaleX() const;
 	void setScaleX(number_t val);

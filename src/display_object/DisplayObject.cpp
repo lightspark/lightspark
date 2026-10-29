@@ -630,6 +630,12 @@ void DisplayObject::cacheScaleAndRotation()
 	skew = rotationY - rotationX;
 }
 
+number_t DisplayObject::getRotation() const
+{
+	cacheScaleAndRotation();
+	return rotation;
+}
+
 void DisplayObject::setRotation(number_t angle)
 {
 	if (rotation == angle)
@@ -659,6 +665,12 @@ void DisplayObject::setRotation(number_t angle)
 	geometryChanged();
 	if (isOnStage())
 		requestInvalidation(sys);
+}
+
+number_t DisplayObject::getScaleX() const
+{
+	cacheScaleAndRotation();
+	return scale.x;
 }
 
 void DisplayObject::setScaleX(number_t val)
@@ -692,6 +704,12 @@ void DisplayObject::setScaleX(number_t val)
 	setFlag(Flags::HasChanged, true);
 	geometryChanged();
 	markAsChanged();
+}
+
+number_t DisplayObject::getScaleY() const
+{
+	cacheScaleAndRotation();
+	return scale.y;
 }
 
 void DisplayObject::setScaleY(number_t val)

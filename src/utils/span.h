@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -401,6 +401,24 @@ public:
 		};
 	}
 
+	template<size_t offset, size_t M = dynExtent>
+	constexpr auto trySubSpan() const
+	{
+		bool inRange = offset <= getSize() &&
+		(
+			M == dynExtent ||
+			(offset + M) <= getSize()
+		);
+
+		if (!inRange)
+			return { getData(), SizeType(0) };
+		return
+		{
+			getData() + offset,
+			M != dynExtent ? M : getSize() - offset
+		};
+	}
+
 	constexpr Span<T, dynExtent> getFirst(SizeType size) const
 	{
 		EXPECT(std::range_error, size <= getSize());
@@ -424,6 +442,27 @@ public:
 			size == dynExtent ||
 			(offset + size) <= getSize()
 		));
+		return
+		{
+			getData() + offset,
+			size != dynExtent ? size : getSize() - offset
+		};
+	}
+
+	constexpr Span<T, dynExtent> trySubSpan
+	(
+		SizeType offset,
+		SizeType size = dynExtent
+	) const
+	{
+		bool inRange = offset <= getSize() &&
+		(
+			size == dynExtent ||
+			(offset + size) <= getSize()
+		);
+
+		if (!inRange)
+			return { getData(), SizeType(0) };
 		return
 		{
 			getData() + offset,

@@ -57,7 +57,7 @@ bool Stage::renderStage3D()
 			!ctx3D.isNull() &&
 			ctx3D->backBufferHeight &&
 			ctx3D->backBufferWidth &&
-			ctx3D->visible
+			stage3D->visible
 		);
 
 		if (canRender)
@@ -135,7 +135,7 @@ stageFocusRect(false),
 allowsFullScreen(false),
 contentsScaleFactor(1)
 {
-	auto wrk = sys->getInstanceWorker();
+	auto wrk = sys->worker;
 
 	// according to specs, Desktop computers usually have 4 Stage3D objects available
 	stage3Ds.reserve(4);

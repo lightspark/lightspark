@@ -39,6 +39,7 @@ namespace lightspark
 {
 
 class tiny_string;
+struct BitmapContainerRenderData;
 class DisplayObject;
 class MovieClip;
 class Filter;
@@ -48,7 +49,7 @@ class Optional;
 class RenderContext;
 class SWFMovie;
 class Stage;
-enum VMCreator;
+enum class VMCreator;
 
 class DisplayObjectContainer
 {

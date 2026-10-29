@@ -63,8 +63,9 @@ class Optional;
 class RenderContext;
 class SWFMovie;
 struct Scene;
+class SoundInstance;
 class Stage;
-enum VMCreator;
+enum class VMCreator;
 
 class MovieClip :
 public InteractiveObject,

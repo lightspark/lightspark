@@ -641,6 +641,7 @@ public:
 	bool hasFilters() const { return !filters.empty(); }
 	void requestInvalidationFilterParent(InvalidateQueue* q = nullptr);
 	virtual void requestInvalidationIncludingChildren(InvalidateQueue* q);
+	IDrawable* getFilterDrawable(bool smoothing);
 	uint16_t getParentDepth() const;
 	uint16_t findParentDepth(DisplayObject* d) const;
 	DisplayObject* getAncestor(uint16_t depth) const;

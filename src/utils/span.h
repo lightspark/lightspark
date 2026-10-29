@@ -389,9 +389,9 @@ public:
 	template<size_t offset, size_t M = dynExtent>
 	constexpr auto subSpan() const
 	{
-		EXPECT(std::range_error,
+		EXPECT(std::range_error, offset <= getSize() &&
 		(
-			offset <= getSize() ||
+			M == dynExtent ||
 			(offset + M) <= getSize()
 		));
 		return
@@ -419,7 +419,7 @@ public:
 		SizeType size = dynExtent
 	) const
 	{
-		EXPECT(std::range_error, size <= getSize() &&
+		EXPECT(std::range_error, offset <= getSize() &&
 		(
 			size == dynExtent ||
 			(offset + size) <= getSize()

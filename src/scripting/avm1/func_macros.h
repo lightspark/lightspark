@@ -20,6 +20,8 @@
 #ifndef SCRIPTING_AVM1_FUNC_MACROS_H
 #define SCRIPTING_AVM1_FUNC_MACROS_H 1
 
+#include "utils/constexpr_lambda.h"
+
 #define AVM1_GETTER_TYPE_ARGS(type) \
 	AVM1Activation& act, \
 	const GcPtr<type>& _this
@@ -71,40 +73,40 @@
 #define AVM1_FUNCTION_BODY(class, name, ...) \
 	AVM1_FUNCTION_TYPE_BODY(AVM1Object, class, name, ##__VA_ARGS__)
 
-#define AVM1_TYPE_GETTER(type, func) +[](AVM1_FUNCTION_ARGS) \
+#define AVM1_TYPE_GETTER(type, func) CONSTEXPR_LAMBDA((AVM1_FUNCTION_ARGS) \
 { \
 	if (!_this->is<type>()) \
 		return AVM1Value::undefinedVal; \
 	return o(get##func)(act, _MGC(_this->as<type>())); \
-}
+})
 
-#define AVM1_TYPE_SETTER(type, func) +[](AVM1_FUNCTION_ARGS) \
+#define AVM1_TYPE_SETTER(type, func) CONSTEXPR_LAMBDA((AVM1_FUNCTION_ARGS) \
 { \
 	if (!_this->is<type>()) \
 		return AVM1Value::undefinedVal; \
 	auto value = !args.empty() ? args[0] : AVM1Value::undefinedVal; \
 	o(set##func)(act, _MGC(_this->as<type>()), value); \
 	return AVM1Value::undefinedVal; \
-}
+})
 
-#define AVM1_TYPE_FUNC(type, func) +[](AVM1_FUNCTION_ARGS) \
+#define AVM1_TYPE_FUNC(type, func) CONSTEXPR_LAMBDA((AVM1_FUNCTION_ARGS) \
 { \
 	if (!_this->is<type>()) \
 		return AVM1Value::undefinedVal; \
 	return o(func)(act, _MGC(_this->as<type>()), args); \
-}
+})
 
-#define AVM1_GETTER(func) +[](AVM1_FUNCTION_ARGS) \
+#define AVM1_GETTER(func) CONSTEXPR_LAMBDA((AVM1_FUNCTION_ARGS) \
 { \
 	return o(get##func)(act, _this); \
-}
+})
 
-#define AVM1_SETTER(func) +[](AVM1_FUNCTION_ARGS) \
+#define AVM1_SETTER(func) CONSTEXPR_LAMBDA((AVM1_FUNCTION_ARGS) \
 { \
 	auto value = !args.empty() ? args[0] : AVM1Value::undefinedVal; \
 	o(set##func)(act, _this, value); \
 	return AVM1Value::undefinedVal; \
-}
+})
 
 #define AVM1_FUNCTION_TYPE_PROTO(type, name, ...) \
 	AVM1Decl(#name, AVM1_TYPE_FUNC(type, name), ##__VA_ARGS__)

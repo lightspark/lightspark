@@ -457,7 +457,7 @@ constexpr auto protoFlags =
 
 #define o(func) AVM1FunctionObject::func
 
-static auto protoDecls =
+static constexpr auto protoDecls =
 {
 	AVM1_FUNCTION_TYPE_PROTO(AVM1FunctionObject, call, protoFlags),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1FunctionObject, apply, protoFlags)

@@ -51,37 +51,39 @@ fullPath(path)
 
 AVM1MovieClipRef::AVM1MovieClipRef
 (
-	AVM1Activation& activation,
-	const GcPtr<AVM1DisplayObject>& _dispObj
-) : GcResource(activation.getGcCtx())
+	AVM1Activation& act,
+	const _GC<AVM1DisplayObject>& _dispObj
+) : GcResource(act.getGcCtx())
 {
 	const auto& dispObj = _dispObj->getDispObj();
 	bool isClip = dispObj.is<MovieClip>();
-	if (!isClip && activation.getSwfVersion() > 5)
+	if (!isClip && act.getSwfVersion() > 5)
 		throw RunTimeException("Invalid MovieClipRef");
 
-	const auto& obj = isClip ? dispObj : handleSWF5Refs
-	(
-		activation,
-		dispObj
-	);
+	const auto& obj = isClip ? dispObj : handleSWF5Refs(act, dispObj);
 	path = AVM1MovieClipPath(obj.getPath());
-	cachedDispObj = obj.toAVM1Object(activation);
+	cachedDispObj = _MNGC(obj.toAVM1Object(act)->as<AVM1DisplayObject>());
 }
 
 const DisplayObject& AVM1MovieClipRef::handleSWF5Refs
 (
-	AVM1Activation& activation,
+	AVM1Activation& act,
 	const DisplayObject& dispObj
 )
 {
-	if (activation.getSwfVersion() > 5)
+	if (act.getSwfVersion() > 5)
 		return dispObj;
 
 	// NOTE: In SWF 5, paths resolve to the first `MovieClip` parent, if
 	// the target isn't a `MovieClip`.
-	auto obj = dispObj.as<MovieClip>();
-	for (; obj != nullptr; obj = obj->getAVM1Parent()->as<MovieClip>());
+	auto obj = &dispObj;
+	for
+	(
+		;
+		obj != nullptr && !obj->is<MovieClip>();
+		obj = obj->getAVM1Parent()
+	);
+
 	if (obj == nullptr)
 	{
 		throw RunTimeException
@@ -98,8 +100,17 @@ using ResolveRefType = AVM1MovieClipRef::ResolveRefType;
 
 ResolveRefType AVM1MovieClipRef::resolveRef(AVM1Activation& act) const
 {
+	using PairType = ResolveRefType::ValueType;
+
 	// Check if we've got a cache that we can use.
-	if (!cachedDispObj.isNull() && !cachedDispObj->isAVM1Removed())
+	auto _cachedDispObj =
+	(
+		!cachedDispObj.isNull() ?
+		&cachedDispObj->getDispObj() :
+		nullptr
+	);
+
+	if (_cachedDispObj != nullptr && !_cachedDispObj->isAVM1Removed())
 	{
 		// NOTE: There's a bug here, but this *is* how it works in Flash
 		// Player:
@@ -110,7 +121,7 @@ ResolveRefType AVM1MovieClipRef::resolveRef(AVM1Activation& act) const
 		// object (the modified path).
 		// Basically, changes to `_name` are reverted after the clip is
 		// recreated.
-		return std::make_pair(true, handleSWF5Refs(act, cachedDispObj));
+		return PairType(true, handleSWF5Refs(act, *_cachedDispObj));
 	}
 
 	// We missed the cache, fallback to the slow path.
@@ -134,24 +145,24 @@ ResolveRefType AVM1MovieClipRef::resolveRef(AVM1Activation& act) const
 	// we don't want to try, and find `123.child`!
 
 	// Get the level.
-	auto start = act.getOrCreateLevel(path.getLevel());
+	auto start = &act.getOrCreateLevel(path.getLevel());
 
 	// Keep traversing the path, to find the target `DisplayObject`.
 	for (const auto& part : path.getPathSegments())
 	{
-		if (!start.isNull() || !start->is<DisplayObjectContainer>())
+		if (start == nullptr || !start->is<DisplayObjectContainer>())
 			continue;
 		auto cont = start->as<DisplayObjectContainer>();
 		start = cont->getChildByName(part, act.isCaseSensitive());
 	}
 
-	if (start.isNull())
+	if (start == nullptr)
 		return {};
 	
-	return std::make_pair(false, handleSWF5Refs(act, start));
+	return PairType(false, handleSWF5Refs(act, *start));
 }
 
-NullableGcPtr<AVM1Object> AVM1MovieClipRef::toObject(AVM1Activation& act) const
+_NGC<AVM1Object> AVM1MovieClipRef::toObject(AVM1Activation& act) const
 {
 	auto ret = resolveRef(act);
 	if (!ret.hasValue())
@@ -159,9 +170,9 @@ NullableGcPtr<AVM1Object> AVM1MovieClipRef::toObject(AVM1Activation& act) const
 	return ret->second.toAVM1Object(act);
 }
 
-tiny_string AVM1MovieClipRef::toString(AVM1Activation& activation) const
+tiny_string AVM1MovieClipRef::toString(AVM1Activation& act) const
 {
-	return resolveRef(activation).transformOr
+	return resolveRef(act).transformOr
 	(
 		// Couldn't resolve the reference.
 		tiny_string(),

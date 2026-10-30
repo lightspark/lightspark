@@ -419,7 +419,7 @@ number_t DisplayObject::getScaleFactor() const
 	return 1.0;
 }
 
-tiny_string DisplayObject::getPath(bool dotNotation)
+tiny_string DisplayObject::getPath(bool dotNotation) const
 {
 	if (parent == nullptr)
 	{

@@ -681,7 +681,7 @@ public:
 	// used by MorphShapes and embedded video
 	virtual void checkRatio(uint16_t ratio, bool inskipping) {}
 
-	tiny_string getPath(bool dotNotation = true);
+	tiny_string getPath(bool dotNotation = true) const;
 	virtual void afterTimelineCreation() {}
 	virtual void afterTimelineDeletion(bool inskipping) {}
 	virtual uint32_t getTagID() const { return UINT32_MAX; }

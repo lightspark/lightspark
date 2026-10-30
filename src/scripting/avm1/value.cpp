@@ -890,31 +890,33 @@ namespace lightspark
 
 std::ostream& operator<<(std::ostream& s, const AVM1Value& val)
 {
-	using T = std::ostream;
-	return visit(makeVisitor
+	using T = std::reference_wrapper<std::ostream>;
+	if (val.isInvalid())
+		return s << "invalid";
+	return val.visit(makeVisitor
 	(
-		[&](const UndefinedVal&) -> T& { return s << "undefined"; },
-		[&](const NullVal&) -> T& { return s << "null"; },
-		[&](bool _bool) -> T& { return s << std::boolalpha << _bool; },
-		[&](number_t num) -> T& { return s << num; },
+		[&](const UndefinedVal&) -> T { return s << "undefined"; },
+		[&](const NullVal&) -> T { return s << "null"; },
+		[&](bool _bool) -> T { return s << std::boolalpha << _bool; },
+		[&](number_t num) -> T { return s << num; },
 		#ifdef USE_STRING_ID
-		[&](uint32_t str) -> T&
+		[&](uint32_t str) -> T
 		{
 			auto sys = getSys();
 			return s << sys->getStringFromUniqueId(str))
 		},
 		#else
-		[&](const tiny_string& str) -> T& { return s << str; },
+		[&](const tiny_string& str) -> T { return s << str; },
 		#endif
-		[&](const _GC<AVM1Object> obj) -> T&
+		[&](const _GC<AVM1Object> obj) -> T
 		{
 			return s << obj->toDebugString();
 		},
-		[&](const _GC<AVM1MovieClipRef>& clip) -> T&
+		[&](const _GC<AVM1MovieClipRef>& clip) -> T
 		{
 			return s << clip->getPath();
 		}
-	));
+	)).get();
 }
 
 std::ostream& operator<<(std::ostream& s, const UndefinedVal&)

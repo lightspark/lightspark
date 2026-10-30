@@ -47,6 +47,7 @@ class Optional;
 using number_t = double;
 
 // Used by `visit()`.
+struct InvalidVal {};
 struct UndefinedVal {};
 struct NullVal {};
 
@@ -57,6 +58,7 @@ class AVM1Value
 public:
 	enum class Type
 	{
+		Invalid,
 		Undefined,
 		Null,
 		Bool,
@@ -87,6 +89,7 @@ private:
 		_GC<AVM1MovieClipRef> clip;
 	};
 public:
+	AVM1Value() : type(Type::Invalid) {}
 	AVM1Value(const AVM1Value& other);
 	AVM1Value(const Type& _type) : type(_type)
 	{
@@ -112,6 +115,8 @@ public:
 	AVM1Value& operator=(const AVM1Value& other);
 
 	bool operator==(const AVM1Value& other) const;
+	bool isInvalid() const { return type == Type::Invalid; }
+	bool isValid() const { return type != Type::Invalid; }
 	bool isNull() const { return type == Type::Null; }
 	bool isUndefined() const { return type == Type::Undefined; }
 	bool isNullOrUndefined() const { return isNull() || isUndefined(); }

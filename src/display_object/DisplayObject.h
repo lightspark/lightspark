@@ -755,6 +755,7 @@ public:
 	virtual _NGC<AVM1Object> tryToAVM1Object() const { return NullGc; }
 	AVM1Value toAVM1ValueOrUndef() const;
 	_GC<AVM1Object> toAVM1Object(GcContext& ctx) const;
+	_GC<AVM1Object> toAVM1Object(AVM1Activation& act) const;
 
 	virtual _NR<ASObject> toASObject() const { return NullRef; }
 	asAtom toASAtomOrNull() const;

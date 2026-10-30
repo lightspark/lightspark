@@ -1389,7 +1389,12 @@ _GC<AVM1Object> DisplayObject::toAVM1Object(GcContext& ctx) const
 	auto obj = tryToAVM1Object();
 	if (!obj.isNull())
 		return obj;
-	return NEW_GC_PTR(ctx, AVM1Object(ctx, NullRef));
+	return NEW_GC_PTR(ctx, AVM1Object(ctx, NullGc));
+}
+
+_GC<AVM1Object> DisplayObject::toAVM1Object(AVM1Activation& act) const
+{
+	return toAVM1Object(act.getGcCtx());
 }
 
 

@@ -112,6 +112,9 @@ public:
 	AVM1Value& operator=(const AVM1Value& other);
 
 	bool operator==(const AVM1Value& other) const;
+	bool isNull() const { return type == Type::Null; }
+	bool isUndefined() const { return type == Type::Undefined; }
+	bool isNullOrUndefined() const { return isNull() || isUndefined(); }
 
 	// Returns `true`, if the given value is a primitive value.
 	//

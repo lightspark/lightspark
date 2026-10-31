@@ -198,6 +198,8 @@ public:
 	// This calls `valueOf()`, and will do any necessary conversions.
 	uint32_t toUInt32(AVM1Activation& activation) const;
 
+	int8_t toInt8(AVM1Activation& activation) const;
+
 	// Convert a `Number` to an `int16_t`, based on the ECMA-262 spec
 	// for `ToInt16`.
 	// The value is truncated in the range -2^15 - 2^15.

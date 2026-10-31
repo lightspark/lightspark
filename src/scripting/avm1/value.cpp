@@ -437,6 +437,11 @@ uint32_t AVM1Value::toUInt32(AVM1Activation& activation) const
 	return toInt<uint32_t>(*this, activation);
 }
 
+int8_t AVM1Value::toInt8(AVM1Activation& activation) const
+{
+	return toInt<int8_t>(*this, activation);
+}
+
 int16_t AVM1Value::toInt16(AVM1Activation& activation) const
 {
 	return toInt<int16_t>(*this, activation);

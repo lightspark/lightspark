@@ -131,11 +131,11 @@ class AVM1ArgConverter<_NGC<T>, void>
 public:
 	TO_VALUE_DECL(_NGC<T>)
 	{
-		return !value.isNullOrUndefined() &&
-		(
-			!isStrict ||
-			!value.isPrimitive()
-		) ? value.toObject(act)->as<T>() : NullGc;
+		if (value.isNullOrUndefined())
+			return NullGc;
+		if (isStrict && value.isPrimitive())
+			return NullGc;
+		return value.toObject(act)->as<T>();
 	}
 
 	GET_DEFAULT_VALUE_DECL(_NGC<T>)
@@ -150,11 +150,11 @@ class AVM1ArgConverter<_NGC<AVM1Object>, void>
 public:
 	TO_VALUE_DECL(_NGC<AVM1Object>)
 	{
-		return !value.isNullOrUndefined() &&
-		(
-			!isStrict ||
-			!value.isPrimitive()
-		) ? value.toObject(act) : NullGc;
+		if (value.isNullOrUndefined())
+			return NullGc;
+		if (isStrict && value.isPrimitive())
+			return NullGc;
+		return value.toObject(act);
 	}
 
 	GET_DEFAULT_VALUE_DECL(_NGC<AVM1Object>)
@@ -165,17 +165,17 @@ public:
 
 TRY_TO_VALUE_BODY(_GC<AVM1Object>)
 {
-	return !value.isNullOrUndefined() &&
-	(
-		!isStrict ||
-		!value.isPrimitive()
-	) ? value.toObject(act).asOpt() : nullOpt;
+	if (value.isNullOrUndefined())
+		return {};
+	if (isStrict && value.isPrimitive())
+		return {};
+	return value.toObject(act).asOpt();
 }
 
 GET_DEFAULT_VALUE_BODY(_GC<AVM1Object>)
 {
 	auto& ctx = act.getGcCtx();
-	return NEW_GC_PTR(ctx, AVM1Object(ctx, NullRef));
+	return NEW_GC_PTR(ctx, AVM1Object(ctx, NullGc));
 }
 
 template<typename T>
@@ -613,7 +613,11 @@ public:
 	template<typename T, EnableIf<IsOptional<T>::value, bool> = false>
 	Optional<typename T::ValueType> unpackIfDefined()
 	{
-		return tryUnpackIfDefined<T::ValueType>(func);
+		using ValType = typename T::ValueType;
+		return tryUnpackIf<ValType>([&](const AVM1Value& value)
+		{
+			return !value.is<UndefinedVal>();
+		});
 	}
 
 	template<typename T, EnableIf<IsOptional<T>::value, bool> = false>

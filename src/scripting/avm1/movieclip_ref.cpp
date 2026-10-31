@@ -51,6 +51,14 @@ fullPath(path)
 
 AVM1MovieClipRef::AVM1MovieClipRef
 (
+	GcContext& ctx,
+	const tiny_string& _path
+) : GcResource(ctx), path(_path), allowCaching(false)
+{
+}
+
+AVM1MovieClipRef::AVM1MovieClipRef
+(
 	AVM1Activation& act,
 	const _GC<AVM1DisplayObject>& _dispObj,
 	bool _allowCaching

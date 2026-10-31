@@ -88,6 +88,7 @@ private:
 	mutable WeakGcPtr<AVM1DisplayObject> cachedDispObj;
 	bool allowCaching;
 public:
+	AVM1MovieClipRef(GcContext& ctx, const tiny_string& _path);
 	AVM1MovieClipRef
 	(
 		AVM1Activation& act,

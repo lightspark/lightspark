@@ -86,11 +86,13 @@ private:
 	// to the target object being removed, and recreated, causing us to
 	// fallback to the slow path resolution.
 	mutable WeakGcPtr<AVM1DisplayObject> cachedDispObj;
+	bool allowCaching;
 public:
 	AVM1MovieClipRef
 	(
 		AVM1Activation& act,
-		const _GC<AVM1DisplayObject>& dispObj
+		const _GC<AVM1DisplayObject>& dispObj,
+		bool _allowCaching = true
 	);
 
 	// Handle the logic of SWF 5 `DisplayObject`s.

@@ -52,8 +52,9 @@ fullPath(path)
 AVM1MovieClipRef::AVM1MovieClipRef
 (
 	AVM1Activation& act,
-	const _GC<AVM1DisplayObject>& _dispObj
-) : GcResource(act.getGcCtx())
+	const _GC<AVM1DisplayObject>& _dispObj,
+	bool _allowCaching
+) : GcResource(act.getGcCtx()), allowCaching(_allowCaching)
 {
 	const auto& dispObj = _dispObj->getDispObj();
 	bool isClip = dispObj.is<MovieClip>();
@@ -110,7 +111,12 @@ ResolveRefType AVM1MovieClipRef::resolveRef(AVM1Activation& act) const
 		nullptr
 	);
 
-	if (_cachedDispObj != nullptr && !_cachedDispObj->isAVM1Removed())
+	if
+	(
+		allowCaching &&
+		_cachedDispObj != nullptr &&
+		!_cachedDispObj->isAVM1Removed()
+	)
 	{
 		// NOTE: There's a bug here, but this *is* how it works in Flash
 		// Player:

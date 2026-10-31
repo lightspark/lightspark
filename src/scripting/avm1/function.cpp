@@ -168,11 +168,11 @@ void AVM1Function::loadRoot(AVM1Activation& activation, uint8_t& preloadReg) con
 	if (!(flags & AVM1FuncFlags::PreloadRoot))
 		return;
 
-	auto baseClip = activation.getBaseClip();
+	auto& baseClip = activation.getBaseClip();
 	activation.setLocalReg
 	(
 		preloadReg++,
-		baseClip.getAVM1Root()->asAVM1Object(activation)
+		baseClip.getAVM1Root().toAVM1Object(activation)
 	);
 }
 
@@ -192,7 +192,7 @@ void AVM1Function::loadParent(AVM1Activation& activation, uint8_t& preloadReg) c
 	activation.setLocalReg
 	(
 		preloadReg++,
-		parent->asAVM1Object(activation)
+		parent->toAVM1Object(activation)
 	);
 }
 
@@ -228,7 +228,7 @@ AVM1Value AVM1Function::exec
 	bool isClosure = activation.getSwfVersion() >= 6;
 	auto& thisDispObj = *thisObj.asOpt().transformOr
 	(
-		activation.getTargetOrRootClip().getPtr(),
+		&activation.getTargetOrRootClip(),
 		[](const AVM1Object& _this)
 		{
 			return _this.as<DisplayObject>();
@@ -285,7 +285,7 @@ AVM1Value AVM1Function::exec
 	AVM1Activation frame
 	(
 		ctx,
-		activation.getId().makeFunctionID
+		activation.getId().makeFuncID
 		(
 			name,
 			reason,
@@ -329,7 +329,10 @@ AVM1Value AVM1Function::exec
 			frame.forceDefineLocal(arg.name, value);
 	}
 
-	return frame.runActions(makeSpan(data));
+	return frame.runActions(makeSpan(data)).valueOr
+	(
+		AVM1Value::undefinedVal
+	);
 }
 
 AVM1_FUNCTION_BODY(AVM1NativeFunction, emptyFunc)

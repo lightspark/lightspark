@@ -126,7 +126,7 @@ public:
 	}
 
 	// Replaces the target/timeline scope with another object.
-	void setTargetScope(const GcPtr<AVM1DisplayObject>& clip);
+	void setTargetScope(const GcPtr<AVM1Object>& clip);
 
 	// Returns the parent scope.
 	const NullableGcPtr<AVM1Scope>& getParentScope() const { return parent; }

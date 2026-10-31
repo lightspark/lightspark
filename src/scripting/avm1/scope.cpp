@@ -83,7 +83,7 @@ AVM1Scope::AVM1Scope
 {
 }
 
-void AVM1Scope::setTargetScope(const GcPtr<AVM1DisplayObject>& clip)
+void AVM1Scope::setTargetScope(const GcPtr<AVM1Object>& clip)
 {
 	if (isTargetScope())
 		values = clip;

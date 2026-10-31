@@ -157,7 +157,7 @@ private:
 	// Run a single action from a given index.
 	Optional<AVM1Value> doAction
 	(
-		const Span<uint8_t>& code,
+		Span<const uint8_t> code,
 		size_t& idx,
 		bool& isImplicit
 	);
@@ -182,12 +182,12 @@ private:
 	bool actionCallFunction();
 	bool actionCallMethod();
 	void actionCastOp();
-	void actionConstantPool(const Span<uint8_t>& code, size_t& idx);
+	void actionConstantPool(Span<const uint8_t> code, size_t& idx);
 
 	void actionDecrement();
 	void actionDefineFunction
 	(
-		const Span<uint8_t>& code,
+		Span<const uint8_t> code,
 		size_t& idx,
 		size_t actionLen,
 		bool isVer2 = false
@@ -209,20 +209,20 @@ private:
 	void actionGetProperty();
 	void actionGetTime();
 	void actionGetVariable();
-	void actionGetURL(const Span<uint8_t>& code, size_t& idx);
-	void actionGetURL2(const Span<uint8_t>& code, size_t& idx);
-	void actionGotoFrame(const Span<uint8_t>& code, size_t& idx);
-	void actionGotoFrame2(const Span<uint8_t>& code, size_t& idx);
-	void actionGotoLabel(const Span<uint8_t>& code, size_t& idx);
+	void actionGetURL(Span<const uint8_t> code, size_t& idx);
+	void actionGetURL2(Span<const uint8_t> code, size_t& idx);
+	void actionGotoFrame(Span<const uint8_t> code, size_t& idx);
+	void actionGotoFrame2(Span<const uint8_t> code, size_t& idx);
+	void actionGotoLabel(Span<const uint8_t> code, size_t& idx);
 
-	void actionIf(const Span<uint8_t>& code, size_t& idx);
+	void actionIf(Span<const uint8_t> code, size_t& idx);
 	void actionIncrement();
 	void actionInitArray();
 	void actionInitObject();
 	void actionImplementsOp();
 	void actionInstanceOf();
 
-	void actionJump(const Span<uint8_t>& code, size_t& idx);
+	void actionJump(Span<const uint8_t> code, size_t& idx);
 
 	void actionLess();
 	void actionLess2();
@@ -248,7 +248,7 @@ private:
 	void actionPop();
 	void actionPush
 	(
-		const Span<uint8_t>& code,
+		Span<const uint8_t> code,
 		size_t& idx,
 		size_t actionLen
 	);
@@ -262,13 +262,13 @@ private:
 	void actionSetProperty();
 	void actionSetVariable();
 	void actionStrictEquals();
-	void actionSetTarget(const Span<uint8_t>& code, size_t& idx);
+	void actionSetTarget(Span<const uint8_t> code, size_t& idx);
 	void actionSetTarget2();
 	void actionStackSwap();
 	void actionStartDrag();
 	void actionStop();
 	void actionStopSounds();
-	void actionStoreRegister(const Span<uint8_t>& code, size_t& idx);
+	void actionStoreRegister(Span<const uint8_t> code, size_t& idx);
 	void actionStringAdd();
 	void actionStringEquals();
 	void actionStringExtract();
@@ -286,24 +286,24 @@ private:
 	void actionTrace();
 	Optional<AVM1Value> actionTry
 	(
-		const Span<uint8_t>& code,
+		Span<const uint8_t> code,
 		size_t& idx,
 		size_t actionLen
 	);
 	void actionTypeOf();
 
-	void actionWaitForFrame(const Span<uint8_t>& code, size_t& idx);
-	void actionWaitForFrame2(const Span<uint8_t>& code, size_t& idx);
+	void actionWaitForFrame(Span<const uint8_t> code, size_t& idx);
+	void actionWaitForFrame2(Span<const uint8_t> code, size_t& idx);
 	Optional<AVM1Value> actionWith
 	(
-		const Span<uint8_t>& code,
+		Span<const uint8_t> code,
 		size_t& idx,
 		size_t actionLen
 	);
 
 	void actionUnknown
 	(
-		const Span<uint8_t>& code,
+		Span<const uint8_t> code,
 		size_t& idx,
 		size_t actionLen
 	);
@@ -341,7 +341,6 @@ private:
 	ctx(_ctx),
 	id(_id) {}
 public:
-
 	AVM1Activation
 	(
 		AVM1Context& _ctx,
@@ -395,7 +394,7 @@ public:
 	(
 		const tiny_string& name,
 		DisplayObject& activeClip,
-		const Span<uint8_t>& code
+		Span<const uint8_t> code
 	);
 
 	// Add a stack frame that executes code in an initializer scope.
@@ -407,7 +406,11 @@ public:
 		const std::function<Any(AVM1Activation&)>& func
 	);
 
-	Optional<AVM1Value> runActions(const Span<uint8_t>& code);
+	Optional<AVM1Value> runActions
+	(
+		Span<const uint8_t> code,
+		size_t offset = 0
+	);
 
 	SystemState* getSys() const;
 
@@ -492,7 +495,7 @@ public:
 	(
 		const DisplayObject& start,
 		const AVM1Value& target,
-		bool allowEmpty
+		bool allowEmpty = true
 	);
 
 	// Resolves a target path string to an object.
@@ -607,7 +610,7 @@ public:
 	const DisplayObject& getTargetOrBaseClip() const;
 
 	// Get the value of `_root`.
-	NullableGcPtr<AVM1Object> getRootObject() const;
+	AVM1Value getRootObject() const;
 
 	// Returns whether property keys are case sensitive, based on the
 	// current SWF version.
@@ -673,6 +676,7 @@ public:
 	// Returns the value of `this`, as a reference.
 	const AVM1Value& getThis() const { return _this; }
 
+	const _NGC<AVM1Object>& getCallee() const { return callee; }
 	const std::vector<uint32_t>& getConstPool() const { return constPool; }
 	void setConstPool(const std::vector<uint32_t>& pool)
 	{

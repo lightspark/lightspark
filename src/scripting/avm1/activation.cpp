@@ -271,7 +271,7 @@ static ReadType<T> readFloat(ReadVec code, ReadIdx idx)
 }
 
 template<>
-ReadType<double> readFloat(ReadVec code, ReadIdx idx);
+ReadType<double> readFloat(ReadVec code, ReadIdx idx)
 {
 	// NOTE: For some reason, `Double`s are stored as a pair of 32 bit
 	// little endian values, with the first word being the high word,

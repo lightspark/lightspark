@@ -369,14 +369,51 @@ AVM1FunctionObject::AVM1FunctionObject
 AVM1FunctionObject::AVM1FunctionObject
 (
 	AVM1Activation& act,
+	const AVM1NativeFunc _func,
+	const AVM1NativeFunc _ctor,
+	const GcPtr<AVM1Object>& funcProto
+) : AVM1FunctionObject(act.getGcCtx(), _func, _ctor, funcProto)
+{
+}
+
+AVM1FunctionObject::AVM1FunctionObject
+(
+	GcContext& ctx,
+	const AVM1NativeFunc _func,
+	const AVM1NativeFunc _ctor,
+	const GcPtr<AVM1Object>& funcProto
+) : AVM1FunctionObject
+(
+	ctx,
+	NEW_GC_PTR(ctx, AVM1NativeFunction(ctx, _func)),
+	_ctor,
+	funcProto
+)
+{
+}
+
+AVM1FunctionObject::AVM1FunctionObject
+(
+	AVM1Activation& act,
+	const AVM1NativeFunc _ctor,
+	const AVM1NativeFunc _func,
+	const GcPtr<AVM1Object>& funcProto,
+	const GcPtr<AVM1Object>& proto
+) : AVM1FunctionObject(act.getGcCtx(), _ctor, _func, funcProto, proto)
+{
+}
+
+AVM1FunctionObject::AVM1FunctionObject
+(
+	GcContext& ctx,
 	const AVM1NativeFunc _ctor,
 	const AVM1NativeFunc _func,
 	const GcPtr<AVM1Object>& funcProto,
 	const GcPtr<AVM1Object>& proto
 ) : AVM1FunctionObject
 (
-	act,
-	NEW_GC_PTR(act.getGcCtx(), AVM1NativeFunction(act.getGcCtx(), _func)),
+	ctx,
+	NEW_GC_PTR(ctx, AVM1NativeFunction(ctx, _func)),
 	_ctor,
 	funcProto,
 	proto

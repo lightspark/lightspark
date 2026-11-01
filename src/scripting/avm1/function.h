@@ -328,6 +328,15 @@ public:
 	// The function, and it's prototype will be linked to each other.
 	AVM1FunctionObject
 	(
+		AVM1Activation& activation,
+		const GcPtr<AVM1Executable>& _func,
+		const AVM1NativeFunc _ctor,
+		const GcPtr<AVM1Object>& funcProto,
+		const GcPtr<AVM1Object>& proto
+	);
+
+	AVM1FunctionObject
+	(
 		GcContext& ctx,
 		const GcPtr<AVM1Executable>& _func,
 		const AVM1NativeFunc _ctor,
@@ -337,11 +346,18 @@ public:
 
 	AVM1FunctionObject
 	(
-		AVM1Activation& activation,
-		const GcPtr<AVM1Executable>& _func,
+		AVM1Activation& act,
+		const AVM1NativeFunc _func,
 		const AVM1NativeFunc _ctor,
-		const GcPtr<AVM1Object>& funcProto,
-		const GcPtr<AVM1Object>& proto
+		const GcPtr<AVM1Object>& funcProto
+	);
+
+	AVM1FunctionObject
+	(
+		GcContext& ctx,
+		const AVM1NativeFunc _func,
+		const AVM1NativeFunc _ctor,
+		const GcPtr<AVM1Object>& funcProto
 	);
 
 	// Constructs a function, that does nothing.
@@ -407,6 +423,15 @@ public:
 	AVM1FunctionObject
 	(
 		AVM1Activation& act,
+		const AVM1NativeFunc _ctor,
+		const AVM1NativeFunc _func,
+		const GcPtr<AVM1Object>& funcProto,
+		const GcPtr<AVM1Object>& proto
+	);
+
+	AVM1FunctionObject
+	(
+		GcContext& ctx,
 		const AVM1NativeFunc _ctor,
 		const AVM1NativeFunc _func,
 		const GcPtr<AVM1Object>& funcProto,

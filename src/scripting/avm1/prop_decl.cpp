@@ -122,52 +122,43 @@ AVM1Value AVM1Decl::definePropOn
 	const GcPtr<AVM1Object>& funcProto
 ) const
 {
+	auto makeFunc = [&](const AVM1NativeFunc func) -> _NGC<AVM1Object>
+	{
+		if (func == nullptr)
+			return NullGc;
+		return NEW_GC_PTR(ctx, AVM1FunctionObject
+		(
+			ctx,
+			func,
+			nullptr,
+			funcProto
+		));
+	};
+
 	AVM1Value value;
 
 	switch (type)
 	{
 		case Type::Prop:
 		{
-			bool hasSetter = prop.setter != nullptr;
 			_this->addProp
 			(
 				name,
-				NEW_GC_PTR(ctx, AVM1FunctionObject
-				(
-					ctx,
-					prop.getter,
-					funcProto,
-					funcProto
-				)),
-				hasSetter ? NEW_GC_PTR(ctx, AVM1FunctionObject
-				(
-					ctx,
-					prop.setter,
-					funcProto,
-					funcProto
-				)) : NullGc,
+				makeFunc(prop.getter),
+				makeFunc(prop.setter),
 				flags
 			);
 			return AVM1Value::undefinedVal;
 			break;
 		}
-		case Type::Method:
-		{
-			value = NEW_GC_PTR(ctx, AVM1FunctionObject
-			(
-				ctx,
-				func,
-				nullptr,
-				funcProto
-			));
-			break;
-		}
+		case Type::Method: value = _MGC(makeFunc(func)); break;
 		case Type::Function:
 		{
 			value = NEW_GC_PTR(ctx, AVM1FunctionObject
 			(
 				ctx,
 				func,
+				nullptr,
 				funcProto,
 				funcProto
 			));

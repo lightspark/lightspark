@@ -24,6 +24,7 @@
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/runtime.h"
 #include "scripting/avm1/scope.h"
+#include "scripting/avm1/toplevel/AsBroadcaster.h"
 #include "scripting/avm1/value.h"
 #include "swf.h"
 #include "swftypes.h"
@@ -64,19 +65,31 @@ void rootExceptionHandler(AVM1Activation& activation)
 	activation.getCtx().halt();
 }
 
-AVM1Context::AVM1Context(SystemState* _sys, uint8_t _playerVersion) :
+AVM1Context::AVM1Context
+(
+	SystemState* _sys,
+	uint8_t _playerVersion,
+	const CreateGlobalsType& tuple
+) :
 sys(_sys),
 gcCtx(_sys->avm1GcCtx),
 playerVersion(_playerVersion),
+globalScope(NEW_GC_PTR(gcCtx, AVM1Scope(gcCtx, std::get<1>(tuple)))),
+prototypes(std::get<0>(tuple)),
+broadcasterFuncs(std::get<2>(tuple)),
 halted(false),
 hasMouseListener(false),
 clipExecList(nullptr),
 useNewInvalidBounds(false)
 {
-	AVM1Global* globals;
-	std::tie(prototypes, globals, broadcasterFuncs) = createGlobals();
+}
 
-	globalScope = NEW_GC_PTR(gcCtx, AVM1Scope(gcCtx, globals));
+AVM1Context::AVM1Context
+(
+	SystemState* _sys,
+	uint8_t _playerVersion
+) : AVM1Context(_sys, _playerVersion, createGlobals(_sys->avm1GcCtx))
+{
 }
 
 void AVM1Context::runStackFrameForAction
@@ -89,33 +102,27 @@ void AVM1Context::runStackFrameForAction
 	using Identifier = AVM1Activation::Identifier;
 
 	auto sys = activeClip->getSys();
-	if (sys->avm1Ctx.halted)
+	auto& ctx = sys->avm1Ctx;
+	if (ctx.halted)
 	{
 		// We've been told to halt action execution.
 		return;
 	}
 
-	AVM1Activation parentAct
-	(
-		sys,
-		Identifier("Actions Parent"),
-		activeClip
-	);
-
 	auto& gcCtx = sys->avm1GcCtx;
 	AVM1Activation childAct
 	(
-		parentAct.getSys(),
-		Identifier(parentAct.getId(), name),
+		ctx,
+		Identifier(name),
 		activeClip->getSwfVersion(),
 		NEW_GC_PTR(gcCtx, AVM1Scope
 		(
 			gcCtx,
-			parentAct.getScope(),
+			ctx.getGlobalScope(),
 			activeClip
 		)),
-		constPool,
-		activeClip
+		ctx.constPool,
+		*activeClip
 	);
 
 	try
@@ -138,14 +145,16 @@ void AVM1Context::runWithStackFrameForClip
 
 	auto sys = activeClip->getSys();
 	auto& gcCtx = sys->avm1GcCtx;
+	auto& ctx = sys->avm1Ctx;
+	const auto& global = ctx.getGlobalScope();
 	AVM1Activation activation
 	(
-		sys,
+		ctx,
 		Identifier("Display Object"),
 		activeClip->getSwfVersion(),
-		NEW_GC_PTR(gcCtx, AVM1Scope(gcCtx, globalScope, activeClip)),
-		constPool,
-		activeClip
+		NEW_GC_PTR(gcCtx, AVM1Scope(gcCtx, global, activeClip)),
+		ctx.constPool,
+		*activeClip
 	);
 	func(activation);
 }
@@ -159,33 +168,27 @@ void AVM1Context::runStackFrameForInitAction
 	using Identifier = AVM1Activation::Identifier;
 
 	auto sys = activeClip->getSys();
-	if (sys->avm1Ctx.halted)
+	auto& ctx = sys->avm1Ctx;
+	if (ctx.halted)
 	{
 		// We've been told to halt action execution.
 		return;
 	}
 
-	AVM1Activation parentAct
-	(
-		sys,
-		Identifier("Init Parent"),
-		activeClip
-	);
-
 	auto& gcCtx = sys->avm1GcCtx;
 	AVM1Activation childAct
 	(
-		parentAct.getSys(),
-		Identifier(parentAct.getId(), name),
+		ctx,
+		Identifier("Init"),
 		activeClip->getSwfVersion(),
 		NEW_GC_PTR(gcCtx, AVM1Scope
 		(
 			gcCtx,
-			parentAct.getScope(),
+			ctx.getGlobalScope(),
 			activeClip
 		)),
-		constPool,
-		activeClip
+		ctx.constPool,
+		*activeClip
 	);
 
 	try
@@ -209,13 +212,14 @@ void AVM1Context::runStackFrameForMethod
 	using Identifier = AVM1Activation::Identifier;
 
 	auto sys = activeClip->getSys();
-	if (sys->avm1Ctx.halted)
+	auto& ctx = sys->avm1Ctx;
+	if (ctx.halted)
 	{
 		// We've been told to halt action execution.
 		return;
 	}
 
-	AVM1Activation activation(sys, Identifier(name), activeClip);
+	AVM1Activation activation(ctx, Identifier(name), activeClip);
 	(void)obj->callMethod
 	(
 		name,
@@ -238,25 +242,29 @@ void AVM1Context::notifySystemListeners
 	auto sys = activeClip->getSys();
 	AVM1Activation act
 	(
-		sys,
+		sys->avm1Ctx,
 		Identifier("System Listeners"),
-		activeClip
+		*activeClip
 	);
 
-	auto broadcaster = act.getCtx().getGlobal()->getProp
-	(
-		sys,
-		broadcasterName,
-		act
-	)->as<AVM1Broadcaster>(act);
-
-	bool hasListener = broadcaster->tryBroadcast
-	(
-		sys,
-		act,
-		args,
-		method
-	);
+	auto global = act.getCtx().getGlobal();
+	bool hasListener = [&](const _GC<AVM1Object>& bcast)
+	{
+		try
+		{
+			return AsBroadcaster::broadcastImpl
+			(
+				act,
+				bcast,
+				args,
+				method
+			).toBool(act.getSwfVersion());
+		}
+		catch (...)
+		{
+			return false;
+		}
+	}(global->getProp(act, broadcasterName).toObject(act));
 
 	if (broadcasterName == "Mouse")
 		hasMouseListener = hasListener;
@@ -313,12 +321,10 @@ void AVM1Context::findDisplayObjectsPendingRemoval
 	if (parent == nullptr)
 		return;
 
-	std::vector<DisplayObjectRef> dispList;
-	parent->cloneDisplayList(dispList);
-
-	for (const auto& child : dispList)
+	auto dispList = parent->cloneDisplayList();
+	for (const DisplayObject& child : dispList)
 	{
-		if (child.isPendingAVM1Removal())
+		if (child.isAVM1PendingRemoval())
 			vec.emplace_back(child);
 		findDisplayObjectsPendingRemoval(child, vec);
 	}
@@ -334,7 +340,7 @@ void AVM1Context::removePending()
 	if (!sys->stage->getRoot().isNull())
 		findDisplayObjectsPendingRemoval(*rootClip, dispList);
 
-	for (const auto& child : dispList)
+	for (const DisplayObject& child : dispList)
 	{
 		// Get the object's parent.
 		auto parent = child.getParent();
@@ -357,12 +363,12 @@ void AVM1Context::runFrame()
 
 	// NOTE: AVM1's execution order is determined by the global execution
 	// list, which is based on instantiation order.
-	DisplayObject* prevClip = nullptr;
+	MovieClip* prevClip = nullptr;
 	for (auto clip = clipExecList; clip != nullptr; clip = clip->getNextAVM1Clip())
 	{
 		if (!clip->isAVM1Removed())
 		{
-			clip->AVM1runFrame(sys);
+			clip->AVM1runFrame();
 			prevClip = clip;
 			continue;
 		}
@@ -426,7 +432,7 @@ void AVM1Context::registerCtor
 (
 	uint8_t swfVersion,
 	const tiny_string& symbol,
-	const _NGC<AVM1Function>& ctor
+	const _NGC<AVM1FunctionObject>& ctor
 )
 {
 	return registerCtor
@@ -441,7 +447,7 @@ void AVM1Context::registerCtor
 (
 	uint8_t swfVersion,
 	uint32_t symbol,
-	const _NGC<AVM1Function>& ctor
+	const _NGC<AVM1FunctionObject>& ctor
 )
 {
 	auto& ctorRegistry = getCtorRegistry(swfVersion);

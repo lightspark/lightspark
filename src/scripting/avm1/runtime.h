@@ -27,6 +27,7 @@
 #include "forwards/scripting/flash/display/DisplayObject.h"
 #include "forwards/swftypes.h"
 #include "gc/ptr.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 
 // Based on Ruffle's `avm1::runtime::Avm1`.
 
@@ -65,14 +66,14 @@ private:
 	std::vector<uint32_t> constPool;
 
 	// The global scope.
-	_NGC<AVM1Scope> globalScope;
+	_GC<AVM1Scope> globalScope;
 
 	// The system built-ins that're used internally to construct new
 	// objects.
-	AVM1SystemPrototypes* prototypes;
+	AVM1SystemPrototypes prototypes;
 
 	// Cached functions for `ASBroadcaster`.
-	AsBroadcasterFuncs* broadcasterFuncs;
+	_GC<AsBroadcasterFuncs> broadcasterFuncs;
 
 	// The operand stack (shared across functions).
 	std::vector<AVM1Value> stack;
@@ -91,7 +92,7 @@ private:
 	bool hasMouseListener;
 
 	// The list of all `MovieClip`s, in execution order.
-	DisplayObject* clipExecList;
+	MovieClip* clipExecList;
 
 	// The mappings between symbol names, and constructors registered
 	// with `Object.registerClass()`.
@@ -134,6 +135,13 @@ private:
 			return ctorRegistryCaseSensitive;
 		return ctorRegistryCaseInsensitive;
 	}
+
+	AVM1Context
+	(
+		SystemState* _sys,
+		uint8_t _playerVersion,
+		const CreateGlobalsType& tuple
+	);
 public:
 	AVM1Context(SystemState* _sys, uint8_t _playerVersion);
 
@@ -211,10 +219,10 @@ public:
 	AVM1Object* getGlobal() const;
 
 	// Get a reference to the global scope.
-	const _NGC<AVM1Scope>& getGlobalScope() const { return globalScope; }
+	const _GC<AVM1Scope>& getGlobalScope() const { return globalScope; }
 
 	// Get the system built-in prototypes for this instance.
-	const AVM1SystemPrototypes& getPrototypes() const { return *prototypes; }
+	const AVM1SystemPrototypes& getPrototypes() const { return prototypes; }
 
 	// Get the constant pool to use for new `Activation`s, from sources
 	// that don't close over the pool they were defined with.

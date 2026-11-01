@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -37,25 +37,27 @@ class GcContext;
 class MovieClip;
 template<typename T>
 class Optional;
-struct RectF;
+template<typename T>
+struct Rect;
+using RectF = Rect<double>;
 
 #define AVM1_MOVIECLIP_GETTER_DECL(name) \
-	AVM1_GETTER_TYPE_DECL(MovieClip, name)
+	AVM1_GETTER_REF_TYPE_DECL(MovieClip, name)
 #define AVM1_MOVIECLIP_GETTER_BODY(name) \
-	AVM1_GETTER_TYPE_BODY(MovieClip, AVM1MovieClip, name)
+	AVM1_GETTER_REF_TYPE_BODY(MovieClip, AVM1MovieClip, name)
 
 #define AVM1_MOVIECLIP_SETTER_DECL(name) \
-	AVM1_SETTER_TYPE_DECL(MovieClip, name)
+	AVM1_SETTER_REF_TYPE_DECL(MovieClip, name)
 #define AVM1_MOVIECLIP_SETTER_BODY(name) \
-	AVM1_SETTER_TYPE_BODY(MovieClip, AVM1MovieClip, name)
+	AVM1_SETTER_REF_TYPE_BODY(MovieClip, AVM1MovieClip, name)
 
 #define AVM1_MOVIECLIP_PROP_DECL(name) \
-	AVM1_PROPERTY_TYPE_DECL(MovieClip, name)
+	AVM1_PROPERTY_REF_TYPE_DECL(MovieClip, name)
 
 #define AVM1_MOVIECLIP_FUNC_DECL(name, ...) \
-	AVM1_FUNCTION_TYPE_DECL(MovieClip, name, ##__VA_ARGS__)
-#define AVM1_MOVIECLIP_FUNC_BODY(name) \
-	AVM1_FUNCTION_TYPE_BODY(MovieClip, AVM1MovieClip, name, ##__VA_ARGS__)
+	AVM1_FUNCTION_REF_TYPE_DECL(MovieClip, name, ##__VA_ARGS__)
+#define AVM1_MOVIECLIP_FUNC_BODY(name, ...) \
+	AVM1_FUNCTION_REF_TYPE_BODY(MovieClip, AVM1MovieClip, name, ##__VA_ARGS__)
 
 class AVM1MovieClip : public AVM1DisplayObject
 {

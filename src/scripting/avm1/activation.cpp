@@ -98,7 +98,7 @@ AVM1Activation::AVM1Activation
 (
 	ctx,
 	id,
-	baseClip->getSwfVersion(),
+	baseClip.getSwfVersion(),
 	ctx.getGlobalScope(),
 	ctx.getConstPool(),
 	baseClip,
@@ -3372,7 +3372,7 @@ void AVM1Activation::setTarget(const tiny_string& target)
 	// Mimic Flash Player's trace error message.
 	std::stringstream s;
 	s << "Target not found: Target=\"" << target << "\" Base=\"";
-	if (!baseClip->isAVM1Removed())
+	if (!baseClip.isAVM1Removed())
 		s << baseClip.getPath();
 	else
 		s << '?';

@@ -61,7 +61,7 @@ void rootExceptionHandler(AVM1Activation& activation)
 		LOG(LOG_ERROR, "AVM1: std::exception thrown. Reason: " << e.what());
 	}
 
-	activation.getCtx()->halt();
+	activation.getCtx().halt();
 }
 
 AVM1Context::AVM1Context(SystemState* _sys, uint8_t _playerVersion) :

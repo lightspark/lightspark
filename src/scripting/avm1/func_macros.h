@@ -22,37 +22,85 @@
 
 #include "utils/constexpr_lambda.h"
 
-#define AVM1_GETTER_TYPE_ARGS(type) \
+#define AVM1_GETTER_T_ARGS(type) \
 	AVM1Activation& act, \
-	const GcPtr<type>& _this
+	type _this
+#define AVM1_GETTER_T_DECL(type, name) \
+	static AVM1Value get##name(AVM1_GETTER_T_ARGS(type))
+#define AVM1_GETTER_T_BODY(type, class, name) \
+	AVM1Value class::get##name(AVM1_GETTER_T_ARGS(type))
+
+#define AVM1_SETTER_T_ARGS(type) \
+	AVM1Activation& act, \
+	type _this, \
+	const AVM1Value& value
+#define AVM1_SETTER_T_DECL(type, name) \
+	static void set##name(AVM1_SETTER_T_ARGS(type))
+
+#define AVM1_SETTER_T_BODY(type, class, name) \
+	void class::set##name(AVM1_SETTER_T_ARGS(type))
+
+#define AVM1_PROPERTY_T_DECL(type, name) \
+	AVM1_GETTER_T_DECL(type, name); \
+	AVM1_SETTER_T_DECL(type, name)
+
+#define AVM1_FUNCTION_T_ARGS(type) \
+	AVM1Activation& act, \
+	type _this, \
+	const std::vector<AVM1Value>& args
+#define AVM1_FUNCTION_T_DECL(type, name, ...) \
+	static AVM1Value name(AVM1_FUNCTION_T_ARGS(type), ##__VA_ARGS__)
+
+#define AVM1_FUNCTION_T_BODY(type, class, name, ...) \
+	AVM1Value class::name(AVM1_FUNCTION_T_ARGS(type), ##__VA_ARGS__)
+
+#define AVM1_GETTER_REF_TYPE_ARGS(type) \
+	AVM1_GETTER_T_ARGS(type&)
+#define AVM1_GETTER_REF_TYPE_DECL(type, name) \
+	AVM1_GETTER_T_DECL(type&, name)
+#define AVM1_GETTER_REF_TYPE_BODY(type, class, name) \
+	AVM1_GETTER_T_BODY(type&, class, name)
+
+#define AVM1_SETTER_REF_TYPE_ARGS(type) \
+	AVM1_SETTER_T_ARGS(type&)
+#define AVM1_SETTER_REF_TYPE_DECL(type, name) \
+	AVM1_SETTER_T_DECL(type&, name)
+#define AVM1_SETTER_REF_TYPE_BODY(type, class, name) \
+	AVM1_SETTER_T_BODY(type&, class, name)
+
+#define AVM1_PROPERTY_REF_TYPE_DECL(type, name) \
+	AVM1_PROPERTY_T_DECL(type&, name)
+
+#define AVM1_FUNCTION_REF_TYPE_ARGS(type) \
+	AVM1_FUNCTION_T_ARGS(type&)
+#define AVM1_FUNCTION_REF_TYPE_DECL(type, name, ...) \
+	AVM1_FUNCTION_T_DECL(type&, name, ##__VA_ARGS__)
+#define AVM1_FUNCTION_REF_TYPE_BODY(type, class, name, ...) \
+	AVM1_FUNCTION_T_BODY(type&, class, name, ##__VA_ARGS__)
+
+#define AVM1_GETTER_TYPE_ARGS(type) \
+	AVM1_GETTER_T_ARGS(const _GC<type>&)
 #define AVM1_GETTER_TYPE_DECL(type, name) \
-	static AVM1Value get##name(AVM1_GETTER_TYPE_ARGS(type))
+	AVM1_GETTER_T_DECL(const _GC<type>&, name)
 #define AVM1_GETTER_TYPE_BODY(type, class, name) \
-	AVM1Value class::get##name(AVM1_GETTER_TYPE_ARGS(type))
+	AVM1_GETTER_T_BODY(const _GC<type>&, class, name)
 
 #define AVM1_SETTER_TYPE_ARGS(type) \
-	AVM1Activation& act, \
-	const GcPtr<type>& _this, \
-	const AVM1Value& value
+	AVM1_SETTER_T_ARGS(const _GC<type>&)
 #define AVM1_SETTER_TYPE_DECL(type, name) \
-	static void set##name(AVM1_SETTER_TYPE_ARGS(type))
-
+	AVM1_SETTER_T_DECL(const _GC<type>&, name)
 #define AVM1_SETTER_TYPE_BODY(type, class, name) \
-	void class::set##name(AVM1_SETTER_TYPE_ARGS(type))
+	AVM1_SETTER_T_BODY(const _GC<type>&, class, name)
 
 #define AVM1_PROPERTY_TYPE_DECL(type, name) \
-	AVM1_GETTER_TYPE_DECL(type, name); \
-	AVM1_SETTER_TYPE_DECL(type, name)
+	AVM1_PROPERTY_T_DECL(const _GC<type>&, name)
 
 #define AVM1_FUNCTION_TYPE_ARGS(type) \
-	AVM1Activation& act, \
-	const GcPtr<type>& _this, \
-	const std::vector<AVM1Value>& args
+	AVM1_FUNCTION_T_ARGS(const _GC<type>&)
 #define AVM1_FUNCTION_TYPE_DECL(type, name, ...) \
-	static AVM1Value name(AVM1_FUNCTION_TYPE_ARGS(type), ##__VA_ARGS__)
-
+	AVM1_FUNCTION_T_DECL(const _GC<type>&, name, ##__VA_ARGS__)
 #define AVM1_FUNCTION_TYPE_BODY(type, class, name, ...) \
-	AVM1Value class::name(AVM1_FUNCTION_TYPE_ARGS(type), ##__VA_ARGS__)
+	AVM1_FUNCTION_T_BODY(const _GC<type>&, class, name, ##__VA_ARGS__)
 
 #define AVM1_GETTER_ARGS AVM1_GETTER_TYPE_ARGS(AVM1Object)
 #define AVM1_GETTER_DECL(name) AVM1_GETTER_TYPE_DECL(AVM1Object, name)
@@ -73,28 +121,36 @@
 #define AVM1_FUNCTION_BODY(class, name, ...) \
 	AVM1_FUNCTION_TYPE_BODY(AVM1Object, class, name, ##__VA_ARGS__)
 
-#define AVM1_TYPE_GETTER(type, func) CONSTEXPR_LAMBDA((AVM1_FUNCTION_ARGS) \
+#define AVM1_T_GETTER(type, func, op) CONSTEXPR_LAMBDA((AVM1_FUNCTION_ARGS) \
 { \
 	if (!_this->is<type>()) \
 		return AVM1Value::undefinedVal; \
-	return o(get##func)(act, _MGC(_this->as<type>())); \
+	return o(get##func)(act, op(_this->as<type>())); \
 })
 
-#define AVM1_TYPE_SETTER(type, func) CONSTEXPR_LAMBDA((AVM1_FUNCTION_ARGS) \
+#define AVM1_T_SETTER(type, func, op) CONSTEXPR_LAMBDA((AVM1_FUNCTION_ARGS) \
 { \
 	if (!_this->is<type>()) \
 		return AVM1Value::undefinedVal; \
 	auto value = !args.empty() ? args[0] : AVM1Value::undefinedVal; \
-	o(set##func)(act, _MGC(_this->as<type>()), value); \
+	o(set##func)(act, op(_this->as<type>()), value); \
 	return AVM1Value::undefinedVal; \
 })
 
-#define AVM1_TYPE_FUNC(type, func) CONSTEXPR_LAMBDA((AVM1_FUNCTION_ARGS) \
+#define AVM1_T_FUNC(type, func, op) CONSTEXPR_LAMBDA((AVM1_FUNCTION_ARGS) \
 { \
 	if (!_this->is<type>()) \
 		return AVM1Value::undefinedVal; \
-	return o(func)(act, _MGC(_this->as<type>()), args); \
+	return o(func)(act, op(_this->as<type>()), args); \
 })
+
+#define AVM1_REF_TYPE_GETTER(type, func) AVM1_T_GETTER(type, func, *)
+#define AVM1_REF_TYPE_SETTER(type, func) AVM1_T_SETTER(type, func, *)
+#define AVM1_REF_TYPE_FUNC(type, func) AVM1_T_FUNC(type, func, *)
+
+#define AVM1_TYPE_GETTER(type, func) AVM1_T_GETTER(type, func, _MGC)
+#define AVM1_TYPE_SETTER(type, func) AVM1_T_SETTER(type, func, _MGC)
+#define AVM1_TYPE_FUNC(type, func) AVM1_T_FUNC(type, func, _MGC)
 
 #define AVM1_GETTER(func) CONSTEXPR_LAMBDA((AVM1_FUNCTION_ARGS) \
 { \
@@ -108,24 +164,38 @@
 	return AVM1Value::undefinedVal; \
 })
 
-#define AVM1_FUNCTION_TYPE_PROTO(type, name, ...) \
-	AVM1Decl(#name, AVM1_TYPE_FUNC(type, name), ##__VA_ARGS__)
+#define AVM1_FUNCTION_T_PROTO(type, name, op, ...) \
+	AVM1Decl(#name, AVM1_T_FUNC(type, name, op), ##__VA_ARGS__)
 
-#define AVM1_GETTER_TYPE_PROTO(type, name, funcName, ...) AVM1Decl \
+#define AVM1_GETTER_T_PROTO(type, name, funcName, op, ...) AVM1Decl \
 ( \
 	#name, \
-	AVM1_TYPE_GETTER(type, funcName), \
+	AVM1_T_GETTER(type, funcName, op), \
 	nullptr, \
 	##__VA_ARGS__ \
 )
 
-#define AVM1_PROPERTY_TYPE_PROTO(type, name, funcName, ...) AVM1Decl \
+#define AVM1_PROPERTY_T_PROTO(type, name, funcName, op, ...) AVM1Decl \
 ( \
 	#name, \
-	AVM1_TYPE_GETTER(type, funcName), \
-	AVM1_TYPE_SETTER(type, funcName), \
+	AVM1_T_GETTER(type, funcName, op), \
+	AVM1_T_SETTER(type, funcName, op), \
 	##__VA_ARGS__ \
 )
+
+#define AVM1_FUNCTION_REF_TYPE_PROTO(type, name, ...) \
+	AVM1_FUNCTION_T_PROTO(type, name, *, ##__VA_ARGS__)
+#define AVM1_GETTER_REF_TYPE_PROTO(type, name, funcName, ...) \
+	AVM1_GETTER_T_PROTO(type, name, *, ##__VA_ARGS__)
+#define AVM1_PROPERTY_REF_TYPE_PROTO(type, name, funcName, ...) \
+	AVM1_PROPERTY_T_PROTO(type, name, *, ##__VA_ARGS__)
+
+#define AVM1_FUNCTION_TYPE_PROTO(type, name, ...) \
+	AVM1_FUNCTION_T_PROTO(type, name, _MGC, ##__VA_ARGS__)
+#define AVM1_GETTER_TYPE_PROTO(type, name, funcName, ...) \
+	AVM1_GETTER_T_PROTO(type, name, _MGC, ##__VA_ARGS__)
+#define AVM1_PROPERTY_TYPE_PROTO(type, name, funcName, ...) \
+	AVM1_PROPERTY_T_PROTO(type, name, _MGC, ##__VA_ARGS__)
 
 #define AVM1_FUNCTION_PROTO(name, ...) \
 	AVM1Decl(#name, o(name), ##__VA_ARGS__)

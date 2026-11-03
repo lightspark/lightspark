@@ -313,7 +313,7 @@ Optional<AVM1Value&> AVM1Context::getReg(size_t idx)
 
 void AVM1Context::findDisplayObjectsPendingRemoval
 (
-	const DisplayObject& obj,
+	DisplayObject& obj,
 	std::vector<DisplayObjectRef>& vec
 )
 {
@@ -322,7 +322,7 @@ void AVM1Context::findDisplayObjectsPendingRemoval
 		return;
 
 	auto dispList = parent->cloneDisplayList();
-	for (const DisplayObject& child : dispList)
+	for (DisplayObject& child : dispList)
 	{
 		if (child.isAVM1PendingRemoval())
 			vec.emplace_back(child);
@@ -340,7 +340,7 @@ void AVM1Context::removePending()
 	if (!sys->stage->getRoot().isNull())
 		findDisplayObjectsPendingRemoval(*rootClip, dispList);
 
-	for (const DisplayObject& child : dispList)
+	for (DisplayObject& child : dispList)
 	{
 		// Get the object's parent.
 		auto parent = child.getParent();

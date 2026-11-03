@@ -251,7 +251,7 @@ public:
 	// list of objects that're to be removed.
 	void findDisplayObjectsPendingRemoval
 	(
-		const DisplayObject& obj,
+		DisplayObject& obj,
 		std::vector<DisplayObjectRef>& vec
 	);
 

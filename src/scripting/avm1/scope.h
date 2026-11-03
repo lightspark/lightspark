@@ -95,6 +95,13 @@ public:
 		const GcPtr<AVM1DisplayObject>& clip
 	);
 
+	AVM1Scope
+	(
+		GcContext& ctx,
+		const GcPtr<AVM1Scope> parent,
+		DisplayObject& clip
+	);
+
 	// Constructs a child/local scope of another scope.
 	AVM1Scope(GcContext& ctx, const GcPtr<AVM1Scope>& parent);
 

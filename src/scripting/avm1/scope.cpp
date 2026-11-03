@@ -78,6 +78,15 @@ AVM1Scope::AVM1Scope
 AVM1Scope::AVM1Scope
 (
 	GcContext& ctx,
+	const GcPtr<AVM1Scope> parent,
+	DisplayObject& clip
+) : AVM1Scope(parent, AVM1ScopeClass::Target, clip.toAVM1Object(ctx))
+{
+}
+
+AVM1Scope::AVM1Scope
+(
+	GcContext& ctx,
 	const GcPtr<AVM1Scope>& parent
 ) : AVM1Scope(ctx, parent, AVM1ScopeClass::Local, NEW_GC_PTR(ctx, AVM1Object(ctx)))
 {

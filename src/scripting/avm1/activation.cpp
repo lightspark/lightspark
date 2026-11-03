@@ -1366,7 +1366,7 @@ void AVM1Activation::actionGetURL2
 			getTargetOrRootClip(),
 			targetVal,
 			true
-		) : targetVal.as<AVM1Object>()->as<DisplayObject>();
+		) : targetVal.toObject(*this)->as<DisplayObject>();
 	}();
 
 	auto getURL = [&]
@@ -1508,8 +1508,8 @@ void AVM1Activation::actionGotoFrame2
 	(void)AVM1MovieClip::gotoFrame
 	(
 		*this,
-		clip,
-		frame,
+		*clip,
+		{ frame },
 		!isPlaying,
 		sceneOffset
 	);
@@ -2615,23 +2615,23 @@ void AVM1Activation::actionWaitForFrame2
 	auto skipCount = code[idx++];
 
 	auto frameVal = ctx.pop();
-	size_t frame = *frameVal.strictAs<int32_t>(*this).orElse([&]
+	size_t frame = *frameVal.tryAs<int32_t>().orElse([&]
 	{
 		// NOTE: The SWF 19 spec says that the frame is evaluated in the
 		// same way as `ActionGotoFrame2`. While this is true, in practice,
 		// this doesn't work for things like label names, since it isn't
 		// possible to verify it's existence, if the related frame isn't
 		// loaded yet. In that case, it'll treat the frame as loaded.
-
-		// TODO: Use `AVM1Value`'s `number_t` to `int32_t` conversion,
-		// once thats moved out of `AVM1Value`.
 		return frameVal.toString(*this).tryToNumber
 		<
 			number_t
 		>().filter([&](number_t num)
 		{
 			return int32_t(num) == num;
-		}).valueOr(0);
+		}).transformOr(0, [&](number_t num)
+		{
+			return toInt<int32_t>(num);
+		});
 	// NOTE: `ActionWaitForFrame2` has an off by one error.
 	// Subtract 1 to match Flash Player.
 	}) - 1;
@@ -2836,11 +2836,17 @@ Request AVM1Activation::objectToRequest
 		return Request(url);
 
 	auto queryStr = encodeURLVars(objectToFormVals(obj));
-	if (*method == RequestMethod::Post)
+	if (*method != RequestMethod::Post)
 	{
-		return RequestMethod(url,
+		auto span = Span<const char>
 		{
-			queryStr,
+			queryStr.raw_buf(),
+			queryStr.numBytes()
+		}.asBytes();
+
+		return Request(url, Request::BodyPair
+		{
+			{ span.begin(), span.end() },
 			contentType.valueOr("application/x-www-form-urlencoded")
 		});
 	}
@@ -3192,17 +3198,18 @@ void AVM1Activation::setVariable
 
 	scope->forEachScope([&](const AVM1Scope& scope)
 	{
-		return resolveTargetPath
+		auto obj = resolveTargetPath
 		(
 			start.getAVM1Root(),
 			scope.getLocals(),
 			varPath,
 			true
-		).transformOr(true, [&](const auto& obj)
-		{
-			obj.setProp(*this, varName, value);
-			return false;
-		});
+		);
+
+		if (obj.isNull())
+			return true;
+		obj->setProp(*this, varName, value);
+		return false;
 	});
 }
 
@@ -3276,7 +3283,7 @@ void AVM1Activation::setScopeToClip(DisplayObject& clip)
 {
 	scope = NEW_GC_PTR(ctx.getGcCtx(), AVM1Scope
 	(
-		*this,
+		ctx.getGcCtx(),
 		scope,
 		clip
 	));

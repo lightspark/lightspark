@@ -23,6 +23,7 @@
 #include <iosfwd>
 
 #include "gc/ptr.h"
+#include "scripting/avm1/ecma_conv.h"
 #include "swftypes.h"
 #include "tiny_string.h"
 #include "utils/visitor.h"
@@ -68,6 +69,9 @@ public:
 		MovieClip,
 	};
 private:
+	template<typename T>
+	using _IsInt = Conj<IsInt<T>, Neg<IsSame<T, bool>>>;
+
 	template<typename T>
 	using IsPrimitive = Neg<Disj
 	<
@@ -184,33 +188,58 @@ public:
 	// algorithm.
 	bool isEqual(const AVM1Value& other, AVM1Activation& activation) const;
 
-	uint8_t toUInt8(AVM1Activation& activation) const;
+	template<typename T, EnableIf<_IsInt<T>::value, bool> = false>
+	T toInt(AVM1Activation& act) const
+	{
+		using lightspark::toInt;
+		return toInt<T>(toNumber(act));
+	}
+
+	uint8_t toUInt8(AVM1Activation& act) const
+	{
+		return toInt<uint8_t>(act);
+	}
 
 	// Convert a `Number` to a `uint16_t`, based on the ECMA-262 spec
 	// for `ToUInt16`.
 	// The value is truncated mod 2^16.
 	// This calls `valueOf()`, and will do any necessary conversions.
-	uint16_t toUInt16(AVM1Activation& activation) const;
+	uint16_t toUInt16(AVM1Activation& act) const
+	{
+		return toInt<uint16_t>(act);
+	}
 
 	// Convert a `Number` to a `uint32_t`, based on the ECMA-262 spec
 	// for `ToUInt32`.
 	// The value is truncated mod 2^32.
 	// This calls `valueOf()`, and will do any necessary conversions.
-	uint32_t toUInt32(AVM1Activation& activation) const;
+	uint32_t toUInt32(AVM1Activation& act) const
+	{
+		return toInt<uint32_t>(act);
+	}
 
-	int8_t toInt8(AVM1Activation& activation) const;
+	int8_t toInt8(AVM1Activation& act) const
+	{
+		return toInt<int8_t>(act);
+	}
 
 	// Convert a `Number` to an `int16_t`, based on the ECMA-262 spec
 	// for `ToInt16`.
 	// The value is truncated in the range -2^15 - 2^15.
 	// This calls `valueOf()`, and will do any necessary conversions.
-	int16_t toInt16(AVM1Activation& activation) const;
+	int16_t toInt16(AVM1Activation& act) const
+	{
+		return toInt<int16_t>(act);
+	}
 
 	// Convert a `Number` to an `int32_t`, based on the ECMA-262 spec
 	// for `ToInt32`.
 	// The value is truncated in the range -2^31 - 2^31.
 	// This calls `valueOf()`, and will do any necessary conversions.
-	int32_t toInt32(AVM1Activation& activation) const;
+	int32_t toInt32(AVM1Activation& act) const
+	{
+		return toInt<int32_t>(act);
+	}
 
 	// Convert a value to a string.
 	tiny_string toString(AVM1Activation& activation) const;
@@ -261,6 +290,7 @@ public:
 	template<typename T, EnableIf<Conj
 	<
 		IsPrimitive<T>,
+		Neg<_IsInt<T>>,
 		Neg<IsSame<T, tiny_string>>
 	>::value, bool> = false>
 	Optional<T> tryAs() const
@@ -270,6 +300,15 @@ public:
 			[](const T& value) { return makeOptional(value); },
 			[](const auto&) -> Optional<T> { return {}; }
 		));
+	}
+
+	template<typename T, EnableIf<_IsInt<T>::value, bool> = false>
+	Optional<T> tryAs() const
+	{
+		using lightspark::toInt;
+		if (!is<number_t>())
+			return {};
+		return toInt<T>(num);
 	}
 
 	#ifndef USE_STRING_ID

@@ -61,6 +61,13 @@ protected:
 		new (&data) T(std::forward<Args>(args)...);
 		exists = true;
 	}
+
+	constexpr T&& getRValueRef()
+	{
+		if (!exists)
+			throw BadOptionalAccess();
+		return std::move(reinterpret_cast<T&>(data));
+	}
 public:
 	using ValueType = T;
 
@@ -129,19 +136,8 @@ public:
 		return reinterpret_cast<const T&>(data);
 	}
 
-	constexpr T&& getValue() &&
-	{
-		if (!exists)
-			throw BadOptionalAccess();
-		return std::move(reinterpret_cast<T&>(data));
-	}
-
-	constexpr const T&& getValue() const&&
-	{
-		if (!exists)
-			throw BadOptionalAccess();
-		return std::move(reinterpret_cast<const T&>(data));
-	}
+	constexpr T&& getValue() && { return getRValueRef(); }
+	constexpr const T&& getValue() const&& { return getRValueRef(); }
 };
 
 template<typename T>
@@ -160,6 +156,13 @@ protected:
 	{
 		new (&data) T(std::forward<Args>(args)...);
 		exists = true;
+	}
+
+	constexpr T&& getRValueRef()
+	{
+		if (!exists)
+			throw BadOptionalAccess();
+		return std::move(reinterpret_cast<T&>(data));
 	}
 public:
 	using ValueType = T;
@@ -227,19 +230,8 @@ public:
 		return reinterpret_cast<const T&>(data);
 	}
 
-	constexpr T&& getValue() &&
-	{
-		if (!exists)
-			throw BadOptionalAccess();
-		return std::move(reinterpret_cast<T&>(data));
-	}
-
-	constexpr const T&& getValue() const&&
-	{
-		if (!exists)
-			throw BadOptionalAccess();
-		return std::move(reinterpret_cast<const T&>(data));
-	}
+	constexpr T&& getValue() && { return getRValueRef(); }
+	constexpr const T&& getValue() const&& { return getRValueRef(); }
 };
 
 // Based on `optional<T&>` from https://github.com/TartanLlama/optional
@@ -258,6 +250,13 @@ protected:
 	{
 		static_assert(IsLValRef<U>::value, "U must be an lvalue");
 		data = std::addressof(value);
+	}
+
+	constexpr T&& getRValueRef()
+	{
+		if (data == nullptr)
+			throw BadOptionalAccess();
+		return std::move(*data);
 	}
 public:
 	using ValueType = T;
@@ -305,19 +304,8 @@ public:
 		return *data;
 	}
 
-	constexpr T&& getValue() &&
-	{
-		if (data == nullptr)
-			throw BadOptionalAccess();
-		return std::move(*data);
-	}
-
-	constexpr const T&& getValue() const&&
-	{
-		if (data == nullptr)
-			throw BadOptionalAccess();
-		return std::move(*data);
-	}
+	constexpr T&& getValue() && { return getRValueRef(); }
+	constexpr const T&& getValue() const&& { return getRValueRef(); }
 };
 
 struct NullOpt
@@ -338,6 +326,7 @@ public:
 	using Base::clear;
 	using Base::hasValue;
 	using Base::getValue;
+	using Base::getRValueRef;
 
 	constexpr Optional() noexcept {}
 	Optional(const Optional& other) = default;
@@ -443,8 +432,8 @@ public:
 	ValueType* operator->() const { return &getValue(); }
 	ValueType& operator*() & { return getValue(); }
 	const ValueType& operator*() const& { return getValue(); }
-	ValueType&& operator*() && { return getValue(); }
-	const ValueType&& operator*() const&& { return getValue(); }
+	ValueType&& operator*() && { return getRValueRef(); }
+	const ValueType&& operator*() const&& { return getRValueRef(); }
 	template<typename U = T, EnableIf<!IsRef<U>::value, bool> = false>
 	constexpr Optional<T&> asRef()
 	{

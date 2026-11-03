@@ -145,9 +145,12 @@ public:
 	// If `false`, the property should return `undefined`.
 	bool allowSWFVersion(uint8_t swfVersion) const
 	{
-		if (swfVersion >= versionMasks.size())
-			return false;
-		return bool(flags & versionMasks[swfVersion]);
+		return bool(flags & AVM1PropFlags
+		(
+			swfVersion < versionMasks.size() ?
+			versionMasks[swfVersion] :
+			0
+		));
 	}
 };
 

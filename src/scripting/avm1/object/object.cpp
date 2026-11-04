@@ -19,12 +19,14 @@
 
 #include <sstream>
 
+#include "display_object/DisplayObject.h"
 #include "gc/context.h"
 #include "gc/ptr.h"
 #include "gc/resource.h"
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/function.h"
-#include "scripting/avm1/object.h"
+#include "scripting/avm1/object/display_object.h"
+#include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
@@ -722,6 +724,18 @@ bool AVM1Object::isInstanceOf
 	}
 
 	return false;
+}
+
+DisplayObject* AVM1Object::asDispObj() const
+{
+	auto obj = as<AVM1DisplayObject>();
+	return obj != nullptr ? &obj->getDispObj() : nullptr;
+}
+
+DisplayObject* AVM1Object::asDispObj()
+{
+	auto obj = as<AVM1DisplayObject>();
+	return obj != nullptr ? &obj->getDispObj() : nullptr;
 }
 
 bool AVM1Object::isPrototypeOf

@@ -41,7 +41,10 @@ class AVM1Executable;
 enum class AVM1ExecutionReason;
 class AVM1Object;
 class AVM1SystemClass;
+class DisplayObject;
+class DisplayObjectContainer;
 class GcContext;
+class MovieClip;
 template<typename T>
 class Optional;
 
@@ -440,6 +443,9 @@ public:
 		const GcPtr<AVM1Object>& prototype
 	) const;
 
+	DisplayObject* asDispObj() const;
+	DisplayObject* asDispObj();
+
 	template<typename T>
 	bool is() const { return false; }
 
@@ -523,6 +529,37 @@ public:
 	// Implements `Object.prototype.unwatch()`.
 	AVM1_FUNCTION_DECL(unwatch);
 };
+
+template<>
+bool AVM1Object::is<DisplayObject>() const
+{
+	return asDispObj() != nullptr;
+}
+
+template<>
+const DisplayObject* AVM1Object::as<DisplayObject>() const
+{
+	return asDispObj();
+}
+
+template<>
+DisplayObject* AVM1Object::as<DisplayObject>()
+{
+	return asDispObj();
+}
+
+#define AVM1_OBJ_IS_AS_DECL(type) \
+template<> \
+bool AVM1Object::is<type>() const; \
+template<> \
+const type* AVM1Object::as<type>() const; \
+template<> \
+type* AVM1Object::as<type>()
+
+AVM1_OBJ_IS_AS_DECL(DisplayObjectContainer);
+AVM1_OBJ_IS_AS_DECL(MovieClip);
+
+#undef AVM1_OBJ_IS_AS_DECL
 
 // Perform a prototype lookup of a given object.
 //

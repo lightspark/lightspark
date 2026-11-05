@@ -276,9 +276,13 @@ ReadType<double> readFloat(ReadVec code, ReadIdx idx)
 	// NOTE: For some reason, `Double`s are stored as a pair of 32 bit
 	// little endian values, with the first word being the high word,
 	// and the second word being the low word.
-	auto ret = readInt<uint64_t>(code, idx);
-	ret = (ret << 32) | (ret >> 32);
-	return *static_cast<double*>(&ret);
+	union
+	{
+		uint64_t from;
+		double to;
+	} ret = { readInt<uint64_t>(code, idx) };
+	ret.from = (ret.from << 32) | (ret.from >> 32);
+	return ret.to;
 }
 
 static ReadType<tiny_string> readStr(ReadVec code, ReadIdx idx)

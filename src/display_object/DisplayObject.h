@@ -408,8 +408,8 @@ public:
 	void setMasker(DisplayObject* mask, bool removeOldLink = true);
 	DisplayObject* getMaskee() const { return maskee; }
 	void setMaskee(DisplayObject* mask, bool removeOldLink = true);
-	_NR<ASObject> getMetaData() const { return metaData; }
-	void setMetaData(_NR<ASObject> obj) { metaData = obj; }
+	_NR<ASObject> getMetaData() const;
+	void setMetaData(_NR<ASObject> obj);
 
 	// High level function for setting the mask. This sets both the
 	// masker, and maskee.
@@ -757,7 +757,7 @@ public:
 	_GC<AVM1Object> toAVM1Object(GcContext& ctx) const;
 	_GC<AVM1Object> toAVM1Object(AVM1Activation& act) const;
 
-	virtual _NR<ASObject> toASObject() const { return NullRef; }
+	virtual _NR<ASObject> toASObject() const;
 	asAtom toASAtomOrNull() const;
 	uint8_t getSwfVersion() const;
 

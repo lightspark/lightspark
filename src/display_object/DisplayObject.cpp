@@ -352,6 +352,16 @@ void DisplayObject::setMaskee(DisplayObject* mask, bool removeOldLink)
 		markAsChanged();
 }
 
+_NR<ASObject> DisplayObject::getMetaData() const
+{
+	return metaData;
+}
+
+void DisplayObject::setMetaData(_NR<ASObject> obj)
+{
+	metaData = obj;
+}
+
 void DisplayObject::setMask(DisplayObject* mask)
 {
 	setClipDepth(0);
@@ -1333,6 +1343,11 @@ DisplayObject* DisplayObject::getAVM2Parent() const
 		parent != nullptr &&
 		parent->is<DisplayObjectContainer>()
 	) ? parent : nullptr;
+}
+
+_NR<ASObject> DisplayObject::toASObject() const
+{
+	return NullRef;
 }
 
 asAtom DisplayObject::toASAtomOrNull() const

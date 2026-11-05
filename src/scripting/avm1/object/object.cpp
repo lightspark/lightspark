@@ -738,6 +738,31 @@ DisplayObject* AVM1Object::asDispObj()
 	return obj != nullptr ? &obj->getDispObj() : nullptr;
 }
 
+#define AVM1_OBJ_IS_AS_DISP_OBJ(type) \
+template<> \
+bool AVM1Object::is<type>() const \
+{ \
+	auto obj = as<DisplayObject>(); \
+	return obj != nullptr && obj->is<type>(); \
+} \
+template<> \
+const type* AVM1Object::as<type>() const \
+{ \
+	auto obj = as<DisplayObject>(); \
+	return obj != nullptr ? obj->as<type>() : nullptr; \
+} \
+template<> \
+type* AVM1Object::as<type>() \
+{ \
+	auto obj = as<DisplayObject>(); \
+	return obj != nullptr ? obj->as<type>() : nullptr; \
+}
+
+AVM1_OBJ_IS_AS_DISP_OBJ(DisplayObjectContainer);
+AVM1_OBJ_IS_AS_DISP_OBJ(MovieClip);
+
+#undef AVM1_OBJ_IS_AS_DISPOBJ
+
 bool AVM1Object::isPrototypeOf
 (
 	AVM1Activation& act,

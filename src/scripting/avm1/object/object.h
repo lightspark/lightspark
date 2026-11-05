@@ -458,6 +458,24 @@ public:
 	template<typename T>
 	T* as() { return is<T>() ? static_cast<T*>(this) : nullptr; }
 
+	template<typename T>
+	Optional<const T&> tryAs() const
+	{
+		auto ret = as<T>();
+		if (ret == nullptr)
+			return {};
+		return makeOptionalRef(*ret);
+	}
+
+	template<typename T>
+	Optional<T&> tryAs()
+	{
+		auto ret = as<T>();
+		if (ret == nullptr)
+			return {};
+		return makeOptionalRef(*ret);
+	}
+
 	// Check if this object is in the prototype chain of the supplied
 	// object.
 	bool isPrototypeOf

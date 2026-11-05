@@ -151,6 +151,32 @@ public:
 		return lookupProp(activation, name, true);
 	}
 
+	Optional<AVM1Value> tryGetProp
+	(
+		AVM1Activation& activation,
+		const tiny_string& name
+	) const try
+	{
+		return getProp(activation, name);
+	}
+	catch (...)
+	{
+		return {};
+	}
+
+	Optional<AVM1Value> tryGetNonSlashPathProp
+	(
+		AVM1Activation& activation,
+		const tiny_string& name
+	) const try
+	{
+		return getNonSlashPathProp(activation, name);
+	}
+	catch (...)
+	{
+		return {};
+	}
+
 	// Get a non virtual property from either this object, or it's
 	// prototype.
 	AVM1Value getStoredProp

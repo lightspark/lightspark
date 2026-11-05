@@ -68,19 +68,35 @@ AVM1Value AVM1Watcher::call
 	);
 }
 
-AVM1Object::AVM1Object(GcContext& ctx, const _NGC<AVM1Object>& proto) :
+AVM1Object::AVM1Object(GcContext& ctx, const Optional<AVM1Value>& proto) :
 GcResource(ctx),
 gcCtx(ctx)
 {
-	if (proto.isNull())
+	if (proto.hasValue())
 		return;
 
 	defineValue
 	(
 		"__proto__",
-		proto,
+		*proto,
 		AVM1PropFlags::DontEnum | AVM1PropFlags::DontDelete
 	);
+}
+
+AVM1Object::AVM1Object
+(
+	AVM1Activation& act,
+	const Optional<AVM1Value>& proto
+) : AVM1Object(act.getGcCtx(), proto)
+{
+}
+
+AVM1Object::AVM1Object(GcContext& ctx, const _NGC<AVM1Object>& proto) :
+AVM1Object(ctx, proto.asOpt().transform([](const auto& obj)
+{
+	return makeOptional(AVM1Value(_MGC(&obj)));
+})
+{
 }
 
 AVM1Object::AVM1Object

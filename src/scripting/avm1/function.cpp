@@ -82,7 +82,7 @@ void AVM1Function::loadThis
 
 void AVM1Function::loadArgs
 (
-	AVM1Activation& activation,
+	AVM1Activation& act,
 	const std::vector<AVM1Value>& args,
 	const NullableGcPtr<AVM1Object>& caller,
 	uint8_t& preloadReg
@@ -93,16 +93,11 @@ void AVM1Function::loadArgs
 	if (suppress && !preload)
 		return;
 
-	auto arguments = GC_NEW(activation.getGcCtx()) AVM1Array
-	(
-		activation,
-		args
-	);
-
+	auto arguments = NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, args));
 	arguments->defineValue
 	(
 		"callee",
-		activation.getCallee(),
+		act.getCallee(),
 		AVM1PropFlags::DontEnum
 	);
 
@@ -116,9 +111,9 @@ void AVM1Function::loadArgs
 	// Contrary to `this`, and `super`, setting both flags is the same as
 	// just setting `preload`.
 	if (preload)
-		activation.setLocalReg(preloadReg++, arguments);
+		act.setLocalReg(preloadReg++, arguments);
 	else
-		activation.forceDefineLocal("arguments", arguments);
+		act.forceDefineLocal("arguments", arguments);
 }
 
 void AVM1Function::loadSuper
@@ -153,13 +148,13 @@ void AVM1Function::loadSuper
 		auto superVal =
 		(
 			super != nullptr ?
-			AVM1Value(super) :
+			AVM1Value(_MGC(super)) :
 			AVM1Value::undefinedVal
 		);
 		activation.setLocalReg(preloadReg++, superVal);
 	}
 	else if (super != nullptr)
-		activation.forceDefineLocal("super", super);
+		activation.forceDefineLocal("super", _MGC(super));
 
 }
 
@@ -210,7 +205,7 @@ void AVM1Function::loadGlobal(AVM1Activation& activation, uint8_t& preloadReg) c
 
 AVM1Value AVM1Function::exec
 (
-	AVM1Activation& activation,
+	AVM1Activation& act,
 	#ifdef USE_STRING_ID
 	uint32_t name,
 	#else
@@ -225,31 +220,29 @@ AVM1Value AVM1Function::exec
 {
 	auto thisObj = _this.as<AVM1Object>();
 
-	bool isClosure = activation.getSwfVersion() >= 6;
-	auto& thisDispObj = *thisObj.asOpt().transformOr
+	bool isClosure = act.getSwfVersion() >= 6;
+	auto thisDispObj = thisObj.asOpt().transformOr
 	(
-		&activation.getTargetOrRootClip(),
+		&act.getTargetOrRootClip(),
 		[](const AVM1Object& _this)
 		{
 			return _this.as<DisplayObject>();
 		}
 	);
 
-	auto& _baseClip = thisDispObj;
-	if (isClosure || reason == AVM1ExecutionReason::Special)
-	{
-		_baseClip = *baseClip->resolveRef
-		(
-			activation
-		).transformOr(&_baseClip, [](const auto& pair)
-		{
-			return &pair.second;
-		});
-	}
+	auto& _baseClip =
+	(
+		isClosure ||
+		reason == AVM1ExecutionReason::Special
+	) ? *baseClip->resolveRef(act).transformOr
+	(
+		thisDispObj,
+		[](const auto& pair) { return &pair.second; }
+	) : *thisDispObj;
 
-	auto wrk = activation.getSys()->worker;
-	auto& gcCtx = activation.getGcCtx();
-	auto& ctx = activation.getCtx();
+	auto wrk = act.getSys()->worker;
+	auto& gcCtx = act.getGcCtx();
+	auto& ctx = act.getCtx();
 
 	// Function calls in SWF 6, and later are proper closures, and close
 	// over the scope that the function was defined in:
@@ -268,11 +261,11 @@ AVM1Value AVM1Function::exec
 	if (!isClosure)
 	{
 		_swfVersion = std::max<uint8_t>(_baseClip.getSwfVersion(), 5);
-		parentScope = GC_NEW(gcCtx) AVM1Scope
+		parentScope = NEW_GC_PTR(gcCtx, AVM1Scope
 		(
 			ctx.getGlobalScope(),
-			_baseClip->asAVM1Object()
-		);
+			_MGC(_baseClip.tryToAVM1Object())
+		));
 	}
 
 	bool inheritedThis = !!(flags &
@@ -285,24 +278,24 @@ AVM1Value AVM1Function::exec
 	AVM1Activation frame
 	(
 		ctx,
-		activation.getId().makeFuncID
+		act.getId().makeFuncID
 		(
 			name,
 			reason,
 			wrk->limits.max_recursion
 		),
 		_swfVersion,
-		GC_NEW(gcCtx) AVM1Scope(parentScope, activation),
+		NEW_GC_PTR(gcCtx, AVM1Scope(gcCtx, parentScope)),
 		constPool,
 		_baseClip,
-		inheritedThis ? activation.getThis() : _this,
+		inheritedThis ? act.getThis() : _this,
 		callee
 	);
 
 	frame.allocLocalRegs(regCount);
 
 	// The caller is the previous callee.
-	auto argsCaller = activation.getCallee();
+	auto argsCaller = act.getCallee();
 
 	uint8_t preloadReg = 1;
 	loadThis(frame, _this, preloadReg);
@@ -326,13 +319,20 @@ AVM1Value AVM1Function::exec
 		if (arg.reg)
 			frame.setLocalReg(arg.reg, value);
 		else
-			frame.forceDefineLocal(arg.name, value);
+			frame.forceDefineLocal(arg.getName(act), value);
 	}
 
 	return frame.runActions(makeSpan(data)).valueOr
 	(
 		AVM1Value::undefinedVal
 	);
+}
+
+Optional<const tiny_string&> AVM1FuncArg::tryGetName(AVM1Activation& act) const
+{
+	if (reg)
+		return {};
+	return makeOptionalRef(act.getSys()->getStringFromUniqueId(name));
 }
 
 AVM1_FUNCTION_BODY(AVM1NativeFunction, emptyFunc)
@@ -477,11 +477,11 @@ AVM1Value AVM1FunctionObject::construct
 ) const
 {
 	auto ctx = activation.getGcCtx();
-	auto _this = GC_NEW(ctx) AVM1Object(activation, callee->getProp
+	auto _this = NEW_GC_PTR(ctx, AVM1Object(ctx, callee->getProp
 	(
 		activation,
 		"prototype"
-	));
+	)));
 
 	auto ret = callCtor(activation, callee, _this, args);
 
@@ -540,7 +540,7 @@ AVM1_FUNCTION_BODY(AVM1FunctionObject, function)
 AVM1_FUNCTION_TYPE_BODY(AVM1FunctionObject, AVM1FunctionObject, call)
 {
 	NullableGcPtr<AVM1Object> thisObj;
-	AVM1_ARG_UNPACK(thisObj, act.getGlobal());
+	AVM1_ARG_UNPACK(thisObj, _MNGC(act.getCtx().getGlobal()));
 
 	// NOTE This doesn't use `AVM1Object::call()` because `super()` only
 	// works with direct calls.
@@ -548,7 +548,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1FunctionObject, AVM1FunctionObject, call)
 	(
 		act,
 		"[Anonymous]",
-		thisObj,
+		_MGC(thisObj),
 		1,
 		args.tryGetFirst(2),
 		AVM1ExecutionReason::FunctionCall,
@@ -560,7 +560,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1FunctionObject, AVM1FunctionObject, apply)
 {
 	NullableGcPtr<AVM1Object> thisObj;
 	NullableGcPtr<AVM1Object> argsObj;
-	AVM1_ARG_UNPACK(thisObj, act.getGlobal())(argsObj);
+	AVM1_ARG_UNPACK(thisObj, _MNGC(act.getCtx().getGlobal()))(argsObj);
 
 	size_t size = !argsObj.isNull() ? argsObj->getLength(act) : 0;
 

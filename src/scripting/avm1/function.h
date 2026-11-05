@@ -24,6 +24,7 @@
 
 #include "scripting/avm1/func_macros.h"
 #include "scripting/avm1/object/object.h"
+#include "utils/optional.h"
 
 // Based on Ruffle's `avm1::function` crate.
 
@@ -165,7 +166,7 @@ private:
 
 	void loadArgs
 	(
-		AVM1Activation& activation,
+		AVM1Activation& act,
 		const std::vector<AVM1Value>& args,
 		const NullableGcPtr<AVM1Object>& caller,
 		uint8_t& preloadReg
@@ -214,7 +215,7 @@ public:
 
 	AVM1Value exec
 	(
-		AVM1Activation& activation,
+		AVM1Activation& act,
 		#ifdef USE_STRING_ID
 		uint32_t name,
 		#else
@@ -256,6 +257,12 @@ struct AVM1FuncArg
 		uint8_t _reg,
 		uint32_t _name
 	) : reg(_reg), name(_name) {}
+
+	Optional<const tiny_string&> tryGetName(AVM1Activation& act) const;
+	const tiny_string& getName(AVM1Activation& act) const
+	{
+		return *tryGetName(act);
+	}
 };
 
 // A native function in Lightspark's code.

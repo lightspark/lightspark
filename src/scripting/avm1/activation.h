@@ -437,6 +437,11 @@ public:
 	// If a given local register doesn't exist, it does nothing.
 	bool setLocalReg(uint8_t regID, const AVM1Value& value);
 
+	void allocLocalRegs(size_t size)
+	{
+		localRegs.resize(size, AVM1Value::undefinedVal);
+	}
+
 	using FormValsMap = tsl::ordered_map<tiny_string, tiny_string>;
 	// Convert the enumerable properties of an `Object` into a set of
 	// form values.

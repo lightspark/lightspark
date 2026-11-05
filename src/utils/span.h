@@ -401,6 +401,20 @@ public:
 		};
 	}
 
+	template<size_t M>
+	constexpr Span<T, M> tryGetFirst() const
+	{
+		return { getData(), M <= getSize() ? M : 0 };
+	}
+
+	template<size_t M>
+	constexpr Span<T, M> tryGetLast() const
+	{
+		if (M > getSize())
+			return { getData(), SizeType(0) };
+		return { getData() + (getSize() - M), M };
+	}
+
 	template<size_t offset, size_t M = dynExtent>
 	constexpr auto trySubSpan() const
 	{
@@ -447,6 +461,18 @@ public:
 			getData() + offset,
 			size != dynExtent ? size : getSize() - offset
 		};
+	}
+
+	constexpr Span<T, dynExtent> tryGetFirst(SizeType size) const
+	{
+		return { getData(), size <= getSize() ? size : 0 };
+	}
+
+	constexpr Span<T, dynExtent> tryGetLast(SizeType size) const
+	{
+		if (size > getSize())
+			return { getData(), SizeType(0) };
+		return { getData() + (getSize() - size), size };
 	}
 
 	constexpr Span<T, dynExtent> trySubSpan

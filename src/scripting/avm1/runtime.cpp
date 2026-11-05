@@ -74,7 +74,7 @@ AVM1Context::AVM1Context
 sys(_sys),
 gcCtx(_sys->avm1GcCtx),
 playerVersion(_playerVersion),
-globalScope(NEW_GC_PTR(gcCtx, AVM1Scope(gcCtx, std::get<1>(tuple)))),
+globalScope(NEW_GC_PTR(gcCtx, AVM1Scope(std::get<1>(tuple)))),
 prototypes(std::get<0>(tuple)),
 broadcasterFuncs(std::get<2>(tuple)),
 halted(false),
@@ -222,9 +222,9 @@ void AVM1Context::runStackFrameForMethod
 	AVM1Activation activation(ctx, Identifier(name), activeClip);
 	(void)obj->callMethod
 	(
+		activation,
 		name,
 		args,
-		activation,
 		AVM1ExecutionReason::Special
 	);
 }
@@ -267,7 +267,7 @@ void AVM1Context::notifySystemListeners
 	}(global->getProp(act, broadcasterName).toObject(act));
 
 	if (broadcasterName == "Mouse")
-		hasMouseListener = hasListener;
+		act.getCtx().hasMouseListener = hasListener;
 }
 
 void AVM1Context::halt()

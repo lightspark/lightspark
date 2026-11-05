@@ -244,6 +244,18 @@ public:
 	// Convert a value to a string.
 	tiny_string toString(AVM1Activation& activation) const;
 
+	// Tries to convert a value to a string.
+	//
+	// Returns an empty `Optional` if an error occured.
+	Optional<tiny_string> tryToString(AVM1Activation& act) const try
+	{
+		return toString(act);
+	}
+	catch (...)
+	{
+		return {};
+	}
+
 	#ifdef USE_STRING_ID
 	// Convert a value to a string ID.
 	uint32_t toStringID(AVM1Activation& activation) const;

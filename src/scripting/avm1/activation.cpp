@@ -644,8 +644,8 @@ void AVM1Activation::actionCloneSprite()
 
 	AVM1MovieClip::cloneSprite
 	(
-		ctx.getGcCtx(),
-		sourceClip->as<MovieClip>(),
+		*this,
+		*sourceClip->as<MovieClip>(),
 		target,
 		depth,
 		nullptr
@@ -957,7 +957,7 @@ void AVM1Activation::actionDefineFunction
 		NEW_GC_PTR(gcCtx, AVM1MovieClipRef
 		(
 			*this,
-			baseClip.toAVM1Object(*this)
+			_MGC(baseClip.tryToAVM1DispObj())
 		)),
 		flags
 	));
@@ -1448,13 +1448,14 @@ void AVM1Activation::actionGetURL2
 	}
 	else if (!url.empty())
 	{
-		sys->loaderManager->loadMovieIntoClip
+		auto obj = _MGC(clipTarget->tryToAVM1DispObj());
+		auto& gcCtx = ctx.getGcCtx();
+		sys->loaderManager->addLoader(request, AVM1LoaderData
 		(
-			clipTarget,
-			request,
-			{},
-			AVM1MovieLoaderData()
-		);
+			*this,
+			NEW_GC_PTR(gcCtx, AVM1MovieClipRef(*this, obj)),
+			NullGc
+		));
 		return;
 	}
 
@@ -1954,7 +1955,7 @@ void AVM1Activation::actionPush
 			#ifdef USE_STRING_ID
 			return constPool[i];
 			#else
-			return sys->getStringFromUniqueId(constPool[i], true);
+			return sys->getStringFromUniqueId(constPool[i]);
 			#endif
 		}
 
@@ -2286,7 +2287,7 @@ void AVM1Activation::actionStartDrag()
 		return;
 	}
 
-	AVM1MovieClip::startDragImpl(*this, clip, lockCenter, constrain);
+	AVM1MovieClip::startDragImpl(*this, *clip, lockCenter, constrain);
 }
 
 void AVM1Activation::actionStop()
@@ -2516,13 +2517,31 @@ Optional<AVM1Value> AVM1Activation::actionTry
 			tiny_string name;
 			uint8_t reg;
 		};
-	} catchVar;
 
-	catchVar.isReg = flags & TryFlags::CatchInRegister;
-	if (catchVar.isReg)
-		catchVar.reg = code[idx++];
-	else
-		catchVar.name = readSwfStr(sys, getEncoding(), code, idx);
+		CatchVar(const CatchVar& other) : isReg(other.isReg)
+		{
+			if (isReg)
+				return;
+			new (&name) tiny_string(other.name);
+		}
+
+		CatchVar(const tiny_string& _name) :
+		isReg(false),
+		name(_name) {}
+
+		CatchVar(uint8_t _reg) : isReg(true), reg(_reg) {}
+		~CatchVar()
+		{
+			if (isReg)
+				return;
+			name.~tiny_string();
+		}
+	} catchVar([&]() -> CatchVar
+	{
+		if (flags & TryFlags::CatchInRegister)
+			return code[idx++];
+		return readSwfStr(sys, getEncoding(), code, idx);
+	}());
 
 	size_t tryStart = idx;
 	size_t catchStart = tryStart + trySize;

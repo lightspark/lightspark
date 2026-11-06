@@ -20,6 +20,7 @@
 #ifndef SCRIPTING_AVM1_TOPLEVEL_MOVIECLIP_H
 #define SCRIPTING_AVM1_TOPLEVEL_MOVIECLIP_H 1
 
+#include "display_object/MovieClip.h"
 #include "scripting/avm1/object/display_object.h"
 
 // Based on Ruffle's `avm1::globals::movie_clip` crate.
@@ -32,9 +33,7 @@ class AVM1Context;
 class AVM1DeclContext;
 class AVM1SystemClass;
 class AVM1Value;
-class DisplayObject;
 class GcContext;
-class MovieClip;
 template<typename T>
 class Optional;
 template<typename T>
@@ -59,10 +58,15 @@ using RectF = Rect<double>;
 #define AVM1_MOVIECLIP_FUNC_BODY(name, ...) \
 	AVM1_FUNCTION_REF_TYPE_BODY(MovieClip, AVM1MovieClip, name, ##__VA_ARGS__)
 
-class AVM1MovieClip : public AVM1DisplayObject
+class AVM1MovieClip : public MovieClip, public AVM1DisplayObject
 {
 public:
-	AVM1MovieClip(AVM1Activation& act, const GcPtr<MovieClip>& clip);
+	AVM1MovieClip(AVM1Activation& act, SWFMovie& _movie);
+	_NGC<AVM1Object> tryToAVM1Object() const override
+	{
+		return _MGC(this);
+	}
+
 	static GcPtr<AVM1SystemClass> createClass
 	(
 		AVM1DeclContext& ctx,
@@ -96,13 +100,13 @@ public:
 	AVM1_MOVIECLIP_FUNC_DECL(createEmptyMovieClip);
 	AVM1_MOVIECLIP_FUNC_DECL(createTextField);
 	AVM1_MOVIECLIP_FUNC_DECL(duplicateMovieClip);
-	static NullableGcPtr<MovieClip> cloneSprite
+	static MovieClip* cloneSprite
 	(
-		const GcContext& ctx,
-		const GcPtr<MovieClip>& clip,
+		AVM1Activation& act,
+		MovieClip& clip,
 		const tiny_string& target,
 		uint16_t depth,
-		const NullableGcPtr<AVM1Object>& initObj
+		const _NGC<AVM1Object>& initObj
 	);
 
 	AVM1_MOVIECLIP_FUNC_DECL(getBytesLoaded);
@@ -121,7 +125,7 @@ public:
 	static void startDragImpl
 	(
 		AVM1Activation& act,
-		const GcPtr<DisplayObject>& clip,
+		DisplayObject& clip,
 		bool lockCenter,
 		const Optional<RectF>& constraint
 	);

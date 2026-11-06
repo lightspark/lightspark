@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -22,8 +22,6 @@
 
 #include "backends/graphics.h"
 #include "display_object/Bitmap.h"
-#include "display_object/DisplayObject.h"
-#include "display_object/MovieClip.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/function.h"
@@ -45,11 +43,11 @@ using namespace lightspark;
 AVM1MovieClip::AVM1MovieClip
 (
 	AVM1Activation& act,
-	const GcPtr<MovieClip>& clip
-) : AVM1DisplayObject
+	SWFMovie& _movie
+) : MovieClip(act.getSys(), _movie), AVM1DisplayObject
 (
 	act,
-	clip,
+	*this,
 	act.getPrototypes().movieClip->proto
 ) {}
 
@@ -99,6 +97,8 @@ constexpr auto protoFlags =
 	funcName, \
 	propFlags<__VA_ARGS__> \
 )
+
+#define o(func) AVM1MovieClip::func
 
 static constexpr auto protoDecls =
 {
@@ -161,6 +161,7 @@ static constexpr auto protoDecls =
 	// NOTE: `tabChildren` isn't a builtin property of `MovieClip`.
 };
 
+#undef o
 #undef MOVIECLIP_FUNC_PROTO
 #undef MOVIECLIP_PROP_PROTO
 
@@ -228,7 +229,7 @@ Optional<RectF> AVM1MovieClip::objectToRect
 AVM1_MOVIECLIP_GETTER_BODY(ScrollRect)
 {
 	const auto& undefVal = AVM1Value::undefinedVal;
-	auto scrollRect = _this->getNextScrollRect();
+	auto scrollRect = _this.getNextScrollRect();
 
 	return scrollRect.transformOr(undefVal, [&](const auto& rect)
 	{
@@ -240,17 +241,17 @@ AVM1_MOVIECLIP_SETTER_BODY(ScrollRect)
 {
 	if (!value.is<AVM1Object>())
 	{
-		_this->setNextScrollRect({});
+		_this.setNextScrollRect({});
 		return;
 	}
 
-	_this->setNextScrollRect(objToRect(act, value.toObject(*this)));
+	_this.setNextScrollRect(objToRect(act, value.toObject(act)));
 }
 
 AVM1_MOVIECLIP_GETTER_BODY(Scale9Grid)
 {
 	const auto& undefVal = AVM1Value::undefinedVal;
-	auto scalingGrid = _this->getScalingGrid();
+	auto scalingGrid = _this.getScalingGrid();
 
 	return scalingGrid.transformOr(undefVal, [&](const auto& rect)
 	{
@@ -262,11 +263,11 @@ AVM1_MOVIECLIP_SETTER_BODY(Scale9Grid)
 {
 	if (!value.is<AVM1Object>())
 	{
-		_this->setScalingGrid({});
+		_this.setScalingGrid({});
 		return;
 	}
 
-	_this->setScalingGrid(objToRect(act, value.toObject(*this)));
+	_this.setScalingGrid(objToRect(act, value.toObject(act)));
 }
 
 AVM1_MOVIECLIP_FUNC_BODY(hitTest)
@@ -277,7 +278,7 @@ AVM1_MOVIECLIP_FUNC_BODY(hitTest)
 	if (args.size() == 1)
 	{
 		auto other = act.resolveTargetClip(_this, args[0], false);
-		return !other.isNull() && _this->hitTestObject(other);
+		return other != nullptr && _this.hitTestObject(*other);
 	}
 
 	// TODO: Use twips instead of float.
@@ -292,19 +293,19 @@ AVM1_MOVIECLIP_FUNC_BODY(hitTest)
 	// but is actually in root coordinates. The root can be moved with
 	// `_root._x`, etc. Meaning we have to transform from root space, to
 	// world space.
-	auto globalPoint = _this->getAVM1RootNoLock()->localToGlobal
+	auto globalPoint = _this.getAVM1Root(true).localToGlobal
 	(
 		point,
 		false
 	);
 
 	if (!shapeFlag)
-		return _this->hitTestBounds(point, globalPoint);
+		return _this.hitTestBounds(globalPoint, point);
 
-	return _this->hitTestShape
+	return _this.hitTestShape
 	(
-		point,
 		globalPoint,
+		point,
 		HitTestOptions::SkipMasks
 	);
 }
@@ -329,10 +330,10 @@ AVM1_MOVIECLIP_FUNC_BODY(attachBitmap)
 		data,
 		pixelSnapping,
 		smoothing,
-		_this->getMovie()
+		_this.getMovie()
 	));
 
-	_this->replaceLegacyChildAt(depth, data);
+	_this.replaceChildAt(depth, data);
 	data->afterCreation(NullGc, ObjectCreator::AVM1, true);
 	return AVM1Value::undefinedVal;
 }
@@ -344,19 +345,19 @@ AVM1_MOVIECLIP_FUNC_BODY(attachAudio)
 
 	if (!args[0].tryAs<bool>().valueOr(true))
 	{
-		_this->attachAudio(NullGc);
+		_this.attachAudio(NullGc);
 		return AVM1Value::undefinedVal;
 	}
 
 	auto stream = args[0].tryAs<AVM1NetStream>();
 	if (!stream.isNull())
-		_this->attachAudio(stream);
+		_this.attachAudio(stream);
 	return AVM1Value::undefinedVal;
 }
 
 AVM1_MOVIECLIP_FUNC_BODY(lineStyle)
 {
-	auto graphics = _this->getGraphics();
+	auto graphics = _this.getGraphics();
 	if (args.empty())
 	{
 		graphics->setLineStyle({});
@@ -547,8 +548,7 @@ AVM1_MOVIECLIP_FUNC_BODY(lineGradientStyle)
 	auto spread = parseSpreadMethod(spreadMethod);
 	auto interp = parseInterpMethod(interpMethod);
 
-	#if 1
-	_this->getGraphics()->lineGradientStyle
+	_this.getGraphics()->lineGradientStyle
 	(
 		*gradType,
 		records,
@@ -557,26 +557,6 @@ AVM1_MOVIECLIP_FUNC_BODY(lineGradientStyle)
 		interp,
 		focalPoint
 	);
-	#else
-	auto graphics = _this->getGraphics();
-
-	LINESTYLE2 style(0xff);
-	style.Width = graphics->getCurrentLineWidth();
-	style.HasFillFlag = true;
-
-	auto& fillStyle = style.FillType;
-	fillStyle.FillStyleType = *gradType;
-	fillStyle.Matrix = matrix;
-
-	auto& grad = fillStyle.Gradient;
-	grad.FocalPoint = FIXED8(focalPoint * 16384.0);
-	grad.GradientRecords = *records;
-	grad.SpreadMethod = spread;
-	grad.InterpolationModeMethod = interp;
-
-	graphics->AddStrokeToken(SET_STROKE);
-	graphics->AddLineStyleToken(graphics->addLineStyle(style));
-	#endif
 	return AVM1Value::undefinedVal;
 }
 
@@ -585,27 +565,14 @@ AVM1_MOVIECLIP_FUNC_BODY(beginFill)
 	if (args.empty())
 		return endFill(act, _this, args);
 
-	auto graphics = _this->getGraphics();
+	auto graphics = _this.getGraphics();
 	graphics->dorender(true);
 
 	uint32_t color;
 	number_t alpha;
 	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(color)(alpha, 100.0));
 
-	#if 1
-	_this->getGraphics()->beginFill(color, alpha / 100.0);
-	#else
-	graphics->setInFilling(true);
-
-	auto style = Graphics::createSolidFill(color, uint8_t
-	(
-		fclamp(alpha, 0, 100) /
-		100.0 *
-		255.0
-	));
-	graphics->AddFillToken(SET_FILL);
-	graphics->AddFillStyleToken(graphics->AddFillStyle(style));
-	#endif
+	_this.getGraphics()->beginFill(color, alpha / 100.0);
 	return AVM1Value::undefinedVal;
 }
 
@@ -627,29 +594,13 @@ AVM1_MOVIECLIP_FUNC_BODY(beginBitmapFill)
 
 	auto matrix = AVM1Matrix::objToMatrixOrIdent(act, matrixVal);
 
-	#if 1
-	_this->getGraphics()->beginBitmapFill
+	_this.getGraphics()->beginBitmapFill
 	(
 		data,
 		matrix,
 		repeat,
 		smoothing
 	);
-	#else
-	auto graphics = _this->getGraphics();
-	graphics->dorender(true);
-	graphics->setInFilling(true);
-
-	auto style = Graphics::createBitmapFill
-	(
-		data,
-		matrix,
-		repeat,
-		smoothing
-	);
-	graphics->AddFillToken(SET_FILL);
-	graphics->AddFillStyleToken(graphics->AddFillStyle(style));
-	#endif
 	return AVM1Value::undefinedVal;
 }
 
@@ -713,7 +664,7 @@ AVM1_MOVIECLIP_FUNC_BODY(beginGradientFill)
 	auto spread = parseSpreadMethod(spreadMethod);
 	auto interp = parseInterpMethod(interpMethod);
 
-	_this->getGraphics()->begiGradientFill
+	_this.getGraphics()->beginGradientFill
 	(
 		*gradType,
 		records,
@@ -733,7 +684,7 @@ AVM1_MOVIECLIP_FUNC_BODY(moveTo)
 	Vector2f pos;
 	AVM1_ARG_UNPACK(pos);
 
-	_this->getGraphics()->moveTo(pos);
+	_this.getGraphics()->moveTo(pos);
 	return AVM1Value::undefinedVal;
 }
 
@@ -745,7 +696,7 @@ AVM1_MOVIECLIP_FUNC_BODY(lineTo)
 	Vector2f pos;
 	AVM1_ARG_UNPACK(pos);
 
-	_this->getGraphics()->lineTo(pos);
+	_this.getGraphics()->lineTo(pos);
 	return AVM1Value::undefinedVal;
 }
 
@@ -758,31 +709,7 @@ AVM1_MOVIECLIP_FUNC_BODY(curveTo)
 	Vector2f anchor;
 	AVM1_ARG_UNPACK(control)(anchor);
 
-	#if 1
-	_this->getGraphics()->curveTo(control, anchor);
-	#else
-	auto graphics = _this->getGraphics();
-	graphics->updateTokenBounds(control);
-	graphics->updateTokenBounds(anchor);
-
-	if (graphics->isFilling())
-	{
-		graphic->AddFillToken(CURVE_QUADRATIC);
-		graphic->AddFillToken(control);
-		graphic->AddFillToken(anchor);
-	}
-
-	if (graphics->hasLineStyle())
-	{
-		graphic->AddStrokeToken(CURVE_QUADRATIC);
-		graphic->AddStrokeToken(control);
-		graphic->AddStrokeToken(anchor);
-	}
-
-	graphics->setHasChanged(true);
-	if (graphics->isFilling())
-		graphics->dorender(false);
-	#endif
+	_this.getGraphics()->curveTo(control, anchor);
 	return AVM1Value::undefinedVal;
 }
 
@@ -795,19 +722,19 @@ AVM1_MOVIECLIP_FUNC_BODY(curveTo)
 	Vector2f anchor;
 	AVM1_ARG_UNPACK(control)(anchor);
 
-	_this->getGraphics()->curveTo(control, anchor);
+	_this.getGraphics()->curveTo(control, anchor);
 	return AVM1Value::undefinedVal;
 }
 
 AVM1_MOVIECLIP_FUNC_BODY(endFill)
 {
-	_this->getGraphics()->endFill();
+	_this.getGraphics()->endFill();
 	return AVM1Value::undefinedVal;
 }
 
 AVM1_MOVIECLIP_FUNC_BODY(clear)
 {
-	_this->getGraphics()->clear();
+	_this.getGraphics()->clear();
 	return AVM1Value::undefinedVal;
 }
 
@@ -832,13 +759,13 @@ AVM1_MOVIECLIP_FUNC_BODY(attachMovie)
 	if (depth < 0 || depth > AVM1maxDepth)
 		return AVM1Value::undefinedVal;
 
-	auto newClip = _this->getMovie()->createClipByExportName
+	auto newClip = _this.getMovie().createClipByExportName
 	(
-		act.getGcCtx(),
+		act,
 		exportName
 	);
 
-	if (newClip.isNull())
+	if (newClip == nullptr)
 	{
 		LOG
 		(
@@ -852,9 +779,9 @@ AVM1_MOVIECLIP_FUNC_BODY(attachMovie)
 
 	// Set the name, and attach the new clip to the parent.
 	newClip->setName(newInstanceName);
-	_this->replaceLegacyChildAt(depth, newClip);
+	_this.replaceChildAt(depth, newClip);
 	newClip->afterCreation(initObjVal, ObjectCreator::AVM1, true);
-	return newClip->toAVM1ValueOrUndef(act);
+	return newClip->toAVM1ValueOrUndef();
 }
 
 AVM1_MOVIECLIP_FUNC_BODY(createEmptyMovieClip)
@@ -873,19 +800,19 @@ AVM1_MOVIECLIP_FUNC_BODY(createEmptyMovieClip)
 
 
 	// Create the empty `MovieClip`.
-	auto newClip = NEW_GC_PTR(act.getGcCtx(), MovieClip
+	auto newClip = NEW_GC_PTR(act.getGcCtx(), AVM1MovieClip
 	(
-		act.getGcCtx(),
-		_this->getMovie()
+		act,
+		_this.getMovie()
 	));
 
 	newClip->setPlacedByAVM1(true);
 
 	// Set the name, and attach the new clip to the parent.
 	newClip->setName(newInstanceName);
-	_this->replaceLegacyChildAt(depth, newClip);
+	_this.replaceChildAt(depth, *newClip);
 	newClip->afterCreation(NullGc, ObjectCreator::AVM1, true);
-	return newClip->toAVM1ValueOrUndef();
+	return newClip;
 }
 
 AVM1_MOVIECLIP_FUNC_BODY(createTextField)
@@ -897,15 +824,15 @@ AVM1_MOVIECLIP_FUNC_BODY(createTextField)
 
 	depth += AVM1depthOffset;
 
-	auto textField = NEW_GC_PTR(act.getGcCtx(), TextField
+	auto textField = NEW_GC_PTR(act.getGcCtx(), AVM1TextField
 	(
-		act.getGcCtx(),
-		act.getBaseClip()->getMovie(),
+		act,
+		act.getBaseClip().getMovie(),
 		rect
 	));
 
 	textField->setName(instanceNameVal.toString(act));
-	_this->replaceLegacyChildAt(depth, textField);
+	_this.replaceChildAt(depth, *textField);
 	textField->afterCreation(NullGc, ObjectCreator::AVM1, true);
 
 	return
@@ -937,7 +864,7 @@ AVM1_MOVIECLIP_FUNC_BODY(duplicateMovieClip)
 
 	auto newClip = cloneSprite
 	(
-		act.getGcCtx(),
+		act,
 		_this,
 		name,
 		// NOTE: `duplicateMovieClip()` uses an offset/biased depth,
@@ -955,52 +882,58 @@ AVM1_MOVIECLIP_FUNC_BODY(duplicateMovieClip)
 	);
 }
 
-NullableGcPtr<MovieClip> AVM1MovieClip::cloneSprite
+static MovieClip* getParentClip(MovieClip& clip)
+{
+	auto ret = clip.getAVM1Parent();
+	return ret != nullptr ? ret->as<MovieClip>() : nullptr;
+}
+
+MovieClip* AVM1MovieClip::cloneSprite
 (
-	const GcContext& ctx,
-	const GcPtr<MovieClip>& clip,
+	AVM1Activation& act,
+	MovieClip& clip,
 	const tiny_string& target,
 	uint16_t depth,
-	const NullableGcPtr<AVM1Object>& initObj
+	const _NGC<AVM1Object>& initObj
 )
 {
-	auto parent = clip->getAVM1Parent()->as<MovieClip>();
-	if (parent.isNull())
+	auto parent = getParentClip(clip);
+	if (parent == nullptr)
 	{
 		// Can't clone the root clip!
-		return NullGc;
+		return nullptr;
 	}
 
 	// TODO: What's the derivation of this value? It shows up a few times
 	// in the AVM... `2^31 - 16777220`.
 	if (depth < 0 || depth > AVM1maxDepth)
-		return NullGc;
+		return nullptr;
 
-	auto movie = _this->getMovie();
+	auto& movie = parent->getMovie();
 	auto newClip =
 	(
-		clip->getTagID() != UINT32_MAX ?
+		clip.getTagID() != UINT32_MAX ?
 		// A `MovieClip` from an SWF; create a new copy of it.
-		movie->createClipById(ctx, clip->getTagID()) :
+		movie.createClipById(act, clip.getTagID()) :
 		// A dynamically created `MovieClip`; create a new, empty
 		// `MovieClip`.
-		NEW_GC_PTR(ctx, MovieClip(ctx, movie)
+		GC_NEW(act.getGcCtx()) AVM1MovieClip(act, movie)
 	);
 
 	newClip->setPlacedByAVM1(true);
 
 	// Set the name, and attach the new clip to the parent.
 	newClip->setName(target);
-	parent->replaceLegacyChildAt(depth, newClip);
+	parent->replaceChildAt(depth, *newClip);
 
 	// Copy all display properties from the previous clip, into the new
 	// clip.
-	newClip->setMatrix(clip->getMatrix());
-	newClip->setColorTransform(clip->getColorTransform());
-	newClip->setupActions(clip->getClipActions())
+	newClip->setMatrix(clip.getMatrix());
+	newClip->setColorTransform(clip.getColorTransform());
+	newClip->setupActions(clip.getClipActions())
 
-	if (clip->hasGraphics())
-		newClip->setGraphics(clip->getGraphics());
+	if (clip.hasGraphics())
+		newClip->setGraphics(clip.getGraphics());
 
 	// TODO: Are there any other properties that should be copied?
 	// Certainly not `Object` properties.
@@ -1011,12 +944,12 @@ NullableGcPtr<MovieClip> AVM1MovieClip::cloneSprite
 
 AVM1_MOVIECLIP_FUNC_BODY(getBytesLoaded)
 {
-	return number_t(_this->getBytesLoaded());
+	return number_t(_this.getBytesLoaded());
 }
 
 AVM1_MOVIECLIP_FUNC_BODY(getBytesTotal)
 {
-	return number_t(_this->getBytesTotal());
+	return number_t(_this.getBytesTotal());
 }
 
 AVM1_MOVIECLIP_FUNC_BODY(getInstanceAtDepth)
@@ -1032,8 +965,8 @@ AVM1_MOVIECLIP_FUNC_BODY(getInstanceAtDepth)
 
 	auto depth = args[0].toInt32(act) + AVM1depthOffset;
 
-	auto child = _this->tryGetLegacyChildAt(depth);
-	if (child.isNull())
+	auto child = _this.tryGetChildAt(depth);
+	if (child == nullptr)
 		return AVM1Value::undefinedVal;
 
 	// If the child doesn't have an AVM1 object, then return `_this`.
@@ -1042,8 +975,8 @@ AVM1_MOVIECLIP_FUNC_BODY(getInstanceAtDepth)
 	// didn't test other `DisplayObject`s like `BitmapData`, `MorphShape`,
 	// or `Video`, nor `DisplayObject`s that weren't fully initialized
 	// yet.
-	auto obj = child->toAVM1Object();
-	return !obj.isNull() ? obj : _this->toAVM1ValueOrUndef(act);
+	auto obj = child->tryToAVM1Object();
+	return !obj.isNull() ? obj : _this.toAVM1ValueOrUndef();
 }
 
 AVM1_MOVIECLIP_FUNC_BODY(getNextHighestDepth)
@@ -1051,7 +984,7 @@ AVM1_MOVIECLIP_FUNC_BODY(getNextHighestDepth)
 	if (act.getSwfVersion() < 7)
 		return AVM1Value::undefinedVal;
 
-	auto depth = _this->getHighestDepth() - AVM1depthOffset - 1;
+	auto depth = _this.getHighestDepth() - AVM1depthOffset - 1;
 	return number_t(imax(depth, 0));
 }
 
@@ -1129,7 +1062,7 @@ AVM1_MOVIECLIP_FUNC_BODY(gotoFrame, bool stop, uint16_t sceneOffset)
 
 AVM1_MOVIECLIP_FUNC_BODY(nextFrame)
 {
-	_this->nextFrame();
+	_this.nextFrame();
 	return AVM1Value::undefinedVal;
 }
 
@@ -1141,7 +1074,7 @@ AVM1_MOVIECLIP_FUNC_BODY(play)
 
 AVM1_MOVIECLIP_FUNC_BODY(prevFrame)
 {
-	_this->prevFrame();
+	_this.prevFrame();
 	return AVM1Value::undefinedVal;
 }
 
@@ -1149,9 +1082,9 @@ AVM1_FUNCTION_BODY(AVM1MovieClip, removeMovieClip)
 {
 	// NOTE: `removeMvovieClip()` can remove any type of `DisplayObject`,
 	// e.g. `MovieClip.prototype.removeMovieClip.apply(textField);`.
-	auto dispObj = _this->as<DisplayObject>();
-	if (!dispObj.isNull())
-		AVM1DisplayObject::removeDisplayObject(act, dispObj);
+	auto dispObj = _this.as<DisplayObject>();
+	if (dispObj != nullptr)
+		AVM1DisplayObject::removeDisplayObject(act, *dispObj);
 	return AVM1Value::undefinedVal;
 }
 
@@ -1162,7 +1095,7 @@ AVM1_MOVIECLIP_FUNC_BODY(setMask)
 
 	if (args[0].isNullOrUndefined())
 	{
-		_this->setMask(NullGc);
+		_this.setMask(nullptr);
 		return true;
 	}
 
@@ -1173,10 +1106,10 @@ AVM1_MOVIECLIP_FUNC_BODY(setMask)
 		false
 	);
 
-	if (mask.isNull())
+	if (mask == nullptr)
 		return false;
 
-	_this->setMask(mask);
+	_this.setMask(*mask);
 	return true;
 }
 
@@ -1193,7 +1126,7 @@ AVM1_MOVIECLIP_FUNC_BODY(startDrag)
 void AVM1MovieClip::startDragImpl
 (
 	AVM1Activation& act,
-	const GcPtr<DisplayObject>& clip,
+	DisplayObject& clip,
 	bool lockCenter,
 	const Optional<RectF>& _bounds
 )
@@ -1233,7 +1166,7 @@ void AVM1MovieClip::startDragImpl
 
 AVM1_MOVIECLIP_FUNC_BODY(stop)
 {
-	_this->setStopped();
+	_this.setStopped();
 	return AVM1Value::undefinedVal;
 }
 
@@ -1247,11 +1180,11 @@ AVM1_MOVIECLIP_FUNC_BODY(stopDrag)
 
 AVM1_MOVIECLIP_FUNC_BODY(swapDepths)
 {
-	if (_this->isAVM1Removed())
+	if (_this.isAVM1Removed())
 		return AVM1Value::undefinedVal;
 
-	auto parent = _this->getAVM1Parent()->as<MovieClip>();
-	if (parent.isNull())
+	auto parent = getParentClip(_this);
+	if (parent == nullptr)
 		return AVM1Value::undefinedVal;
 
 	AVM1Value value;
@@ -1263,14 +1196,14 @@ AVM1_MOVIECLIP_FUNC_BODY(swapDepths)
 	}).orElse([&]
 	{
 		auto target = act.resolveTargetClip(_this, value, false);
-		if (target.isNull())
+		if (target == nullptr)
 		{
 			LOG(LOG_ERROR, "MovieClip.swapDepths(): Invalid target.");
 			return {};
 		}
 
 		auto targetParent = target->getAVM1Parent();
-		if (targetParent.isNull())
+		if (targetParent == nullptr)
 			return {};
 		if (targetParent == parent && !target->isAVM1Removed())
 			return target->getDepth();
@@ -1288,11 +1221,11 @@ AVM1_MOVIECLIP_FUNC_BODY(swapDepths)
 		return AVM1Value::undefinedVal;
 	}
 
-	if (depth == _this->getDepth())
+	if (depth == _this.getDepth())
 		return AVM1Value::undefinedVal;
 
-	parent->swapLegacyChildAt(depth, _this);
-	_this->setTransformedByActionScript(true);
+	parent->swapChildAt(depth, _this);
+	_this.setTransformedByActionScript(true);
 	return AVM1Value::undefinedVal;
 }
 
@@ -1335,7 +1268,7 @@ AVM1_MOVIECLIP_FUNC_BODY(localToGlobal)
 	}
 
 	Vector2Twips localPoint(*x, *y);
-	auto globalPoint = _this->localToGlobal(localPoint, false);
+	auto globalPoint = _this.localToGlobal(localPoint, false);
 
 	point->setProp(act, "x", globalPoint.x.toPx());
 	point->setProp(act, "y", globalPoint.y.toPx());
@@ -1345,12 +1278,12 @@ AVM1_MOVIECLIP_FUNC_BODY(localToGlobal)
 AVM1_MOVIECLIP_FUNC_BODY(getBounds)
 {
 	AVM1_ARG_UNPACK_NAMED(unpacker);
-	auto target = unpacker[0].andThen([&](const auto& val)
+	auto target = unpacker[0].transformOr(&_this, [&](const auto& val)
 	{
 		return act.resolveTargetClip(_this, val, false);
-	}).valueOr(_this);
+	});
 
-	if (target.isNull())
+	if (target == nullptr)
 		return AVM1Value::undefinedVal;
 
 	auto& ctx = act.getCtx();
@@ -1373,10 +1306,10 @@ AVM1_MOVIECLIP_FUNC_BODY(getBounds)
 
 	auto bounds = [&]
 	{
-		auto bounds = _this->getBounds();
+		auto bounds = _this.getBounds();
 		// Getting the clip's bounds in it's own coordinate space; no
 		// AABB transform needed.
-		if (_this == target)
+		if (&_this == target)
 			return bounds;
 
 		// Transform the AABB to the target's coordinate space.
@@ -1385,9 +1318,9 @@ AVM1_MOVIECLIP_FUNC_BODY(getBounds)
 		// NOTE: This doesn't produce as tight of an AABB as if we called
 		// `getBounds()` with the final transform matrix, but this
 		// matches Flash Player's behaviour.
-		auto globalMatrix = _this->localToGlobalMatrix();
-		auto targetMatrix = target->globalToLocalMatrix().valueOr(MATRIX());
-		auto targetBounds = bounds * targetMatrix.multiplyMatrix(globalMatrix);
+		auto globalMatrix = _this.localToGlobalMatrix();
+		auto targetMatrix = target.globalToLocalMatrix().valueOr(MATRIX());
+		auto targetBounds = bounds * (targetMatrix * globalMatrix);
 
 		bool isValid = bounds.isValid() || targetBounds.isValid();
 
@@ -1426,7 +1359,7 @@ AVM1_MOVIECLIP_FUNC_BODY(getRect)
 
 AVM1_MOVIECLIP_FUNC_BODY(getSWFVersion)
 {
-	auto swfVersion = _this->getMovie()->getSwfVersion();
+	auto swfVersion = _this.getSwfVersion();
 	return number_t(swfVersion != 0 ? swfVersion : -1);
 }
 
@@ -1506,7 +1439,7 @@ AVM1_MOVIECLIP_FUNC_BODY(globalToLocal)
 	}
 
 	Vector2Twips globalPoint(*x, *y);
-	auto localPoint = _this->globalToLocal(globalPoint, false);
+	auto localPoint = _this.globalToLocal(globalPoint, false);
 
 	point->setProp(act, "x", localPoint.x.toPx());
 	point->setProp(act, "y", localPoint.y.toPx());
@@ -1519,15 +1452,18 @@ AVM1_MOVIECLIP_FUNC_BODY(loadMovie)
 	Optional<RequestMethod> method;
 	AVM1_ARG_UNPACK(url)(method);
 
-	auto targetObj = _this->toAVM1ObjectOrUndef();
-		act.objectToRequest(targetObj, url, method),
-
-	act.getSys()->loaderManager->loadMovieIntoClip
+	auto targetObj = _this.toAVM1Object(act);
+	auto obj = _MGC(targetObj->as<AVM1DisplayObject>());
+	auto& gcCtx = act.getGcCtx();
+	act.getSys()->loaderManager->addLoader
 	(
 		act.objectToRequest(targetObj, url, method),
-		_this,
+		AVM1LoaderData
+		(
+			act,
+			NEW_GC_PTR(gcCtx, AVM1MovieClipRef(gcCtx, obj)),
+			NullGc
 		{},
-		AVM1MovieLoaderData()
 	);
 	return AVM1Value::undefinedVal;
 }
@@ -1538,7 +1474,7 @@ AVM1_MOVIECLIP_FUNC_BODY(loadVariables)
 	Optional<RequestMethod> method;
 	AVM1_ARG_UNPACK(url)(method);
 
-	auto targetObj = _this->toAVM1ObjectOrUndef();
+	auto targetObj = _this.toAVM1Object(act);
 	act.getSys()->loaderManager->loadFormIntoAVM1Object
 	(
 		targetObj,
@@ -1549,14 +1485,14 @@ AVM1_MOVIECLIP_FUNC_BODY(loadVariables)
 
 AVM1_MOVIECLIP_FUNC_BODY(unloadMovie)
 {
-	_this->unloadAVM1Movie();
+	_this.unloadAVM1Movie();
 	return AVM1Value::undefinedVal;
 }
 
 AVM1_MOVIECLIP_GETTER_BODY(Transform)
 {
 	auto ctor = act.getPrototypes().transform->ctor;
-	return ctor->construct(act, { _this->toAVM1ValueOrUndef() });
+	return ctor->construct(act, { _this.toAVM1ValueOrUndef() });
 }
 
 AVM1_MOVIECLIP_SETTER_BODY(Transform)
@@ -1566,28 +1502,28 @@ AVM1_MOVIECLIP_SETTER_BODY(Transform)
 		return;
 
 	auto clip = transform->getClip(act);
-	if (clip.isNull())
+	if (clip == nullptr)
 		return;
 
-	_this->setMatrix(clip->getMatrix());
-	_this->setColorTransform(clip->getColorTransform());
-	_this->hasChanged = true;
-	_this->setTransformedByActionScript(true);
+	_this.setMatrix(clip->getMatrix());
+	_this.setColorTransform(clip->getColorTransform());
+	_this.hasChanged = true;
+	_this.setTransformedByActionScript(true);
 }
 
 AVM1_MOVIECLIP_GETTER_BODY(LockRoot)
 {
-	return _this->getLockRoot();
+	return _this.getLockRoot();
 }
 
 AVM1_MOVIECLIP_SETTER_BODY(LockRoot)
 {
-	_this->setLockRoot(value.toBool(act.getSwfVersion()));
+	_this.setLockRoot(value.toBool(act.getSwfVersion()));
 }
 
 AVM1_MOVIECLIP_GETTER_BODY(BlendMode)
 {
-	switch (_this->getBlendMode())
+	switch (_this.getBlendMode())
 	{
 		case BLENDMODE_LAYER: return "layer"; break;
 		case BLENDMODE_MULTIPLY: return "multiply"; break;
@@ -1610,7 +1546,7 @@ AVM1_MOVIECLIP_SETTER_BODY(BlendMode)
 {
 	(void)value.toBlendMode().andThen([&](const auto& blendMode)
 	{
-		_this->setBlendMode(blendMode);
+		_this.setBlendMode(blendMode);
 		return makeOptional(blendMode);
 	}).orElse([&]
 	{
@@ -1622,18 +1558,18 @@ AVM1_MOVIECLIP_SETTER_BODY(BlendMode)
 
 AVM1_MOVIECLIP_GETTER_BODY(CacheAsBitmap)
 {
-	return _this->getCacheAsBitmap();
+	return _this.getCacheAsBitmap();
 }
 
 AVM1_MOVIECLIP_SETTER_BODY(CacheAsBitmap)
 {
-	_this->setCacheAsBitmap(value.toBool(act.getSwfVersion()));
+	_this.setCacheAsBitmap(value.toBool(act.getSwfVersion()));
 }
 
 AVM1_MOVIECLIP_GETTER_BODY(OpaqueBackground)
 {
 	const auto& undefVal = AVM1Value::undefinedVal;
-	auto opaqueBkg = _this->getOpaqueBackground();
+	auto opaqueBkg = _this.getOpaqueBackground();
 	return opaqueBkg.transformOr(undefVal, [&](const auto& color)
 	{
 		return number_t(color.toUInt());
@@ -1644,9 +1580,9 @@ AVM1_MOVIECLIP_SETTER_BODY(OpaqueBackground)
 {
 	if (value.isNullOrUndefined())
 	{
-		_this->setOpaqueBackground(nullOpt);
+		_this.setOpaqueBackground(nullOpt);
 		return;
 	}
 
-	_this->setOpaqueBackground(RGB(value.toUInt32(act)));
+	_this.setOpaqueBackground(RGB(value.toUInt32(act)));
 }

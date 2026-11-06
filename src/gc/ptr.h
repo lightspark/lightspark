@@ -70,10 +70,11 @@ public:
 	constexpr GcPtr(const GcPtr& _ptr) : ptr(_ptr.getPtr()) {}
 
 	template<typename U, EnableIf<!NeedsConstCast<U>::value, bool> = false>
-	constexpr GcPtr(const GcPtr<U>& _ptr) : ptr(_ptr.getPtr()) {}
-	template<typename U, EnableIf<NeedsConstCast<U>::value, bool> = false>
 	constexpr GcPtr(const GcPtr<U>& _ptr) :
-	ptr(const_cast<RemoveCV<U>*>(_ptr.getPtr())) {}
+	GcPtr(_ptr.template cast<T>()) {}
+
+	template<typename U, EnableIf<NeedsConstCast<U>::value, bool> = false>
+	constexpr GcPtr(const GcPtr<U>& _ptr) : GcPtr(_ptr.constCast()) {}
 
 	template<typename U>
 	constexpr GcPtr(const NullableGcPtr<U>& _ptr);
@@ -125,7 +126,7 @@ public:
 		return GcPtr<U>(static_cast<U*>(ptr));
 	}
 
-	template<typename U, EnableIf<std::is_const<U>::value, bool> = false>
+	template<typename U = T, EnableIf<std::is_const<U>::value, bool> = false>
 	constexpr GcPtr<RemoveCV<U>> constCast() const
 	{
 		using _U = RemoveCV<U>;
@@ -170,15 +171,19 @@ public:
 
 	template<typename U, EnableIf<!NeedsConstCast<U>::value, bool> = false>
 	constexpr NullableGcPtr(const NullableGcPtr<U>& _ptr) :
-	ptr(_ptr.getPtr()) {}
+	NullableGcPtr(_ptr.template cast<T>()) {}
 
 	template<typename U, EnableIf<NeedsConstCast<U>::value, bool> = false>
 	constexpr NullableGcPtr(const NullableGcPtr<U>& _ptr) :
-	ptr(const_cast<RemoveCV<U>*>(_ptr.getPtr())) {}
+	NullableGcPtr(_ptr.constCast()) {}
 
-	template<typename U>
+	template<typename U, EnableIf<!NeedsConstCast<U>::value, bool> = false>
 	constexpr NullableGcPtr(const GcPtr<U>& _ptr) :
-	ptr(_ptr.getPtr()) {}
+	ptr(_ptr.template cast<T>().getPtr()) {}
+
+	template<typename U, EnableIf<NeedsConstCast<U>::value, bool> = false>
+	constexpr NullableGcPtr(const GcPtr<U>& _ptr) :
+	NullableGcPtr(_ptr.constCast()) {}
 
 	~NullableGcPtr() {}
 
@@ -234,7 +239,7 @@ public:
 		return NullableGcPtr<U>(static_cast<U*>(ptr));
 	}
 
-	template<typename U, EnableIf<std::is_const<U>::value, bool> = false>
+	template<typename U = T, EnableIf<std::is_const<U>::value, bool> = false>
 	constexpr NullableGcPtr<RemoveCV<U>> constCast() const
 	{
 		using _U = RemoveCV<U>;

@@ -65,30 +65,31 @@ void rootExceptionHandler(AVM1Activation& activation)
 	activation.getCtx().halt();
 }
 
-AVM1Context::AVM1Context
+GlobalEnv::GlobalEnv
 (
-	SystemState* _sys,
-	uint8_t _playerVersion,
-	const CreateGlobalsType& tuple
+	GcContext& ctx,
+	const AVM1SystemPrototypes& protos,
+	const _GC<AVM1Global>& global,
+	const _GC<AsBroadcasterFuncs>& bcastFuncs
 ) :
+globalScope(NEW_GC_PTR(gcCtx, AVM1Scope(global))),
+prototypes(protos),
+broadcasterFuncs(bcastFuncs)
+{
+}
+
+AVM1Context::AVM1Context(SystemState* _sys, uint8_t _playerVersion) :
 sys(_sys),
 gcCtx(_sys->avm1GcCtx),
+startTime(_sys->now()),
+actionsExecuted(0),
 playerVersion(_playerVersion),
-globalScope(NEW_GC_PTR(gcCtx, AVM1Scope(std::get<1>(tuple)))),
-prototypes(std::get<0>(tuple)),
-broadcasterFuncs(std::get<2>(tuple)),
+envCaseSensitive(gcCtx),
+envCaseInsensitive(gcCtx),
 halted(false),
 hasMouseListener(false),
 clipExecList(nullptr),
 useNewInvalidBounds(false)
-{
-}
-
-AVM1Context::AVM1Context
-(
-	SystemState* _sys,
-	uint8_t _playerVersion
-) : AVM1Context(_sys, _playerVersion, createGlobals(_sys->avm1GcCtx))
 {
 }
 
@@ -292,9 +293,30 @@ AVM1Value AVM1Context::pop()
 	return value;
 }
 
-AVM1Object* AVM1Context::getGlobal() const
+_GC<AVM1Object> AVM1Context::getGlobal(uint8_t swfVersion) const
 {
-	return globalScope->getLocalsPtr();
+	return getGlobalScope(swfVersion)->getLocals();
+}
+
+_GC<AVM1Object> AVM1Context::getGlobal() const
+{
+	return getGlobal(sys->getSwfVersion());
+
+}
+
+const _GC<AVM1Scope>& AVM1Context::getGlobalScope() const
+{
+	return getGlobalScope(sys->getSwfVersion());
+}
+
+const AVM1SystemPrototypes& AVM1Context::getPrototypes() const
+{
+	return getPrototypes(sys->getSwfVersion());
+}
+
+const AsBroadcasterFuncs& AVM1Context::getBroadcasterFuncs() const
+{
+	return *getBroadcasterFuncs(sys->getSwfVersion());
 }
 
 Optional<const AVM1Value&> AVM1Context::getReg(size_t idx) const
@@ -406,26 +428,13 @@ _NGC<AVM1FunctionObject> AVM1Context::getRegisteredCtor
 	const tiny_string& symbol
 ) const
 {
-	return getRegisteredCtor
-	(
-		swfVersion,
-		sys->getUniqueStringId(symbol, swfVersion > 6)
-	);
-}
-
-_NGC<AVM1FunctionObject> AVM1Context::getRegisteredCtor
-(
-	uint8_t swfVersion,
-	uint32_t symbol
-) const
-{
+	bool hasCase = swfVersion > 6;
 	const auto& ctorRegistry = getCtorRegistry(swfVersion);
 
-	auto it = ctorRegistry.find(symbol);
-	if (it == ctorRegistry.end())
-		return nullptr;
-
-	return it->second;
+	auto prop = ctorRegistry.getProp(symbol, hasCase);
+	if (!prop.hasValue())
+		return NullGc;
+	return *prop;
 }
 
 void AVM1Context::registerCtor
@@ -435,27 +444,11 @@ void AVM1Context::registerCtor
 	const _NGC<AVM1FunctionObject>& ctor
 )
 {
-	return registerCtor
-	(
-		swfVersion,
-		sys->getUniqueStringId(symbol, swfVersion > 6),
-		ctor
-	);
-}
-
-void AVM1Context::registerCtor
-(
-	uint8_t swfVersion,
-	uint32_t symbol,
-	const _NGC<AVM1FunctionObject>& ctor
-)
-{
+	bool hasCase = swfVersion > 6;
 	auto& ctorRegistry = getCtorRegistry(swfVersion);
 
-	auto it = ctorRegistry.find(symbol);
-	if (it == ctorRegistry.end())
-		ctorRegistry.erase(it);
-
 	if (!ctor.isNull())
-		ctorRegistry.insert(std::make_pair(symbol, ctor));
+		(void)ctorRegistry.insertProp(symbol, ctor, hasCase);
+	else
+		(void)ctorRegistry.removeProp(symbol, hasCase);
 }

@@ -390,9 +390,9 @@ Optional<AVM1Value> AVM1Activation::doAction
 {
 	using ExceptionType = AVM1Exception::Type;
 
-	if (!(++ctx.actionsExecuted % 2000))
+	if (!(++ctx.getActionsExecuted() % 2000))
 	{
-		auto delta = compat_now() - ctx.startTime;
+		auto delta = compat_now() - ctx.getStartTime();
 		auto wrk = ctx.getSys()->worker;
 		if (delta.getSecs() >= wrk->limits.script_timeout)
 			throw AVM1Exception(ExceptionType::ScriptTimeout);
@@ -1237,21 +1237,29 @@ void AVM1Activation::actionGetProperty()
 		return;
 	}
 
-	if (!std::isfinite(propIdx) || propIdx <= -1.0)
+	const auto& dispProps = ctx.getDisplayProps();
+	bool isValidProp =
+	(
+		std::isfinite(propIdx) &&
+		propIdx >= 0.0 &&
+		dispProps.isValidIndex(propIdx)
+	);
+
+	if (!isValidProp)
 	{
 		LOG(LOG_ERROR, "actionGetProperty: Invalid property " << propIdx);
 		ctx.push(AVM1Value::undefinedVal);
 		return;
 	}
 
-	auto prop = *ctx.getDisplayProps().getByIndex(propIdx);
+	const auto& prop = *dispProps.getByIndex(propIdx);
 	ctx.push(prop.get(*this, *clip));
 }
 
 void AVM1Activation::actionGetTime()
 {
 	auto sys = ctx.getSys();
-	uint64_t now = sys->now().absDiff(ctx.startTime).toMs();
+	uint64_t now = sys->now().absDiff(ctx.getStartTime()).toMs();
 	ctx.push(number_t(now));
 }
 
@@ -2108,7 +2116,7 @@ void AVM1Activation::actionSetProperty()
 		return;
 	}
 
-	auto prop = *dispProps.getByIndex(propIdx);
+	const auto& prop = *dispProps.getByIndex(propIdx);
 	if (clip == nullptr || prop.isReadOnly())
 	{
 		// NOTE: `propVal` needs to be converted even if the target isn't
@@ -2142,11 +2150,9 @@ void AVM1Activation::actionSetProperty()
 			case 10:
 			// `framesloaded`.
 			case 12:
-			{
 				if (propVal.isNullOrUndefined())
 					break;
-				// Falls through.
-			}
+			// Falls through.
 			/// `highquality`.
 			case 16:
 			/// `soundbuftime`.
@@ -2155,20 +2161,16 @@ void AVM1Activation::actionSetProperty()
 			case 20:
 			/// `ymouse`.
 			case 21:
-			{
 				// Convert to a `Number`.
 				(void)propVal.toNumber(*this);
 				break;
-			}
 			// `name`.
 			case 13:
 			// `quality`.
 			case 19:
-			{
 				// Convert to a `String`.
 				(void)propVal.toString(*this);
 				break;
-			}
 			default:
 				// No conversion.
 				break;
@@ -2182,7 +2184,7 @@ void AVM1Activation::actionSetProperty()
 		return;
 	}
 
-	prop.set(*this, clip, propVal);
+	prop.set(*this, *clip, propVal);
 }
 
 void AVM1Activation::actionSetVariable()

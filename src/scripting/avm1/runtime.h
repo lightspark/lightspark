@@ -27,7 +27,10 @@
 #include "forwards/scripting/flash/display/DisplayObject.h"
 #include "forwards/swftypes.h"
 #include "gc/ptr.h"
+#include "scripting/avm1/object/display_object.h"
+#include "scripting/avm1/prop_map.h"
 #include "scripting/avm1/toplevel/toplevel.h"
+#include "utils/timespec.h"
 
 // Based on Ruffle's `avm1::runtime::Avm1`.
 
@@ -50,20 +53,9 @@ class Optional;
 
 using DisplayObjectRef = std::reference_wrapper<DisplayObject>;
 
-class AVM1Context
+struct GlobalEnv
 {
-private:
-	using RegistryType = std::unordered_map<uint32_t, _NGC<AVM1FunctionObject>>;
-
-	SystemState* sys;
-	GcContext& gcCtx;
-
-	// The version of Flash Player we're trying to mimic.
-	uint8_t playerVersion;
-
-	// The constant pool to use for new `Activation`s, from sources that
-	// don't close over the pool they were defined with.
-	std::vector<uint32_t> constPool;
+	using RegistryType = AVM1PropMap<_GC<AVM1FunctionObject>>;
 
 	// The global scope.
 	_GC<AVM1Scope> globalScope;
@@ -74,6 +66,67 @@ private:
 
 	// Cached functions for `ASBroadcaster`.
 	_GC<AsBroadcasterFuncs> broadcasterFuncs;
+
+	// The mappings between symbol names, and constructors registered
+	// with `Object.registerClass()`. This can be either case sensitive,
+	// or insensitive.
+	RegistryType ctorRegistry;
+
+	GlobalEnv
+	(
+		GcContext& ctx,
+		const AVM1SystemPrototypes& protos,
+		const _GC<AVM1Global>& global,
+		const _GC<AsBroadcasterFuncs>& bcastFuncs
+	);
+
+	GlobalEnv
+	(
+		GcContext& ctx,
+		const CreateGlobalsType& tuple
+	) : GlobalEnv
+	(
+		ctx,
+		std::get<0>(tuple),
+		std::get<1>(tuple),
+		std::get<2>(tuple)
+	) {}
+
+	GlobalEnv(GcContext& ctx) : GlobalEnv(ctx, createGlobals(ctx)) {}
+};
+
+class AVM1Context
+{
+private:
+	using RegistryType = GlobalEnv::RegistryType;
+	using SysPrototypes = AVM1SystemPrototypes;
+	using BcastFuncs = AsBroadcasterFuncs;
+
+	SystemState* sys;
+	GcContext& gcCtx;
+
+	// The time when this context was created.
+	TimeSpec startTime;
+
+	// The total number of actions executed.
+	size_t actionsExecuted;
+
+	// The version of Flash Player we're trying to mimic.
+	uint8_t playerVersion;
+
+	// The constant pool to use for new `Activation`s, from sources that
+	// don't close over the pool they were defined with.
+	std::vector<uint32_t> constPool;
+
+	// The global environment.
+	// NOTE: Because SWF 6, and 7+ use different case sensitivity rules,
+	// Flash Player keeps 2 environments, one case sensitive, and the
+	// other case insensitive.
+	GlobalEnv envCaseSensitive;
+	GlobalEnv envCaseInsensitive;
+
+	// The `DisplayObject` property map.
+	AVM1DisplayPropMap displayProps;
 
 	// The operand stack (shared across functions).
 	std::vector<AVM1Value> stack;
@@ -93,14 +146,6 @@ private:
 
 	// The list of all `MovieClip`s, in execution order.
 	MovieClip* clipExecList;
-
-	// The mappings between symbol names, and constructors registered
-	// with `Object.registerClass()`.
-	// NOTE: Because SWF 6, and 7+ use different case sensitivity rules,
-	// Flash Player keeps 2 registries, one case sensitive, and
-	// the other case insensitive.
-	RegistryType ctorRegistryCaseSensitive;
-	RegistryType ctorRegistryCaseInsensitive;
 
 	// If `get{Bounds,Rect}()` is called on a `MovieClip` with invalid
 	// bounds, and the target space is the same as the origin space, but
@@ -122,18 +167,26 @@ private:
 	// `movieclip_invalid_get_bounds_*` tests.
 	bool useNewInvalidBounds;
 
+	const GlobalEnv& getEnv(uint8_t swfVersion) const
+	{
+		bool hasCase = swfVersion > 6;
+		return hasCase ? envCaseSensitive : envCaseInsensitive;
+	}
+
+	GlobalEnv& getEnv(uint8_t swfVersion)
+	{
+		bool hasCase = swfVersion > 6;
+		return hasCase ? envCaseSensitive : envCaseInsensitive;
+	}
+
 	const RegistryType& getCtorRegistry(uint8_t swfVersion) const
 	{
-		if (swfVersion > 6)
-			return ctorRegistryCaseSensitive;
-		return ctorRegistryCaseInsensitive;
+		return getEnv(swfVersion).ctorRegistry;
 	}
 
 	RegistryType& getCtorRegistry(uint8_t swfVersion)
 	{
-		if (swfVersion > 6)
-			return ctorRegistryCaseSensitive;
-		return ctorRegistryCaseInsensitive;
+		return getEnv(swfVersion).ctorRegistry;
 	}
 
 	AVM1Context
@@ -195,6 +248,8 @@ public:
 
 	SystemState* getSys() const { return sys; }
 	GcContext& getGcCtx() { return gcCtx; }
+	const TimeSpec& getStartTime() const { return startTime; }
+	size_t& getActionsExecuted() { return actionsExecuted; }
 	uint8_t getPlayerVersion() const { return playerVersion; }
 	void setPlayerVersion(uint8_t version) { playerVersion = version; }
 
@@ -216,13 +271,31 @@ public:
 	AVM1Value pop();
 
 	// Get a reference to `_global`.
-	AVM1Object* getGlobal() const;
+	_GC<AVM1Object> getGlobal(uint8_t swfVersion) const;
+	_GC<AVM1Object> getGlobal() const;
+
+	AVM1Object* getGlobalPtr(uint8_t swfVersion) const
+	{
+		return getGlobal(swfVersion).getPtr();
+	}
+
+	AVM1Object* getGlobalPtr() const { return getGlobal().getPtr(); }
 
 	// Get a reference to the global scope.
-	const _GC<AVM1Scope>& getGlobalScope() const { return globalScope; }
+	const _GC<AVM1Scope>& getGlobalScope(uint8_t swfVersion) const
+	{
+		return getEnv(swfVersion).globalScope;
+	}
+
+	const _GC<AVM1Scope>& getGlobalScope() const;
 
 	// Get the system built-in prototypes for this instance.
-	const AVM1SystemPrototypes& getPrototypes() const { return prototypes; }
+	const SysPrototypes& getPrototypes(uint8_t swfVersion) const
+	{
+		return getEnv(swfVersion).prototypes;
+	}
+
+	const SysPrototypes& getPrototypes() const;
 
 	// Get the constant pool to use for new `Activation`s, from sources
 	// that don't close over the pool they were defined with.
@@ -232,10 +305,17 @@ public:
 	// that don't close over the pool they were defined with.
 	void setConstPool(const std::vector<uint32_t>& pool) { constPool = pool; }
 
-	const AsBroadcasterFuncs& getBroadcasterFuncs() const
+	const AVM1DisplayPropMap& getDisplayProps() const
 	{
-		return *broadcasterFuncs;
+		return displayProps;
 	}
+
+	const _GC<BcastFuncs>& getBroadcasterFuncs(uint8_t swfVersion) const
+	{
+		return getEnv(swfVersion).broadcasterFuncs;
+	}
+
+	const BcastFuncs& getBroadcasterFuncs() const;
 
 	Optional<const AVM1Value&> getReg(size_t idx) const;
 	Optional<AVM1Value&> getReg(size_t idx);
@@ -273,23 +353,10 @@ public:
 		const tiny_string& symbol
 	) const;
 
-	_NGC<AVM1FunctionObject> getRegisteredCtor
-	(
-		uint8_t swfVersion,
-		uint32_t symbol
-	) const;
-
 	void registerCtor
 	(
 		uint8_t swfVersion,
 		const tiny_string& symbol,
-		const _NGC<AVM1FunctionObject>& ctor
-	);
-
-	void registerCtor
-	(
-		uint8_t swfVersion,
-		uint32_t symbol,
 		const _NGC<AVM1FunctionObject>& ctor
 	);
 

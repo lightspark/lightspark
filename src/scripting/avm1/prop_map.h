@@ -51,6 +51,8 @@ protected:
 	using ValueType = typename MapType::value_type;
 
 	MapType& map;
+
+	Entry(MapType& _map) : map(_map) {}
 public:
 	virtual ~Entry() {}
 	virtual Optional<ValueType> removeEntry() { return {}; }
@@ -95,15 +97,15 @@ public:
 	{
 		auto it = map.nth(index);
 		assert(it != map.end());
-		return it->second;
+		return it.value();
 	}
 
 	Optional<T> insertEntry(const T& value) override
 	{
 		auto it = map.nth(index);
 		assert(it != map.end());
-		auto ret = it->second;
-		it->second = value;
+		auto ret = it.value();
+		it.value() = value;
 		return ret;
 	}
 
@@ -150,13 +152,15 @@ public:
 	#else
 	using MapType = tsl::ordered_map<tiny_string, T, CaselessHash, std::equal_to<>>;
 	#endif
-	using Iter = typename MapType::iterator;
-	using ConstIter = typename MapType::const_iterator;
+	using Iter = typename MapType::reverse_iterator;
+	using ConstIter = typename MapType::const_reverse_iterator;
 private:
 	MapType propMap;
 public:
 	AVM1PropMap() = default;
 	AVM1PropMap(const AVM1PropMap& other) = default;
+
+	size_t getSize() const { return propMap.size(); }
 
 	#ifdef USE_STRING_ID
 	bool hasKey(uint32_t key) const

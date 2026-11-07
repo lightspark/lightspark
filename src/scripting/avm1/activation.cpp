@@ -245,7 +245,7 @@ using ReadType = T;
 using ReadIdx = size_t&;
 #endif
 
-template<typename T, EnableIf<std::is_arithmetic<T>::value, bool> = false>
+template<typename T, EnableIf<IsArith<T>::value, bool> = false>
 static ReadType<T> readPrim(ReadVec code, ReadIdx idx)
 {
 	// NOTE: SWF values are stored in little endian.
@@ -258,13 +258,30 @@ static ReadType<T> readPrim(ReadVec code, ReadIdx idx)
 	#endif
 }
 
-template<typename T, EnableIf<std::is_integral<T>::value, bool> = false>
+template<typename T, EnableIf<IsEnum<T>::value, bool> = false>
+static ReadType<T> readPrim(ReadVec code, ReadIdx idx)
+{
+	#ifdef USE_PAIR
+	auto ret = readPrim<UnderlyingType<T>>(code, idx);
+	return ReadType<T>(T(ret.first), ret.second);
+	#else
+	return T(readPrim<UnderlyingType<T>>(code, idx));
+	#endif
+}
+
+template<typename T, EnableIf<IsInt<T>::value, bool> = false>
 static ReadType<T> readInt(ReadVec code, ReadIdx idx)
 {
 	return readPrim<T>(code, idx);
 }
 
-template<typename T, EnableIf<std::is_floating_point<T>::value, bool> = false>
+template<typename T, EnableIf<IsEnum<T>::value, bool> = false>
+static ReadType<T> readInt(ReadVec code, ReadIdx idx)
+{
+	return readPrim<T>(code, idx);
+}
+
+template<typename T, EnableIf<IsFloat<T>::value, bool> = false>
 static ReadType<T> readFloat(ReadVec code, ReadIdx idx)
 {
 	return readPrim<T>(code, idx);
@@ -917,7 +934,12 @@ void AVM1Activation::actionDefineFunction
 	auto name = readStr(code, idx);
 	auto numArgs = readInt<uint16_t>(code, idx);
 	auto regCount = isVer2 ? code[idx++] : 0;
-	AVM1FuncFlags flags = isVer2 ? readInt<AVM1FuncFlags>(code, idx) : 0;
+	auto flags =
+	(
+		isVer2 ?
+		readInt<AVM1FuncFlags>(code, idx) :
+		AVM1FuncFlags(0)
+	);
 
 	std::vector<AVM1FuncArg> args;
 	args.reserve(numArgs);
@@ -1320,7 +1342,7 @@ void AVM1Activation::actionGetURL2
 )
 {
 	using URLFlags = AVM1GetURLFlags;
-	URLFlags flags = code[idx++];
+	auto flags = URLFlags(code[idx++]);
 	// TODO: Support `LoadVariablesFlag`.
 	// TODO: What happens if there's only a single string?
 	auto sys = ctx.getSys();
@@ -2503,7 +2525,7 @@ Optional<AVM1Value> AVM1Activation::actionTry
 	if (actionLen < 7)
 		return {};
 
-	TryFlags flags = code[idx++];
+	auto flags = TryFlags(code[idx++]);
 	auto trySize = readInt<uint16_t>(code, idx);
 	auto catchSize = readInt<uint16_t>(code, idx);
 	auto finallySize = readInt<uint16_t>(code, idx);
@@ -2538,7 +2560,7 @@ Optional<AVM1Value> AVM1Activation::actionTry
 		}
 	} catchVar([&]() -> CatchVar
 	{
-		if (flags & TryFlags::CatchInRegister)
+		if (bool(flags & TryFlags::CatchInRegister))
 			return code[idx++];
 		return readSwfStr(sys, getEncoding(), code, idx);
 	}());

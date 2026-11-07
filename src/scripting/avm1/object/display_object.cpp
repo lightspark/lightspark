@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -40,37 +40,41 @@ const static AVM1DisplayPropMap dispPropMap;
 
 Optional<AVM1Value> AVM1DisplayObject::getLocalProp
 (
-	AVM1Activation& activation,
+	AVM1Activation& act,
 	const tiny_string& name,
 	bool isSlashPath
 ) const
 {
-	bool caseSensitive = activation.isCaseSensitive();
+	bool caseSensitive = act.isCaseSensitive();
 
 	// Property search order for `DisplayObject`s.
 	// 1. Expandos (user defined properties on the underlying object).
-	auto ret = AVM1Object::getLocalProp(activation, name, isSlashPath);
+	auto ret = AVM1Object::getLocalProp(act, name, isSlashPath);
 
 	if (ret.hasValue())
 		return ret;
 
-	bool isInternalProp = s.startsWith("_") && !s.startsWith("__");
+	bool isInternalProp =
+	(
+		name.startsWith('_') &&
+		!name.startsWith("__")
+	);
+
 	// 2. Path properties. i.e. `_root`, `_parent`, `_level<depth>`
 	// (honours case sensitivity).
 	if (isInternalProp)
-		ret = resolvePathProp(activation, name);
+		ret = resolvePathProp(act, name);
 
 	if (ret.hasValue())
 		return ret;
 
 	// 3. Child `DisplayObject`s with the supplied instance name.
-	auto child = dispObj->tryAs
-	<
-		DisplayObjectContainer
-	>().transformOr(nullptr, [&](const auto& cont)
-	{
-		return cont.getChildByName(name, caseSensitive);
-	});
+	auto cont = dispObj.as<DisplayObjectContainer>();
+	auto child = cont != nullptr ? cont.getChildByName
+	(
+		name,
+		caseSensitive
+	) : nullptr;
 
 	if (child != nullptr)
 	{
@@ -78,8 +82,8 @@ Optional<AVM1Value> AVM1DisplayObject::getLocalProp
 		// such as `Shape`, then any attempt to access it'll return the
 		// parent instead.
 		if (!isSlashPath && child->is<Shape>())
-			return child->getParent().asAVM1Object();
-		return child->asAVM1Object();
+			return child->getParent()->toAVM1ValueOrUndef();
+		return child->toAVM1ValueOrUndef();
 	}
 
 	// 4. Internal properties, such as `_x`, and `_y` (always case
@@ -89,7 +93,7 @@ Optional<AVM1Value> AVM1DisplayObject::getLocalProp
 
 	return dispPropMap.getByName(name).transform([&](const auto& prop)
 	{
-		return prop.get(activation, dispObj);
+		return prop.get(act, dispObj);
 	});
 }
 
@@ -102,7 +106,7 @@ void AVM1DisplayObject::setLocalProp
 )
 {
 	// If a `TextField` was bound to this property, update it's text.
-	dispObj->notifyPropChange(activation, name, value);
+	dispObj.notifyPropChange(activation, name, value);
 
 	if (hasOwnProp(activation, name))
 	{
@@ -114,7 +118,7 @@ void AVM1DisplayObject::setLocalProp
 	{
 		// NOTE: Internal properties (such as `_x`, and `_y`) take
 		// priority over properties in prototypes.
-		prop.set(activation, name, value);
+		prop.set(activation, dispObj, value);
 	}).orElse([&]
 	{
 		AVM1Object::setLocalProp(activation, name, value, _this);
@@ -125,35 +129,24 @@ void AVM1DisplayObject::setLocalProp
 // `DisplayObject`s.
 bool AVM1DisplayObject::hasProp
 (
-	AVM1Activation& activation,
+	AVM1Activation& act,
 	const tiny_string& name
 ) const
 {
-	bool caseSensitive = activation.isCaseSensitive();
+	bool caseSensitive = act.isCaseSensitive();
 
-	if (!dispObj->isAVM1Removed() && AVM1Object::hasProp(activation, name))
+	if (!dispObj.isAVM1Removed() && AVM1Object::hasProp(act, name))
 		return true;
 
-	bool isInternalProp = s.startsWith("_");
+	bool isInternalProp = name.startsWith('_');
 	if (isInternalProp && dispPropMap.getByName(name).hasValue())
 		return true;
 
-	bool ret = dispObj->tryAs
-	<
-		DisplayObjectContainer
-	>.filter
-	(
-		!dispObj->isAVM1Removed()
-	).transformOr(false, [&](const auto& container)
-	{
-		return container.hasChildByName(name, caseSensitive);
-	});
+	auto cont = dispObj.as<DisplayObjectContainer>();
+	if (cont != nullptr && cont.hasChildByName(name, caseSensitive))
+		return true;
 
-	return ret ||
-	(
-		isInternalProp &&
-		resolvePathProp(activation, name).hasValue()
-	);
+	return isInternalProp && resolvePathProp(act, name).hasValue();
 }
 
 AVM1Object::GetKeysType AVM1DisplayObject::getKeys
@@ -167,7 +160,7 @@ AVM1Object::GetKeysType AVM1DisplayObject::getKeys
 	// order.
 	auto ret = AVM1Object::getKeys(activation, includeHidden);
 
-	auto container = dispObj->as<DisplayObjectContainer>();
+	auto container = dispObj.as<DisplayObjectContainer>();
 	if (container == nullptr)
 		return ret;
 
@@ -177,12 +170,13 @@ AVM1Object::GetKeysType AVM1DisplayObject::getKeys
 
 	for (auto it = dispList.crbegin(); it != dispList.crend(); ++it)
 	{
-		if (!*it->is<InteractiveObject>())
+		const auto& child = it->get();
+		if (!child.is<InteractiveObject>())
 			continue;
 		#ifdef USE_STRING_ID
-		ret.push_back(*it->getNameId());
+		ret.push_back(child.getNameId());
 		#else
-		ret.push_back(*it->getName());
+		ret.push_back(child.getName());
 		#endif
 	}
 
@@ -210,7 +204,7 @@ static constexpr dispProtoDecls =
 		AVM1PropFlags::ReadOnly |
 		AVM1PropFlags::Version6
 	)),
-	AVM1_PROPERTY_TYPE_PROTO
+	AVM1_PROPERTY_REF_TYPE_PROTO
 	(
 		DisplayObject,
 		filters,
@@ -234,7 +228,7 @@ static constexpr interactiveProtoDecls =
 	AVM1Decl("enabled", true),
 	// NOTE: `tabIndex` isn't enumerable in `MovieClip`, unlike `Button`,
 	// and `TextField`.
-	AVM1_PROPERTY_TYPE_PROTO
+	AVM1_PROPERTY_REF_TYPE_PROTO
 	(
 		InteractiveObject,
 		tabIndex,
@@ -269,23 +263,23 @@ AVM1_FUNCTION_BODY(AVM1DisplayObject, getDepth)
 	auto dispObj = _this->as<DisplayObject>();
 	if (dispObj.isNull() || act.getSwfVersion() < 6)
 		return AVM1Value::undefinedVal;
-	return number_t(dispObj->getSWFDepth() - AVM1depthOffset);
+	return number_t(dispObj->getDepth() - AVM1depthOffset);
 }
 
-AVM1_GETTER_TYPE_BODY(DisplayObject, AVM1DisplayObject, Filters)
+AVM1_GETTER_REF_TYPE_BODY(DisplayObject, AVM1DisplayObject, Filters)
 {
-	const auto& filters = _this->getFilters();
+	const auto& filters = _this.getFilters();
 	std::vector<AVM1Value> filterVals(filters.begin(), filters.end());
 
 	return NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, filterVals));
 }
 
-AVM1_SETTER_TYPE_BODY(DisplayObject, AVM1DisplayObject, Filters)
+AVM1_SETTER_REF_TYPE_BODY(DisplayObject, AVM1DisplayObject, Filters)
 {
 	auto obj = value.as<AVM1Object>();
 	if (obj.isNull())
 	{
-		_this->setFilters({});
+		_this.setFilters({});
 		return;
 	}
 
@@ -299,18 +293,18 @@ AVM1_SETTER_TYPE_BODY(DisplayObject, AVM1DisplayObject, Filters)
 			continue;
 		filter.push_back(filterObj->as<AVM1BitmapFilter>());
 	}
-	_this->setFilters(filters);
+	_this.setFilters(filters);
 }
 
-AVM1_GETTER_TYPE_BODY(InteractiveObject, AVM1DisplayObject, TabIndex)
+AVM1_GETTER_REF_TYPE_BODY(InteractiveObject, AVM1DisplayObject, TabIndex)
 {
-	auto tabIndex = _this->getTabIndex();
+	auto tabIndex = _this.getTabIndex();
 	if (tabIndex != -1)
 		return number_t(tabIndex);
 	return AVM1Value::undefinedVal;
 }
 
-AVM1_SETTER_TYPE_BODY(InteractiveObject, AVM1DisplayObject, TabIndex)
+AVM1_SETTER_REF_TYPE_BODY(InteractiveObject, AVM1DisplayObject, TabIndex)
 {
 	if (value.isNullOrUndefined())
 		_this->setTabIndex(-1);
@@ -322,7 +316,7 @@ AVM1_SETTER_TYPE_BODY(InteractiveObject, AVM1DisplayObject, TabIndex)
 	// is too big to fit in an `int32_t`.
 	if (idx < INT32_MIN && idx > INT32_MAX)
 		idx = INT32_MIN;
-	_this->setTabIndex(idx);
+	_this.setTabIndex(idx);
 }
 
 void AVM1DisplayObject::removeDisplayObject
@@ -406,97 +400,93 @@ Optional<AVM1Value> AVM1DisplayObject::resolvePathProp
 
 AVM1_DISP_GETTER_DECL(getX)
 {
-	return _this->getX().toPixels();
+	return _this.getX().toPx();
 }
 
 AVM1_DISP_SETTER_DECL(setX)
 {
 	propToNum(act, value).andThen([&](const number_t& x)
 	{
-		_this->setX(Twips::fromPixels(x));
+		_this.setX(Twips::fromPx(x));
 		return makeOptional(x);
 	});
 }
 
 AVM1_DISP_GETTER_DECL(getY)
 {
-	return _this->getY().toPixels();
+	return _this.getY().toPx();
 }
 
 AVM1_DISP_SETTER_DECL(setY)
 {
 	propToNum(act, value).andThen([&](const number_t& y)
 	{
-		_this->setY(Twips::fromPixels(y));
+		_this.setY(Twips::fromPx(y));
 		return makeOptional(y);
 	});
 }
 
 AVM1_DISP_GETTER_DECL(getXScale)
 {
-	return _this->getScaleX() * 100.0;
+	return _this.getScaleX() * 100.0;
 }
 
 AVM1_DISP_SETTER_DECL(setXScale)
 {
 	propToNum(act, value).andThen([&](const number_t& scaleX)
 	{
-		_this->setScaleX(scaleX / 100.0);
+		_this.setScaleX(scaleX / 100.0);
 		return makeOptional(scaleX);
 	});
 }
 
 AVM1_DISP_GETTER_DECL(getYScale)
 {
-	return _this->getScaleY() * 100.0;
+	return _this.getScaleY() * 100.0;
 }
 
 AVM1_DISP_SETTER_DECL(setYScale)
 {
 	propToNum(act, value).andThen([&](const number_t& scaleY)
 	{
-		_this->setScaleY(scaleY / 100.0);
+		_this.setScaleY(scaleY / 100.0);
 		return makeOptional(scaleY);
 	});
 }
 
 AVM1_DISP_GETTER_DECL(getCurrentFrame)
 {
-	const auto& undefVal = AVM1Value::undefinedVal;
-
-	return _this->tryAs<MovieClip>().transformOr(undefVal, [&](const auto& clip)
-	{
-		return number_t(clip.getCurrentFrame());
-	});
+	auto clip = _this.as<MovieClip>();
+	if (clip == nullptr)
+		return AVM1Value::undefinedVal;
+	return number_t(clip->getCurrentFrame());
 }
 
 AVM1_DISP_GETTER_DECL(getTotalFrames)
 {
-	const auto& undefVal = AVM1Value::undefinedVal;
-
-	return _this->tryAs<MovieClip>().transformOr(undefVal, [&](const auto& clip)
-	{
-		return number_t(clip.getTotalFrames());
-	});
+	auto clip = _this.as<MovieClip>();
+	if (clip == nullptr)
+		return AVM1Value::undefinedVal;
+	return number_t(clip->getTotalFrames());
 }
 
 AVM1_DISP_GETTER_DECL(getAlpha)
 {
-	return _this->getAlpha() * 100.0;
+	return _this.getAlpha() * 100.0;
 }
 
 AVM1_DISP_SETTER_DECL(setAlpha)
 {
 	propToNum(act, value).andThen([&](const number_t& alpha)
 	{
-		_this->setAlpha(alpha / 100.0);
+		_this.setAlpha(alpha / 100.0);
 		return makeOptional(alpha);
 	});
 }
 
 AVM1_DISP_GETTER_DECL(getVisible)
 {
-	return _this->getVisible();
+	return _this.getVisible();
 }
 
 AVM1_DISP_SETTER_DECL(setVisible)
@@ -506,21 +496,21 @@ AVM1_DISP_SETTER_DECL(setVisible)
 	// `_visible = "false";` gets converted to `NaN`, and has no effect.
 	propToNum(act, value).andThen([&](const number_t& visible)
 	{
-		_this->setVisible(visible != 0.0);
+		_this.setVisible(visible != 0.0);
 		return makeOptional(visible);
 	});
 }
 
 AVM1_DISP_GETTER_DECL(getWidth)
 {
-	return _this->getWidth();
+	return _this.getWidth();
 }
 
 AVM1_DISP_SETTER_DECL(setWidth)
 {
 	propToNum(act, value).andThen([&](const number_t& width)
 	{
-		_this->setWidth(width);
+		_this.setWidth(width);
 		return makeOptional(width);
 	});
 }
@@ -534,14 +524,14 @@ AVM1_DISP_SETTER_DECL(setHeight)
 {
 	propToNum(act, value).andThen([&](const number_t& height)
 	{
-		_this->setHeight(height);
+		_this.setHeight(height);
 		return makeOptional(height);
 	});
 }
 
 AVM1_DISP_GETTER_DECL(getRotation)
 {
-	return _this->getRotation();
+	return _this.getRotation();
 }
 
 AVM1_DISP_SETTER_DECL(setRotation)
@@ -552,36 +542,34 @@ AVM1_DISP_SETTER_DECL(setRotation)
 		degrees = std::fmod(degrees, 360);
 		if (degrees < -180 || degrees > 180)
 			degrees += degrees < -180 ? 360 : -360;
-		_this->setRotation(degrees);
+		_this.setRotation(degrees);
 		return makeOptional(degrees);
 	});
 }
 
 AVM1_DISP_GETTER_DECL(getTarget)
 {
-	return _this->getSlashPath();
+	return _this.getPath(false);
 }
 
 AVM1_DISP_GETTER_DECL(getFramesLoaded)
 {
-	const auto& undefVal = AVM1Value::undefinedVal;
-
-	return _this->tryAs<MovieClip>().transformOr(undefVal, [&](const auto& clip)
-	{
-		return number_t(std::min
-		(
-			clip.getFramesLoaded(),
-			clip.getTotalFrames()
-		));
-	});
+	auto clip = _this.as<MovieClip>();
+	if (clip == nullptr)
+		return AVM1Value::undefinedVal;
+	return number_t(std::min
+	(
+		clip->getFramesLoaded(),
+		clip->getTotalFrames()
+	));
 }
 
 AVM1_DISP_GETTER_DECL(getName)
 {
 	#ifdef USE_STRING_ID
-	return _this->getNameId();
+	return _this.getNameId();
 	#else
-	return _this->getName();
+	return _this.getName();
 	#endif
 }
 
@@ -592,33 +580,34 @@ AVM1_DISP_SETTER_DECL(setName)
 	#else
 	auto name = value.toString(act);
 	#endif
-	_this->setName(name);
+	_this.setName(name);
 }
 
 AVM1_DISP_GETTER_DECL(getDropTarget)
 {
-	const auto& undefVal = AVM1Value::undefinedVal;
-
-	return _this->tryAs<MovieClip>().andThen([&](const auto& clip)
-	{
-		return clip.getDropTarget();
-	}).transform([&](const auto& target)
-	{
-		return AVM1Value(target.getSlashPath());
-	}).orElse([&]
+	auto getErrorVal = [&]() -> AVM1Value
 	{
 		if (act.getSwfVersion() < 6)
-			return undefVal;
+			return AVM1Value::undefinedVal;
 		return "";
-	});
+	};
+
+	auto clip = _this.as<MovieClip>();
+	if (clip == nullptr)
+		return getErrorVal();
+
+	auto target = clip->getDropTarget();
+	if (target == nullptr)
+		return getErrorVal();
+	return target->getPath(false);
 }
 
 AVM1_DISP_GETTER_DECL(getURL)
 {
-	return _this->tryAs<MovieClip>().transformOr("", [&](const auto& clip)
-	{
-		return clip.getURL();
-	});
+	auto clip = _this.as<MovieClip>();
+	if (clip == nullptr)
+		return "";
+	return clip->getURL();
 }
 
 AVM1_DISP_GETTER_DECL(getHighQuality)
@@ -671,7 +660,7 @@ AVM1_DISP_SETTER_DECL(setFocusRect)
 	if (refersToStageFocusRect(act, _this))
 	{
 		// `null`, and `undefined` are ignored.
-		if (value.is<NullVal>() || value.is<UndefinedVal>())
+		if (value.isNullOrUndefined())
 			return;
 
 		act.getStage()->setStageFocusRect
@@ -681,14 +670,14 @@ AVM1_DISP_SETTER_DECL(setFocusRect)
 		);
 	}
 
-	(void)_this->tryAs<InteractiveObject>().andThen([&](const auto& obj)
-	{
-		Optional<bool> focusRect;
-		if (!value.is<NullVal>() && !value.is<UndefinedVal>())
-			focusRect = value.toBool(act.getSwfVersion());
-		obj.setFocusRect(focusRect);
-		return makeOptionalRef(obj);
-	});
+	auto obj = _this.as<InteractiveObject>();
+	if (obj == nullptr)
+		return;
+
+	Optional<bool> focusRect;
+	if (value.isNullOrUndefined())
+		focusRect = value.toBool(act.getSwfVersion());
+	obj.setFocusRect(focusRect);
 }
 
 AVM1_DISP_GETTER_DECL(getSoundBufTime)
@@ -749,12 +738,12 @@ AVM1_DISP_SETTER_DECL(setQuality)
 
 AVM1_DISP_GETTER_DECL(getXMouse)
 {
-	return _this->getLocalMousePos().x.toPixels();
+	return _this.getLocalMousePos().x.toPx();
 }
 
 AVM1_DISP_SETTER_DECL(getYMouse)
 {
-	return _this->getLocalMousePos().y.toPixels();
+	return _this.getLocalMousePos().y.toPx();
 }
 
 AVM1DisplayPropMap::AVM1DisplayPropMap()

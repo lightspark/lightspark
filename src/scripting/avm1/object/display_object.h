@@ -75,7 +75,7 @@ public:
 
 	Optional<AVM1Value> getLocalProp
 	(
-		AVM1Activation& activation,
+		AVM1Activation& act,
 		const tiny_string& name,
 		bool isSlashPath
 	) const override;
@@ -90,7 +90,7 @@ public:
 
 	bool hasProp
 	(
-		AVM1Activation& activation,
+		AVM1Activation& act,
 		const tiny_string& name
 	) const override;
 
@@ -116,8 +116,8 @@ public:
 	);
 
 	AVM1_FUNCTION_DECL(getDepth);
-	AVM1_PROPERTY_TYPE_DECL(DisplayObject, Filters);
-	AVM1_PROPERTY_TYPE_DECL(InteractiveObject, tabIndex);
+	AVM1_PROPERTY_REF_TYPE_DECL(DisplayObject, Filters);
+	AVM1_PROPERTY_REF_TYPE_DECL(InteractiveObject, tabIndex);
 
 	static void removeDisplayObject
 	(
@@ -131,8 +131,8 @@ public:
 	operator DisplayObject*() { return &dispObj; }
 };
 
-#define AVM1_DISP_GETTER_ARGS AVM1_GETTER_TYPE_ARGS(DisplayObject)
-#define AVM1_DISP_SETTER_ARGS AVM1_SETTER_TYPE_ARGS(DisplayObject)
+#define AVM1_DISP_GETTER_ARGS AVM1_GETTER_REF_TYPE_ARGS(DisplayObject)
+#define AVM1_DISP_SETTER_ARGS AVM1_SETTER_REF_TYPE_ARGS(DisplayObject)
 #define AVM1_DISP_GETTER_FUNC(name) AVM1Value name(AVM1_DISP_GETTER_ARGS)
 #define AVM1_DISP_SETTER_FUNC(name) void name(AVM1_DISP_SETTER_ARGS)
 #define AVM1_DISP_GETTER_DECL(name) static AVM1_DISP_GETTER_FUNC(name)
@@ -181,6 +181,11 @@ public:
 		// NOTE: `DisplayObject` properties are *always* case insenstive,
 		// regardless of the SWF version.
 		return propMap.getProp(name, false);
+	}
+
+	bool isValidIndex(size_t idx) const
+	{
+		return idx < propMap.getSize();
 	}
 
 	// Gets a property slot by SWF 4 index.

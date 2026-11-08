@@ -249,6 +249,7 @@ public:
 	SystemState* getSys() const { return sys; }
 	GcContext& getGcCtx() { return gcCtx; }
 	const TimeSpec& getStartTime() const { return startTime; }
+	void setStartTime(const TimeSpec& time) { startTime = time; }
 	size_t& getActionsExecuted() { return actionsExecuted; }
 	uint8_t getPlayerVersion() const { return playerVersion; }
 	void setPlayerVersion(uint8_t version) { playerVersion = version; }

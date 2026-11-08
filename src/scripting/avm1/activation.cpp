@@ -58,7 +58,7 @@ AVM1Activation::Identifier AVM1Activation::Identifier::makeFuncID
 	bool isFuncCall = reason == Reason::FunctionCall;
 	bool isSpecialCall = reason == Reason::Special;
 	uint16_t _funcCount = funcCount + isFuncCall;
-	uint8_t _specialCount = specialCount + + isSpecialCall;
+	uint8_t _specialCount = specialCount + isSpecialCall;
 
 	if (isFuncCall && _funcCount >= maxRecursionDepth)
 		throw AVM1Exception(ExceptionType::MaxFunctionRecursion);
@@ -206,7 +206,7 @@ Optional<AVM1Value> AVM1Activation::runActions
 )
 {
 	if (!id.getFuncCount() && !id.getSpecialCount())
-		ctx.startTime = compat_now();
+		ctx.setStartTime(compat_now());
 
 	for (size_t i = offset; i < code.size();)
 	{

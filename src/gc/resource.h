@@ -20,6 +20,13 @@
 #ifndef GC_RESOURCE_H
 #define GC_RESOURCE_H 1
 
+#include <cstddef>
+
+// NOTE: `NEW_GC_PTR` needs to be variadic because of brace initializers.
+#define GC_IDENT(...) __VA_ARGS__
+#define GC_NEW(ctx) new (ctx)
+#define NEW_GC_PTR(ctx, ...) _MGC(GC_NEW(ctx) GC_IDENT(__VA_ARGS__))
+
 // Loosely based on Gnash's `GcResource`.
 
 namespace lightspark
@@ -72,6 +79,15 @@ public:
 
 	// Clears the reachable flag.
 	void clearReachable() { reachable = false; }
+
+	// A class specific allocating `operator new`, to allow for custom
+	// functionality.
+	static void* operator new(size_t size, GcContext& ctx);
+
+	// A class specific allocating `operator delete`, to allow for custom
+	// functionality.
+	static void operator delete(void* ptr);
+	static void operator delete(void* ptr, size_t size);
 };
 
 }

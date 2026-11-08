@@ -69,3 +69,19 @@ void GcResource::markReachableResources()
 		"Derived class didn't override this method."
 	);
 }
+
+void* GcResource::operator new(size_t size, GcContext& ctx)
+{
+	(void)ctx;
+	return ::operator new(size);
+}
+
+void GcResource::operator delete(void* ptr)
+{
+	::operator delete(ptr);
+}
+
+void GcResource::operator delete(void* ptr, size_t size)
+{
+	::operator delete(ptr, size);
+}

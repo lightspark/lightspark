@@ -969,7 +969,11 @@ void AVM1Activation::actionDefineFunction
 		gcCtx,
 		swfVersion,
 		code.subSpan(codeStart, codeLength),
+		#ifdef USE_STRING_ID
 		sys->getUniqueStringId(name, caseSensitive),
+		#else
+		name,
+		#endif
 		regCount,
 		args,
 		scope,

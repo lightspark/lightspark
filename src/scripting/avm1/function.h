@@ -25,6 +25,7 @@
 #include "scripting/avm1/func_macros.h"
 #include "scripting/avm1/object/object.h"
 #include "utils/optional.h"
+#include "utils/span.h"
 
 // Based on Ruffle's `avm1::function` crate.
 
@@ -127,7 +128,7 @@ private:
 	uint8_t swfVersion;
 
 	// The bytecode of the function.
-	std::vector<uint8_t> data;
+	Span<const uint8_t> data;
 
 	// The name of the function, if it isn't anonymous.
 	#ifdef USE_STRING_ID
@@ -189,7 +190,7 @@ public:
 	(
 		GcContext& ctx,
 		uint8_t _swfVersion,
-		const std::vector<uint8_t> actions,
+		const Span<const uint8_t>& actions,
 		#ifdef USE_STRING_ID
 		uint32_t _name,
 		#else

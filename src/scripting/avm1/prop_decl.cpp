@@ -43,29 +43,31 @@ void AVM1DeclContext::definePropsOn
 		decl.definePropOn(gcCtx, _this, funcProto);
 }
 
-GcPtr<AVM1SystemClass> AVM1DeclContext::makeEmptyClass
+_GC<AVM1SystemClass> AVM1DeclContext::makeEmptyClass
 (
-	const GcPtr<AVM1Object>& superProto
+	const _GC<AVM1Object>& superProto
 ) const
 {
 	auto proto = NEW_GC_PTR(gcCtx, AVM1Object(gcCtx, superProto));
 	return NEW_GC_PTR(gcCtx, AVM1SystemClass
-	{
+	(
+		gcCtx,
 		proto,
 		// `ctor`.
 		NEW_GC_PTR(gcCtx, AVM1FunctionObject(gcCtx, funcProto, proto))
-	});
+	));
 }
 
-GcPtr<AVM1SystemClass> AVM1DeclContext::makeClass
+_GC<AVM1SystemClass> AVM1DeclContext::makeClass
 (
 	const AVM1NativeFunc func,
-	const GcPtr<AVM1Object>& superProto
+	const _GC<AVM1Object>& superProto
 ) const
 {
 	auto proto = NEW_GC_PTR(gcCtx, AVM1Object(gcCtx, superProto));
 	return NEW_GC_PTR(gcCtx, AVM1SystemClass
-	{
+	(
+		gcCtx,
 		proto,
 		// `ctor`.
 		NEW_GC_PTR(gcCtx, AVM1FunctionObject
@@ -75,7 +77,7 @@ GcPtr<AVM1SystemClass> AVM1DeclContext::makeClass
 			funcProto,
 			proto
 		))
-	});
+	));
 }
 
 GcPtr<AVM1SystemClass> AVM1DeclContext::makeNativeClass
@@ -93,15 +95,16 @@ GcPtr<AVM1SystemClass> AVM1DeclContext::makeNativeClass
 	);
 }
 
-GcPtr<AVM1SystemClass> AVM1DeclContext::makeNativeClassWithProto
+_GC<AVM1SystemClass> AVM1DeclContext::makeNativeClassWithProto
 (
 	const AVM1NativeFunc ctor,
 	const AVM1NativeFunc func,
-	const GcPtr<AVM1Object>& proto
+	const _GC<AVM1Object>& proto
 ) const
 {
 	return NEW_GC_PTR(gcCtx, AVM1SystemClass
-	{
+	(
+		gcCtx,
 		proto,
 		// `ctor`.
 		NEW_GC_PTR(gcCtx, AVM1FunctionObject
@@ -112,7 +115,7 @@ GcPtr<AVM1SystemClass> AVM1DeclContext::makeNativeClassWithProto
 			funcProto,
 			proto
 		))
-	});
+	));
 }
 
 AVM1Value AVM1Decl::definePropOn

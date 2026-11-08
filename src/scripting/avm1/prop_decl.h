@@ -23,6 +23,7 @@
 #include <initializer_list>
 
 #include "gc/ptr.h"
+#include "gc/resource.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/value.h"
@@ -58,18 +59,18 @@ public:
 		const std::initializer_list<AVM1Decl>& decls
 	);
 
-	GcPtr<SysClass> makeEmptyClass
+	_GC<SysClass> makeEmptyClass
 	(
-		const GcPtr<AVM1Object>& superProto
+		const _GC<AVM1Object>& superProto
 	) const;
 
 	// Creates a class with a "normal" constructor. This should be used
 	// for classes that have their constructor implemented in bytecode in
 	// Flash Player's `playerglobals.swf`.
-	GcPtr<SysClass> makeClass
+	_GC<SysClass> makeClass
 	(
 		const AVM1NativeFunc func,
-		const GcPtr<AVM1Object>& superProto
+		const _GC<AVM1Object>& superProto
 	) const;
 
 	// Creates a class with a "special" constructor. This should be used
@@ -82,18 +83,25 @@ public:
 		const GcPtr<AVM1Object>& superProto
 	) const;
 
-	GcPtr<SysClass> makeNativeClassWithProto
+	_GC<SysClass> makeNativeClassWithProto
 	(
 		const AVM1NativeFunc ctor,
 		const AVM1NativeFunc func,
-		const GcPtr<AVM1Object>& proto
+		const _GC<AVM1Object>& proto
 	) const;
 };
 
-struct AVM1SystemClass
+struct AVM1SystemClass : public GcResource
 {
-	GcPtr<AVM1Object> proto;
-	GcPtr<AVM1Object> ctor;
+	_GC<AVM1Object> proto;
+	_GC<AVM1Object> ctor;
+
+	AVM1SystemClass
+	(
+		GcContext& ctx,
+		const _GC<AVM1Object>& _proto,
+		const _GC<AVM1Object>& _ctor
+	) : GcResource(ctx), proto(_proto), ctor(_ctor) {}
 };
 
 // The declaration of a property, method, or simple field, that can be

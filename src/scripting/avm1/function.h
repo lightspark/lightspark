@@ -382,6 +382,20 @@ public:
 		proto
 	) {}
 
+	AVM1FunctionObject
+	(
+		GcContext& ctx,
+		const _GC<AVM1Object>& funcProto,
+		const _GC<AVM1Object>& proto
+	) : AVM1FunctionObject
+	(
+		ctx,
+		nullptr,
+		nullptr,
+		funcProto,
+		proto
+	) {}
+
 	// Construct a function from AVM1 bytecode, and it's associated
 	// prototypes.
 	AVM1FunctionObject
@@ -410,6 +424,21 @@ public:
 	) : AVM1FunctionObject
 	(
 		activation,
+		nullptr,
+		_func,
+		funcProto,
+		proto
+	) {}
+
+	AVM1FunctionObject
+	(
+		GcContext& ctx,
+		const AVM1NativeFunc _func,
+		const GcPtr<AVM1Object>& funcProto,
+		const GcPtr<AVM1Object>& proto
+	) : AVM1FunctionObject
+	(
+		ctx,
 		nullptr,
 		_func,
 		funcProto,

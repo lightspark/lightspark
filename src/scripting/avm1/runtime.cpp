@@ -20,6 +20,7 @@
 #include "display_object/DisplayObject.h"
 #include "display_object/MovieClip.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/exceptions.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/runtime.h"

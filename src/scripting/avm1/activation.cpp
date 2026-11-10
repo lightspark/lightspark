@@ -27,6 +27,7 @@
 #include "parsing/encoding.h"
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/callable_value.h"
+#include "scripting/avm1/exceptions.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/movieclip_ref.h"
 #include "scripting/avm1/object/object.h"

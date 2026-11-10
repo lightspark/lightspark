@@ -18,6 +18,7 @@
 **************************************************************************/
 
 #include "backends/rng.h"
+#include "swf.h"
 
 using namespace lightspark;
 

@@ -164,7 +164,7 @@ AVM1Value AVM1Decl::definePropOn
 				nullptr,
 				funcProto,
 				funcProto
-			));
+			)).cast<AVM1Object>();
 			break;
 		}
 		case Type::String: value = str; break;

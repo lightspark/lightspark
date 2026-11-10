@@ -24,6 +24,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "backends/rng.h"
 #include "forwards/scripting/flash/display/DisplayObject.h"
 #include "forwards/swftypes.h"
 #include "gc/ptr.h"
@@ -110,6 +111,10 @@ private:
 
 	// The total number of actions executed.
 	size_t actionsExecuted;
+
+	// The VM's RNG, used by `ActionRandomNumber`, `Math.random()`, and
+	// `random()`.
+	mutable AVMRng rng;
 
 	// The version of Flash Player we're trying to mimic.
 	uint8_t playerVersion;
@@ -251,6 +256,7 @@ public:
 	const TimeSpec& getStartTime() const { return startTime; }
 	void setStartTime(const TimeSpec& time) { startTime = time; }
 	size_t& getActionsExecuted() { return actionsExecuted; }
+	AVMRng& getRng() const { return rng; }
 	uint8_t getPlayerVersion() const { return playerVersion; }
 	void setPlayerVersion(uint8_t version) { playerVersion = version; }
 

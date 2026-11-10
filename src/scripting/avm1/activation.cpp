@@ -151,7 +151,7 @@ AVM1Value AVM1Activation::runChildFrame
 		activeClip
 	);
 
-	auto clipObj = activeClip.tryToAVM1Object();
+	auto clipObj = _MGC(activeClip.tryToAVM1Object());
 	AVM1Activation childAct
 	(
 		parentAct.ctx,
@@ -160,7 +160,7 @@ AVM1Value AVM1Activation::runChildFrame
 		NEW_GC_PTR(parentAct.getGcCtx(), AVM1Scope
 		(
 			parentAct.getScope(),
-			_MGC(clipObj)
+			clipObj
 		)),
 		parentAct.ctx.getConstPool(),
 		activeClip,
@@ -179,16 +179,16 @@ Any AVM1Activation::runChildFrameForClip
 	const std::function<Any(AVM1Activation&)>& func
 )
 {
-	auto clipObj = activeClip.tryToAVM1Object();
+	auto clipObj = _MGC(activeClip.tryToAVM1Object());
 	AVM1Activation act
 	(
 		ctx,
 		id.makeChildID(name),
 		_swfVersion,
-		NEW_GC_PTR(parentAct.getGcCtx(), AVM1Scope
+		NEW_GC_PTR(ctx.getGcCtx(), AVM1Scope
 		(
 			ctx.getGlobalScope(),
-			_MGC(clipObj)
+			clipObj
 		)),
 		ctx.getConstPool(),
 		activeClip,
@@ -998,7 +998,7 @@ void AVM1Activation::actionDefineFunction
 			gcCtx,
 			ctx.getPrototypes().object->proto
 		))
-	));
+	)).cast<AVM1Object>();
 
 	if (!name.empty())
 		defineLocal(name, funcObj);
@@ -3274,7 +3274,7 @@ DisplayObject& AVM1Activation::getOrCreateLevel(int32_t levelID)
 	(
 		*this,
 		baseClip.getMovie()
-	));
+	)).getPtr();
 	level->setDepth(levelID);
 	level->setDefaultRootName();
 	auto stage = getStage();

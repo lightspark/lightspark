@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -30,7 +30,7 @@ namespace lightspark
 
 class tiny_string;
 class AVM1Activation;
-enum AVM1ExecutionReason;
+enum class AVM1ExecutionReason;
 class AVM1Value;
 
 // Implementation of AS2's `super` object.
@@ -51,12 +51,19 @@ private:
 	// their discriminant.
 	uint8_t _niche;
 public:
+	AVM1SuperObject
+	(
+		GcContext& ctx,
+		const _GC<AVM1Object>& thisObj,
+		uint8_t _depth
+	) : AVM1Object(ctx), _this(thisObj), depth(_depth), _niche(0) {}
+
 	// Construct a `super` for an incoming stack frame.
 	AVM1SuperObject
 	(
-		const GcPtr<AVM1Object>& thisObj,
+		const _GC<AVM1Object>& thisObj,
 		uint8_t _depth
-	) : _this(thisObj), depth(_depth), _niche(0) {}
+	) : AVM1SuperObject(thisObj->getGcCtx(), thisObj, _depth) {}
 
 	const GcPtr<AVM1Object>& getThis() const { return _this; }
 	uint8_t getDepth() const { return depth; }
@@ -166,7 +173,7 @@ public:
 		AVM1Activation& activation,
 		const tiny_string& name,
 		AVM1Value& value,
-		const GcPtr<AVM1Object>& thisObj,
+		const _GC<AVM1Object>& thisObj
 	) const override
 	{
 		_this->callWatcher(activation, name, value, thisObj);

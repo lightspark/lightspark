@@ -98,6 +98,100 @@ enum class HitTestFlags : uint8_t
 	MousePick = SkipMask | SkipInvisible,
 };
 
+struct SoundTransform
+{
+	static constexpr int32_t maxVol = 100;
+	int32_t volume { 100 };
+	int32_t leftToLeft { 100 };
+	int32_t leftToRight { 0 };
+	int32_t rightToLeft { 0 };
+	int32_t rightToRight { 100 };
+private:
+	static constexpr int64_t dot(int64_t a, int64_t b)
+	{
+		return a * b;
+	}
+
+	template<typename... Args>
+	static constexpr int64_t dot(int64_t a, int64_t b, Args&&... args)
+	{
+		return a * b + dot(std::forward<Args>(args)...);
+	}
+
+	template<typename... Args>
+	static constexpr int32_t clampVal(Args&&... args)
+	{
+		// NOTE: Flash Player seems to mask the result to 30 bits:
+		// - Negative values are equal to their absolute value (their
+		// sign bit is always 0).
+		// - More specifically, 0x40000000, -0x40000000, and -0x80000000
+		// are all equal to 0.
+		constexpr int32_t mask = (1 << 30) - 1;
+		return (dot(args...) / int64_t(maxVol)) & mask;
+	}
+public:
+	// Applies another `SoundTransform` on top of this `SoundTransform`.
+	SoundTransform& concat(const SoundTransform& other)
+	{
+		volume = clampVal(volume, other.volume);
+
+		// This is a 2x2 matrix multiplcation of the 2 transforms.
+		// NOTE: This is done with integer math in order to match Flash
+		// Player's behaviour.
+		const auto& ll0 = leftToLeft;
+		const auto& lr0 = leftToRight;
+		const auto& rl0 = rightToLeft;
+		const auto& rr0 = rightToRight;
+		const auto& ll1 = other.leftToLeft;
+		const auto& lr1 = other.leftToRight;
+		const auto& rl1 = other.rightToLeft;
+		const auto& rr1 = other.rightToRight;
+		leftToLeft = clampVal(ll0, ll1, rl0, lr1);
+		leftToRight = clampVal(lr0, ll1, rr0, lr1);
+		rightToLeft = clampVal(ll0, rl1, rl0, rr1);
+		rightToRight = clampVal(ll0, rl1, rr0, rr1);
+		return *this;
+	}
+
+	SoundTransform concat(const SoundTransform& other) const
+	{
+		return SoundTransform(*this).concat(other);
+	}
+
+	// Gets the `SoundTransform`'s pan.
+	// -100 == full left, and 100 == full right.
+	// This matches the behaviour of AVM1's `Sound.getPan()`.
+	int32_t getPan() const
+	{
+		// NOTE: It's not really clear why Flash Player has this weird
+		// `abs()` behaviour, but this matches what Flash Player returns.
+		// (See Ruffle's `sound` regression tests for more info).
+		return
+		(
+			leftToLeft != maxVol ?
+			maxVol - std::abs(leftToLeft) :
+			std::abs(rightToRight) - maxVol
+		);
+	}
+
+	// Modifies `SoundTransform`'s pan.
+	// -100 == full left, and 100 == full right.
+	// This matches the behaviour of AVM1's `Sound.setPan()`.
+	void setPan(int32_t pan)
+	{
+		leftToLeft = maxVol - (pan >= 0 ? pan : 0);
+		rightToRight = maxVol + (pan < 0 ? pan : 0);
+		leftToRight = 0;
+		rightToLeft = 0;
+	}
+
+	SoundTransform& withPan(int32_t pan)
+	{
+		setPan(pan);
+		return *this;
+	}
+};
+
 class DisplayObject
 {
 public:

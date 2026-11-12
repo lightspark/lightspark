@@ -26,12 +26,15 @@
 #include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/movieclip_ref.h"
+#include "scripting/avm1/object/array.h"
 #include "scripting/avm1/object/object.h"
+#include "scripting/avm1/object/super.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
 #include "scripting/avm1/scope.h"
 #include "scripting/avm1/value.h"
+#include "scripting/flash/system/ASWorker.h"
 #include "swf.h"
 #include "tiny_string.h"
 #include "utils/optional.h"
@@ -97,7 +100,7 @@ void AVM1Function::loadArgs
 	arguments->defineValue
 	(
 		"callee",
-		act.getCallee(),
+		_MGC(act.getCallee()),
 		AVM1PropFlags::DontEnum
 	);
 
@@ -108,12 +111,13 @@ void AVM1Function::loadArgs
 		AVM1PropFlags::DontEnum
 	);
 
+	auto _args = arguments.cast<AVM1Object>();
 	// Contrary to `this`, and `super`, setting both flags is the same as
 	// just setting `preload`.
 	if (preload)
-		act.setLocalReg(preloadReg++, arguments);
+		act.setLocalReg(preloadReg++, _args);
 	else
-		act.forceDefineLocal("arguments", arguments);
+		act.forceDefineLocal("arguments", _args);
 }
 
 void AVM1Function::loadSuper
@@ -141,6 +145,8 @@ void AVM1Function::loadSuper
 		depth
 	);
 
+	auto _super = _MNGC(super).cast<AVM1Object>();
+
 	// NOTE: The `super` register is set to `undefined`, if both flags
 	// are set.
 	if (preload)
@@ -148,13 +154,13 @@ void AVM1Function::loadSuper
 		auto superVal =
 		(
 			super != nullptr ?
-			AVM1Value(_MGC(super)) :
+			AVM1Value(_MGC(_super)) :
 			AVM1Value::undefinedVal
 		);
 		activation.setLocalReg(preloadReg++, superVal);
 	}
 	else if (super != nullptr)
-		activation.forceDefineLocal("super", _MGC(super));
+		activation.forceDefineLocal("super", _MGC(_super));
 
 }
 

@@ -364,7 +364,7 @@ public:
 	void setRatio(uint16_t _ratio, bool inskipping);
 	const tiny_string& getName() const { return name; }
 	void setName(const tiny_string& _name) { name = _name; }
-	const std::vector<Filter>& getFilters() const { return filters; }
+	Span<const FILTER> getFilters() const { return makeSpan(filters); }
 	void setFilters(const Span<Filter>& _filters);
 	number_t getAlpha() const { return colorTransform.aMult; }
 	void setAlpha(number_t alpha);

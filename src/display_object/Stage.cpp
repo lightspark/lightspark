@@ -131,6 +131,7 @@ align(0),
 displayState(StageDisplayState::Normal),
 showDefaultContextMenu(true),
 quality(Quality::High),
+hqDownScaling(false),
 stageFocusRect(false),
 allowsFullScreen(false),
 contentsScaleFactor(1)
@@ -744,6 +745,38 @@ MovieClip* Stage::getRootClip()
 {
 	auto _root = getRoot();
 	return _root != nullptr ? _root->as<MovieClip>() : nullptr;
+}
+
+void Stage::toggleDisplayState()
+{
+	setDisplayState
+	(
+		isFullscreen() ?
+		StageDisplayState::FullScreen :
+		StageDisplayState::Normal
+	);
+}
+
+void Stage::setDisplayState(const StageDisplayState& state)
+{
+	if
+	(
+		displayState == state ||
+		isFullscreenState(state) ||
+		!allowFullScreen
+	)
+		return;
+
+	auto engineData = getSys()->engineData;
+	bool ret = engineData->setFullscreen(isFullscreenState(state));
+	if (ret)
+		displayState = state;
+}
+
+void Stage::setQuality(const Quality& _quality)
+{
+	quality = _quality;
+	hqDownScaling = quality < Quality::Best;
 }
 
 Span<const _R<Stage3D>> Stage::getStage3Ds() const

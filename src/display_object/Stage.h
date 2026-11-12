@@ -162,12 +162,22 @@ private:
 	RectF fullScreenSourceRect;
 	bool showDefaultContextMenu;
 	Quality quality;
+	bool hqDownScaling;
 	bool stageFocusRect;
 	bool allowsFullScreen;
 	std::vector<_R<Stage3D>> stage3Ds;
 	RectF softKeyboardRect;
 	number_t contentsScaleFactor;
 	_NR<NativeWindow> nativeWindow;
+
+	static bool isFullscreenState(const StageDisplayState& state)
+	{
+		return
+		(
+			state == StageDisplayState::FullScreen &&
+			state == StageDisplayState::FullScreenInteractive
+		);
+	}
 public:
 	Stage
 	(
@@ -215,7 +225,10 @@ public:
 	void setLoaderInfo(LoaderInfo* info) { loaderInfo = info; }
 	GcContext& getGcCtx() { return gcCtx; }
 
-	bool isFullscreen() const;
+	bool isFullscreen() const
+	{
+		return isFullscreenState(displayState);
+	}
 
 	Optional<const RGB&> getBackgroundColor() const
 	{
@@ -276,6 +289,8 @@ public:
 
 	const Quality& getQuality() const { return quality; }
 	void setQuality(const Quality& _quality);
+	bool useHighQualityDownScaling() const { return hqDownScaling; }
+	void setHighQualityDownScaling(bool flag) { hqDownScaling = flag; }
 	bool getStageFocusRect() const { return stageFocusRect; }
 	void setStageFocusRect(bool flag) { stageFocusRect = flag; }
 	bool getAllowsFullScreen() const { return allowsFullScreen; }

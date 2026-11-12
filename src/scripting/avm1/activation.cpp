@@ -17,6 +17,8 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **************************************************************************/
 
+#include "backends/audio.h"
+#include "backends/input.h"
 #include "backends/request.h"
 #include "display_object/DisplayObject.h"
 #include "display_object/DisplayObjectContainer.h"
@@ -30,12 +32,14 @@
 #include "scripting/avm1/exceptions.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/movieclip_ref.h"
+#include "scripting/avm1/object/array.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
 #include "scripting/avm1/scope.h"
 #include "scripting/avm1/toplevel/MovieClip.h"
 #include "scripting/avm1/toplevel/toplevel.h"
+#include "scripting/flash/system/ASWorker.h"
 #include "swf.h"
 #include "utils/any.h"
 #include "utils/impl.h"
@@ -394,8 +398,7 @@ Optional<AVM1Value> AVM1Activation::doAction
 	if (!(++ctx.getActionsExecuted() % 2000))
 	{
 		auto delta = compat_now() - ctx.getStartTime();
-		auto wrk = ctx.getSys()->worker;
-		if (delta.getSecs() >= wrk->limits.script_timeout)
+		if (delta.getSecs() >= ctx.getSys()->getScriptTimeout())
 			throw AVM1Exception(ExceptionType::ScriptTimeout);
 	}
 

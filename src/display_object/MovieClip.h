@@ -28,6 +28,7 @@
 #include <utility>
 #include <vector>
 
+#include "asobject.h"
 #include "backends/colortransformbase.h"
 #include "backends/geometry.h"
 #include "display_object/DisplayObject.h"

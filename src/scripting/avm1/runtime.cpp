@@ -18,6 +18,7 @@
 **************************************************************************/
 
 #include "display_object/DisplayObject.h"
+#include "display_object/Stage.h"
 #include "display_object/MovieClip.h"
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/exceptions.h"
@@ -73,7 +74,7 @@ GlobalEnv::GlobalEnv
 	const _GC<AVM1Global>& global,
 	const _GC<AsBroadcasterFuncs>& bcastFuncs
 ) :
-globalScope(NEW_GC_PTR(gcCtx, AVM1Scope(global))),
+globalScope(NEW_GC_PTR(ctx, AVM1Scope(global))),
 prototypes(protos),
 broadcasterFuncs(bcastFuncs)
 {
@@ -360,7 +361,7 @@ void AVM1Context::removePending()
 	auto rootClip = sys->stage->getRoot();
 
 	// Find all objects that need to be removed.
-	if (!sys->stage->getRoot().isNull())
+	if (rootClip != nullptr)
 		findDisplayObjectsPendingRemoval(*rootClip, dispList);
 
 	for (DisplayObject& child : dispList)

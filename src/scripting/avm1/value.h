@@ -266,7 +266,24 @@ public:
 	#ifdef USE_STRING_ID
 	uint32_t typeOfId() const;
 	#endif
-	_GC<AVM1Object> toObject(AVM1Activation& activation) const;
+
+	// Convert a value to an object, if possible.
+	//
+	// Unlike `{tryT,t}oObject()`, this doesn't convert primitives.
+	_NGC<AVM1Object> strictToObject(AVM1Activation& act) const;
+
+	// Convert a value to an object, boxing primitives if needed.
+	//
+	// This can fail in 2 ways:
+	// - The boxing constructor throws an exception.
+	// - The value can't be converted (e.g. it's `null`, or `undefined`),
+	// in which case, `NullGc` is returned.
+	_NGC<AVM1Object> tryToObject(AVM1Activation& act) const;
+
+	// Convert a value to an object, unconditionally.
+	//
+	// If the value can't be converted, it returns a bare object.
+	_GC<AVM1Object> toObject(AVM1Activation& act) const;
 	Optional<AS_BLENDMODE> toBlendMode() const;
 
 	template<typename T>

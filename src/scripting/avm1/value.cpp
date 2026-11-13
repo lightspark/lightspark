@@ -463,15 +463,56 @@ tiny_string AVM1Value::typeOf() const
 	));
 }
 
-_GC<AVM1Object> AVM1Value::toObject(AVM1Activation& activation) const
+_NGC<AVM1Object> AVM1Value::strictToObject(AVM1Activation& act) const
 {
-	if (!is<AVM1MovieClip>())
-		return AVM1ValueObject::boxValue(activation, *this);
-	auto obj = clip->toObject(activation);
+	return visit(makeVisitor
+	(
+		[&](const _GC<AVM1Object>& obj) { return _MNGC(obj); },
+		[&](const _GC<AVM1MovieClipRef>& clip) { return clip->toObject(act); },
+		[](const auto&) -> _NGC<AVM1Object> { return NullGc; }
+	));
+}
 
+_NGC<AVM1Object> AVM1Value::tryToObject(AVM1Activation& act) const
+{
+	if (!isPrimitive())
+		return strictToObject(act);
+	if (isNullOrUndefined())
+		return NullGc;
+
+	auto className = visit(makeVisitor
+	(
+		[&](bool) { return "Boolean"; },
+		[&](number_t) { return "Number"; },
+		#ifdef USE_STRING_ID
+		[&](uint32_t) { return "String"; },
+		#else
+		[&](const tiny_string&) { return "String"; },
+		#endif
+		[](const auto&) { assert(false); return ""; }
+	));
+
+	auto _class = act.getCtx().getGlobal()->tryGetProp
+	(
+		act,
+		className,
+		false
+	).transformOr(_NGC<AVM1Object>(), [&](const auto& val)
+	{
+		return val.template as<AVM1Object>();
+	});
+
+	if (_class.isNull())
+		return NullGc;
+	return _class->construct(act, { *this }).as<AVM1Object>();
+}
+
+_GC<AVM1Object> AVM1Value::toObject(AVM1Activation& act) const
+{
+	auto obj = tryToObject(act);
 	if (!obj.isNull())
-		return obj;
-	return AVM1ValueObject::boxValue(activation, undefinedVal);
+		return _MGC(obj);
+	return NEW_GC_PTR(act.getGcCtx(), AVM1Object(act.getGcCtx()));
 }
 
 Optional<AS_BLENDMODE> AVM1Value::toBlendMode() const

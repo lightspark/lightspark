@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -22,12 +22,14 @@
 
 #include <utility>
 
+#include "backends/net_stream.h"
 #include "gc/ptr.h"
 #include "interfaces/backends/net_stream.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/object.h"
 #include "tiny_string.h"
 #include "utils/optional.h"
+#include "utils/span.h"
 
 // Based on Ruffle's `avm1::globals::netstream` crate.
 
@@ -39,14 +41,12 @@ class AVM1Activation;
 class AVM1Array;
 class AVM1DeclContext;
 class NetStream;
-template<typename T, size_t N = size_t(-1)>
-class Span;
 class SystemState;
 
 class AVM1NetStream : public AVM1Object, public INetStreamObject
 {
 private:
-	GcPtr<NetStream> stream;
+	_GC<NetStream> stream;
 
 	using INetStreamObject::StatusEventValues;
 	void triggerStatusEvent

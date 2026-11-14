@@ -102,19 +102,8 @@ public:
 		return NullGc;
 	}
 
-	_NR<ASNetStream> getASObj() const
-	{
-		if (isAVM2())
-			return asObj;
-		return NullRef;
-	}
-
-	_NR<ASNetStream> getASObj()
-	{
-		if (isAVM2())
-			return asObj;
-		return NullRef;
-	}
+	_NR<ASNetStream> getASObj() const;
+	_NR<ASNetStream> getASObj();
 };
 
 enum class NetStreamAppendBytesAction
@@ -264,7 +253,7 @@ public:
 	void setPeerID(const CONNECTION_TYPE& val) { peerID = val; }
 
 	bool hasObj() const { return !obj.isNull(); }
-	_NR<ASNetStream> getASObj() const { return obj.getASObj(); }
+	_NR<ASNetStream> getASObj() const;
 	_NGC<AVM1NetStream> getAVM1Obj() const { return obj.getAVM1Obj(); }
 
 	void sendClientNotification
@@ -273,7 +262,6 @@ public:
 		const AMF0Value& val
 	);
 
-	using KVPair = std::pair<tiny_string, tiny_string>;
 	void handleStatusEvent(Span<const KVPair> values);
 	void handleIOError();
 

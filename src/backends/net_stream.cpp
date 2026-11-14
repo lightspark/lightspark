@@ -30,6 +30,32 @@
 
 using namespace lightspark;
 
+NetStreamObject::~NetStreamObject()
+{
+	switch (type)
+	{
+		case Type::AVM1: avm1Obj.~_GC(); break;
+		case Type::AVM2: asObj.~_R(); break;
+		case Type::None:
+		default:
+			break;
+	}
+}
+
+_NR<ASNetStream> NetStreamObject::getASObj() const
+{
+	if (isAVM2())
+		return _MNR(asObj);
+	return NullRef;
+}
+
+_NR<ASNetStream> NetStreamObject::getASObj()
+{
+	if (isAVM2())
+		return _MNR(asObj);
+	return NullRef;
+}
+
 NetStream::NetStream(const NetStreamObject& _obj) :
 tickStarted(false),
 paused(false),
@@ -957,6 +983,11 @@ void NetStream::threadAbort()
 		audioDecoder->setFlushing();
 		audioDecoder->skipAll();
 	}
+}
+
+_NR<ASNetStream> NetStream::getASObj() const
+{
+	return obj.getASObj();
 }
 
 void NetStream::sendClientNotification

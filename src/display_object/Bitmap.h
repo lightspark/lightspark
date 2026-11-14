@@ -123,8 +123,8 @@ public:
 		size = Vector2(width, height);
 	}
 
-	_NR<BitmapContainer> getContainer() const { return bitmapContainer; }
-	_NR<BitmapData> getBitmapData() const { return bitmapData; }
+	_NR<BitmapContainer> getContainer() const;
+	_NR<BitmapData> getBitmapData() const;
 	void setBitmapData(_NR<BitmapData> data);
 	bool getSmoothing() const { return smoothing; }
 	void setSmoothing(bool _smoothing);

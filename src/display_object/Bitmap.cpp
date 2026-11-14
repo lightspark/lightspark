@@ -131,6 +131,16 @@ pixelSnapping(PixelSnapping::Auto)
 {
 }
 
+_NR<BitmapContainer> Bitmap::getContainer() const
+{
+	return bitmapContainer;
+}
+
+_NR<BitmapData> Bitmap::getBitmapData() const
+{
+	return bitmapData;
+}
+
 void Bitmap::setBitmapData(_NR<BitmapData> data)
 {
 	if (!bitmapData.isNull())

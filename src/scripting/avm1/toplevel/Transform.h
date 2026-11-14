@@ -22,7 +22,7 @@
 
 #include "gc/ptr.h"
 #include "scripting/avm1/function.h"
-#include "scripting/avm1/object.h"
+#include "scripting/avm1/object/object.h"
 
 // Based on Ruffle's `avm1::globals::transform` crate.
 
@@ -37,31 +37,31 @@ class AVM1SystemClass;
 class AVM1Value;
 class DisplayObject;
 
-#define TRANSFORM_PROP_DECL(name) AVM1_PROPERTY_TYPE_DECL \
+#define TRANSFORM_PROP_DECL(name) AVM1_PROPERTY_REF_TYPE_DECL \
 ( \
-	AVM1Transform, \
-	name, \
-	GcPtr<DisplayObject> clip \
+	DisplayObject, \
+	name \
 )
 
 class AVM1Transform : public AVM1Object
 {
 private:
-	NullableGcPtr<AVM1MovieClipRef> clip;
+	_NGC<AVM1MovieClipRef> clip;
 public:
 	AVM1Transform
 	(
 		AVM1Activation& act,
-		const NullableGcPtr<AVM1MovieClipRef>& _clip = NullGc
+		const _NGC<AVM1MovieClipRef>& _clip = NullGc
 	);
 
-	static GcPtr<AVM1SystemClass> createClass
+	static _GC<AVM1SystemClass> createClass
 	(
 		AVM1DeclContext& ctx,
-		const GcPtr<AVM1Object>& superProto
+		const _GC<AVM1Object>& superProto
 	);
 
-	NullableGcPtr<DisplayObject> getClip() const;
+	DisplayObject* getClip(AVM1Activation& act) const;
+	DisplayObject* getClip(AVM1Activation& act);
 
 	AVM1_FUNCTION_DECL(ctor);
 	TRANSFORM_PROP_DECL(Matrix);

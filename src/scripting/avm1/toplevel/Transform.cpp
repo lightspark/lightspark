@@ -44,32 +44,34 @@ using namespace lightspark;
 AVM1Transform::AVM1Transform
 (
 	AVM1Activation& act,
-	const NullableGcPtr<AVM1MovieClipRef>& _clip
+	const _NGC<AVM1MovieClipRef>& _clip
 ) : AVM1Object
 (
 	act,
 	act.getPrototypes().transform->proto
 ), clip(_clip) {}
 
-using AVM1Transform;
-
-#define TRANSFORM_GETTER(func) AVM1_TYPE_FUNC(AVM1Transform, \
-[](AVM1_FUNCTION_TYPE_ARGS(AVM1Transform)) \
+#define TRANSFORM_GETTER(func) AVM1_TYPE_FUNC(AVM1Transform, CONSTEXPR_LAMDA \
+(( \
+	AVM1_FUNCTION_TYPE_ARGS(AVM1Transform) \
+) \
 { \
 	auto clip = _this->getClip(); \
 	if (clip.isNull()) \
 		return AVM1Value::undefinedVal; \
-	return get#func(act, _this, clip); \
-})
+	return AVM1Transform::get#func(act, *clip); \
+}))
 
-#define TRANSFORM_SETTER(func) AVM1_TYPE_FUNC(AVM1Transform, \
-[](AVM1_FUNCTION_TYPE_ARGS(AVM1Transform)) \
+#define TRANSFORM_SETTER(func) AVM1_TYPE_FUNC(AVM1Transform, CONSTEXPR_LAMDA \
+(( \
+	AVM1_FUNCTION_TYPE_ARGS(AVM1Transform) \
+) \
 { \
 	auto clip = _this->getClip(); \
 	if (!clip.isNull() && !args.empty()) \
-		set#func(act, _this, args[0], clip); \
+		AVM1Transform::set#func(act, *clip, args[0]); \
 	return AVM1Value::undefinedVal; \
-})
+}))
 
 #define TRANSFORM_PROP_PROTO(name, func) AVM1Decl \
 ( \
@@ -79,20 +81,18 @@ using AVM1Transform;
 	AVM1PropFlags::Version8 \
 )
 
-#define TRANSFORM_GETTER_BODY(name) AVM1_GETTER_TYPE_BODY \
+#define TRANSFORM_GETTER_BODY(name) AVM1_GETTER_REF_TYPE_BODY \
 ( \
+	DisplayObject, \
 	AVM1Transform, \
-	AVM1Transform, \
-	name, \
-	GcPtr<DisplayObject> clip \
+	name \
 )
 
 #define TRANSFORM_SETTER_BODY(name) AVM1_SETTER_TYPE_BODY \
 ( \
+	DisplayObject, \
 	AVM1Transform, \
-	AVM1Transform, \
-	name, \
-	GcPtr<DisplayObject> clip \
+	name \
 )
 
 static constexpr auto protoDecls =
@@ -104,15 +104,31 @@ static constexpr auto protoDecls =
 	TRANSFORM_PROP_PROTO(pixelBounds, PixelBounds),
 };
 
-GcPtr<AVM1SystemClass> AVM1Transform::createClass
+_GC<AVM1SystemClass> AVM1Transform::createClass
 (
 	AVM1DeclContext& ctx,
-	const GcPtr<AVM1Object>& superProto
+	const _GC<AVM1Object>& superProto
 )
 {
 	auto _class = ctx.makeNativeClass(ctor, nullptr, superProto);
 	ctx.definePropsOn(_class->proto, protoDecls);
 	return _class;
+}
+
+DisplayObject* AVM1Transform::getClip(AVM1Activation& act) const
+{
+	auto ret = clip->resolveRef(act);
+	if (!ret.hasValue())
+		return nullptr;
+	return &ret->second;
+}
+
+DisplayObject* AVM1Transform::getClip(AVM1Activation& act)
+{
+	auto ret = clip->resolveRef(act);
+	if (!ret.hasValue())
+		return nullptr;
+	return const_cast<DisplayObject*>(&ret->second);
 }
 
 AVM1_FUNCTION_BODY(AVM1Transform, ctor)
@@ -124,13 +140,13 @@ AVM1_FUNCTION_BODY(AVM1Transform, ctor)
 	return _this.constCast() = NEW_GC_PTR(act.getGcCtx(), AVM1Transform
 	(
 		act,
-		args[0].tryAs<AVM1MovieClipRef>(act)
+		args[0].as<AVM1MovieClipRef>()
 	));
 }
 
 TRANSFORM_GETTER_BODY(Matrix)
 {
-	return AVM1Matrix::toValue(act, clip->getMatrix());
+	return AVM1Matrix::toValue(act, _this.getMatrix());
 }
 
 TRANSFORM_SETTER_BODY(Matrix)
@@ -158,8 +174,8 @@ TRANSFORM_SETTER_BODY(Matrix)
 
 	if (isMtx)
 	{
-		clip->setMatrix(AVM1Matrix::objToMatrix(act, obj));
-		clip->transformedByActionScript = true;
+		_this.setMatrix(AVM1Matrix::objToMatrix(act, obj));
+		_this.transformedByActionScript = true;
 	}
 }
 
@@ -171,7 +187,7 @@ TRANSFORM_GETTER_BODY(ConcatenatedMatrix)
 	return AVM1Matrix::fromMATRIX
 	(
 		act,
-		clip->getConcatenatedMatrix(true, false)
+		_this.getConcatenatedMatrix(true, false)
 	);
 }
 
@@ -180,32 +196,32 @@ TRANSFORM_GETTER_BODY(ColorTransform)
 	return NEW_GC_PTR(act.getGcCtx(), AVM1ColorTransform
 	(
 		act,
-		clip->colorTransform
+		_this.getColorTransform()
 	));
 }
 
 TRANSFORM_SETTER_BODY(ColorTransform)
 {
-	auto ct = value.toObject(act)->as<AVM1ColorTransform>(act);
+	auto ct = value.toObject(act)->as<AVM1ColorTransform>();
 	if (!ct.isNull())
 	{
-		clip->colorTransform = *ct;
-		clip->transformedByActionScript = true;
+		_this.colorTransform = *ct;
+		_this.setTransformedByActionScript(true);
 	}
 }
 
 TRANSFORM_GETTER_BODY(ConcatenatedColorTransform)
 {
-	auto ct = clip->colorTransform;	
-	for (auto node = clip->getAVM1Parent(); !node.isNull(); node = node->getParent())
-		ct = node->colorTransform.multiplyTransform(ct);
+	const auto& ct = _this.getColorTransform();
+	for (auto node = _this.getAVM1Parent(); !node.isNull(); node = node->getParent())
+		ct = node->getColorTransform().multiplyTransform(ct);
 
 	return NEW_GC_PTR(act.getGcCtx(), AVM1ColorTransform(act, ct));
 }
 
 TRANSFORM_GETTER_BODY(PixelBounds)
 {
-	auto stageBounds = clip->getStageBounds();
+	auto stageBounds = _this.getStageBounds();
 
 	// NOTE: If the stage bounds are invalid, then `pixelBounds` returns
 	// an all-zero `Rectangle`.

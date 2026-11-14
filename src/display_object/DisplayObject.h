@@ -783,7 +783,11 @@ public:
 	virtual const SWFMovie& getMovie() const = 0;
 
 	Optional<Rect<Twips>> tryGetBounds(const MATRIX& m, bool visibleOnly = false);
-	Rect<Twips> getBounds(const MATRIX& m, bool visibleOnly = false)
+	Rect<Twips> getBounds
+	(
+		const MATRIX& m = MATRIX(),
+		bool visibleOnly = false
+	)
 	{
 		return tryGetBounds(m, visibleOnly).valueOr(Rect<Twips> {});
 	}

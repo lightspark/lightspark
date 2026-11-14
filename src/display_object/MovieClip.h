@@ -138,7 +138,7 @@ public:
 	(
 		SystemState* sys,
 		SWFMovie& _movie,
-		FrameContainer* f = nullptr,
+		FrameContainer* f,
 		DefineSpriteTag* _tag = nullptr,
 		LoaderInfo* _loaderInfo = nullptr,
 		Optional<const tiny_string&> name = {}

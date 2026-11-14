@@ -20,6 +20,7 @@
 #ifndef SCRIPTING_AVM1_ARG_UNPACK_H
 #define SCRIPTING_AVM1_ARG_UNPACK_H 1
 
+#include "backends/request.h"
 #include "gc/ptr.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/toplevel/Number.h"
@@ -108,7 +109,7 @@ public:
 			act,
 			value,
 			isStrict
-		).valueOr(getDefaultValue());
+		).valueOr(getDefaultValue(act));
 	}
 
 	TRY_TO_VALUE_DECL(T);
@@ -135,7 +136,7 @@ public:
 			return NullGc;
 		if (isStrict && value.isPrimitive())
 			return NullGc;
-		return value.toObject(act)->as<T>();
+		return _MNGC(value.toObject(act)->as<T>());
 	}
 
 	GET_DEFAULT_VALUE_DECL(_NGC<T>)
@@ -185,6 +186,9 @@ class AVM1ArgConverter<T, EnableIf
 	!IsSame<T, bool>::value
 >>
 {
+private:
+	template<typename U>
+	using IsSigned = std::is_signed<U>;
 public:
 	TO_VALUE_DECL(T)
 	{
@@ -193,7 +197,7 @@ public:
 			act,
 			value,
 			isStrict
-		).valueOr(getDefaultValue());
+		).valueOr(getDefaultValue(act));
 	}
 
 	#define VALUE_DEF_COND(cond, conv) \
@@ -212,8 +216,8 @@ public:
 		VALUE_DEF_COND(IsSame<IDENTITY(U, type)>::value, conv)
 
 	VALUE_DEF_COND(IsFloat<U>::value, toNumber);
-	VALUE_DEF_COND(!std::is_signed<U>::value, toUInt32);
-	VALUE_DEF_COND(std::is_signed<U>::value, toInt32);
+	VALUE_DEF_COND(IsInt<U>::value && !IsSigned<U>::value, toUInt32);
+	VALUE_DEF_COND(IsInt<U>::value && IsSigned<U>::value, toInt32);
 	VALUE_DEF(uint16_t, toUInt16);
 	VALUE_DEF(int16_t, toInt16);
 	VALUE_DEF(uint8_t, toUInt8);
@@ -248,6 +252,20 @@ GET_DEFAULT_VALUE_BODY(tiny_string)
 	return AVM1Value::undefinedVal.toString(act);
 }
 
+TRY_TO_VALUE_BODY(RequestMethod)
+{
+	if (isStrict && !value.is<tiny_string>())
+		return {};
+
+	// NOTE: Methods seem to be case insensitive.
+	auto str = value.toString(act);
+	if (str.caselessEquals("get"))
+		return RequestMethod::Get;
+	else if (str.caselessEquals("post"))
+		return RequestMethod::Post;
+	return {};
+}
+
 #undef IDENTITY
 #undef TO_VALUE_ARGS
 #undef GET_DEFAULT_VALUE_ARGS
@@ -278,8 +296,14 @@ class AVM1ArgUnpacker
 private:
 	template<typename T>
 	using ArgConv = AVM1ArgConverter<T>;
+	template<typename T>
+	using ValueType = typename T::ValueType;
 	template<typename T, typename F, typename F2 = F>
-	using IsUnpackFunc = Neg<Disj<IsSame<F, T>, IsSame<F2, T>>>;
+	using IsUnpackFunc = Neg<Disj
+	<
+		std::is_convertible<F, T>,
+		std::is_convertible<F2, T>
+	>>;
 
 	AVM1Activation& act;
 	Span<const AVM1Value> args;
@@ -306,6 +330,12 @@ public:
 		if (i >= args.getSize())
 			return {};
 		return makeOptionalRef(args[i]);
+	}
+
+	Optional<const AVM1Value&> tryPeek() const { return (*this)[pos]; }
+	AVM1Value peek() const
+	{
+		return tryPeek().valueOr(AVM1Value::undefinedVal);
 	}
 
 	AVM1ArgUnpacker& withStrict()
@@ -573,12 +603,12 @@ public:
 		});
 	}
 
-	template<typename T = AVM1Value, EnableIf
+	template<typename T = AVM1Value, typename U, EnableIf<Conj
 	<
-		!IsOptional<T>::value,
-		bool
-	> = false>
-	AVM1ArgUnpacker& operator()(T& value, const T& defaultVal)
+		Neg<IsOptional<T>>,
+		Neg<IsUnpackFunc<T, U>>
+	>::value, bool> = false>
+	AVM1ArgUnpacker& operator()(T& value, const U& defaultVal)
 	{
 		value = unpack<T>(defaultVal);
 		return *this;
@@ -596,9 +626,9 @@ public:
 	}
 
 	template<typename T, EnableIf<IsOptional<T>::value, bool> = false>
-	T unpack() { return tryUnpack<T::ValueType>(); }
+	T unpack() { return tryUnpack<ValueType<T>>(); }
 	template<typename T, EnableIf<IsOptional<T>::value, bool> = false>
-	T unpackAt(size_t i) { return tryUnpackAt<T::ValueType>(i); }
+	T unpackAt(size_t i) { return tryUnpackAt<ValueType<T>>(i); }
 
 	template<typename T = AVM1Value, typename F, EnableIf<Conj
 	<
@@ -607,7 +637,7 @@ public:
 	>::value, bool> = false>
 	T unpackIf(F&& func)
 	{
-		return tryUnpackIf<T::ValueType>(func);
+		return tryUnpackIf<ValueType<T>>(func);
 	}
 
 	template<typename T = AVM1Value, typename F, EnableIf<Conj
@@ -617,7 +647,7 @@ public:
 	>::value, bool> = false>
 	T unpackAtIf(size_t i, F&& func)
 	{
-		return tryUnpackAtIf<T::ValueType>(i, func);
+		return tryUnpackAtIf<ValueType<T>>(i, func);
 	}
 
 	template<typename T, EnableIf<IsOptional<T>::value, bool> = false>
@@ -633,7 +663,7 @@ public:
 	template<typename T, EnableIf<IsOptional<T>::value, bool> = false>
 	AVM1ArgUnpacker& operator()(T& value)
 	{
-		value = tryUnpack<T::ValueType>();
+		value = tryUnpack<ValueType<T>>();
 		return *this;
 	}
 };

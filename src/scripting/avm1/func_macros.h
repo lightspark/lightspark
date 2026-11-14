@@ -186,16 +186,16 @@
 #define AVM1_FUNCTION_REF_TYPE_PROTO(type, name, ...) \
 	AVM1_FUNCTION_T_PROTO(type, name, *, ##__VA_ARGS__)
 #define AVM1_GETTER_REF_TYPE_PROTO(type, name, funcName, ...) \
-	AVM1_GETTER_T_PROTO(type, name, *, ##__VA_ARGS__)
+	AVM1_GETTER_T_PROTO(type, name, funcName, *, ##__VA_ARGS__)
 #define AVM1_PROPERTY_REF_TYPE_PROTO(type, name, funcName, ...) \
-	AVM1_PROPERTY_T_PROTO(type, name, *, ##__VA_ARGS__)
+	AVM1_PROPERTY_T_PROTO(type, name, funcName, *, ##__VA_ARGS__)
 
 #define AVM1_FUNCTION_TYPE_PROTO(type, name, ...) \
 	AVM1_FUNCTION_T_PROTO(type, name, _MGC, ##__VA_ARGS__)
 #define AVM1_GETTER_TYPE_PROTO(type, name, funcName, ...) \
-	AVM1_GETTER_T_PROTO(type, name, _MGC, ##__VA_ARGS__)
+	AVM1_GETTER_T_PROTO(type, name, funcName, _MGC, ##__VA_ARGS__)
 #define AVM1_PROPERTY_TYPE_PROTO(type, name, funcName, ...) \
-	AVM1_PROPERTY_T_PROTO(type, name, _MGC, ##__VA_ARGS__)
+	AVM1_PROPERTY_T_PROTO(type, name, funcName, _MGC, ##__VA_ARGS__)
 
 #define AVM1_FUNCTION_PROTO(name, ...) \
 	AVM1Decl(#name, o(name), ##__VA_ARGS__)

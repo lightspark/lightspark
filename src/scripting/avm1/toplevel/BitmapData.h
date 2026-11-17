@@ -23,6 +23,7 @@
 #include "gc/ptr.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/object.h"
+#include "smartrefs.h"
 
 // Based on Ruffle's `avm1::globals::bitmap_data` crate.
 
@@ -53,19 +54,17 @@ class Optional;
 class AVM1BitmapData : public AVM1Object
 {
 private:
-	GcPtr<BitmapData> data;
+	_R<BitmapData> data;
 public:
 	AVM1BitmapData
 	(
 		GcContext& ctx,
-		const Optional<AVM1Value>& proto
-		const GcPtr<BitmapData>& _data
-	) : AVM1Object(ctx, proto), data(_data) {}
+		const Optional<AVM1Value>& proto,
+		const _R<BitmapData>& _data
+	);
 
-	GcPtr<BitmapData>& getData() { return data; }
-	const GcPtr<BitmapData>& getData() const { return data; }
-	NullableGcPtr<BitmapContainer>& getContainer();
-	const NullableGcPtr<BitmapContainer>& getContainer() const;
+	_R<BitmapData> getData() const;
+	_NR<BitmapContainer> getContainer() const;
 	bool isDisposed() const;
 
 	static GcPtr<AVM1SystemClass> createClass

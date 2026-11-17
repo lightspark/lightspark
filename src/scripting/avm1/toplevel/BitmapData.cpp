@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -42,12 +42,21 @@ using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::bitmap_data` crate.
 
-NullableGcPtr<BitmapContainer>& AVM1BitmapData::getContainer()
+AVM1BitmapData::AVM1BitmapData
+(
+	GcContext& ctx,
+	const Optional<AVM1Value>& proto,
+	const _R<BitmapData>& _data
+) : AVM1Object(ctx, proto), data(_data)
 {
-	return data->getContainer();
 }
 
-const NullableGcPtr<BitmapContainer>& AVM1BitmapData::getContainer() const
+_R<BitmapData> AVM1BitmapData::getData() const
+{
+	return data;
+}
+
+_NR<BitmapContainer> AVM1BitmapData::getContainer() const
 {
 	return data->getContainer();
 }
@@ -59,13 +68,13 @@ bool AVM1BitmapData::isDisposed() const
 
 #define BITMAP_DATA_GETTER(func) BITMAP_DATA_FUNC(get##func)
 
-#define BITMAP_DATA_FUNC(func) [](AVM1_FUNCTION_ARGS) \
+#define BITMAP_DATA_FUNC(func) CONSTEXPR_LAMBDA((AVM1_FUNCTION_ARGS) \
 { \
 	auto bitmapData = _this->as<AVM1BitmapData>(); \
 	if (bitmapData.isNull() || bitmapData->isDisposed()) \
-		return -1.0; \
-	return func(act, bitmapData, args); \
-}
+		return AVM1Value(-1.0); \
+	return o(func)(act, bitmapData, args); \
+})
 
 #define BITMAP_DATA_GETTER_PROTO(name, funcName, ...) \
 	AVM1Decl(#name, BITMAP_DATA_GETTER(funcName), ##__VA_ARGS__)
@@ -73,7 +82,7 @@ bool AVM1BitmapData::isDisposed() const
 #define BITMAP_DATA_FUNCTION_PROTO(name, ...) \
 	AVM1Decl(#name, BITMAP_DATA_FUNC(name), ##__VA_ARGS__)
 
-using AVM1BitmapData;
+#define o(func) AVM1BitmapData::func
 
 static constexpr auto protoDecls =
 {
@@ -112,6 +121,7 @@ static constexpr auto objDecls =
 	AVM1_FUNCTION_PROTO(loadBitmap);
 };
 
+#undef o
 #undef BITMAP_DATA_GETTER
 #undef BITMAP_DATA_FUNC
 #undef BITMAP_DATA_GETTER_PROTO

@@ -33,7 +33,9 @@ Bitmap::Bitmap
 (
 	SystemState* sys,
 	SWFMovie& _movie,
-	BitmapData& data,
+	_R<BitmapData> data,
+	const PixelSnapping& snapping,
+	bool _smoothing,
 	Optional<const tiny_string&> name,
 	bool startUpload,
 ) : DisplayObject(Type::Bitmap, sys, name), TokenContainer
@@ -44,12 +46,12 @@ Bitmap::Bitmap
 ),
 movie(_movie),
 size(data.getSize())
-fillStype(0xff),
+fillStyle(0xff),
 bitmapContainer(data.getContainer()),
 usedInRenderCall(ATOMIC_FLAG_INIT),
-bitmapData(&data),
-smoothing(false),
-pixelSnapping(PixelSnapping::Auto)
+bitmapData(data),
+smoothing(_smoothing),
+pixelSnapping(snapping)
 {
 	data.addUser(this, startUpload);
 	setSize(data.getSize());
@@ -70,7 +72,7 @@ Bitmap::Bitmap
 	1
 ),
 movie(_movie),
-fillStype(0xff),
+fillStyle(0xff),
 usedInRenderCall(ATOMIC_FLAG_INIT),
 bitmapData(_MR(new BitmapData())),
 smoothing(false),
@@ -122,7 +124,7 @@ Bitmap::Bitmap
 	1
 ),
 movie(_movie),
-fillStype(0xff),
+fillStyle(0xff),
 bitmapContainer(nullptr),
 usedInRenderCall(ATOMIC_FLAG_INIT),
 bitmapData(nullptr),

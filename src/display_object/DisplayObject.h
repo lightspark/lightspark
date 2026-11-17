@@ -398,6 +398,10 @@ protected:
 	bool skipRender() const;
 
 	bool defaultRender(RenderContext& ctxt);
+	void setScrollRect(Optional<const Rect<Twips>&> rect)
+	{
+		scrollRect = rect;
+	}
 public:
 	DisplayObject
 	(

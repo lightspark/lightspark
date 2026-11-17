@@ -78,8 +78,10 @@ public:
 		SystemState* sys,
 		SWFMovie& _movie,
 		_R<BitmapData> data,
+		const PixelSnapping& snapping = PixelSnapping::Auto,
+		bool _smoothing = false,
 		Optional<const tiny_string&> name = {},
-		bool startUpload = true,
+		bool startUpload = true
 	);
 
 	Bitmap
@@ -128,7 +130,7 @@ public:
 	void setBitmapData(_NR<BitmapData> data);
 	bool getSmoothing() const { return smoothing; }
 	void setSmoothing(bool _smoothing);
-	const PixelSnapping getPixelSnapping() const { return pixelSnapping; }
+	const PixelSnapping& getPixelSnapping() const { return pixelSnapping; }
 	void setPixelSnapping(const PixelSnapping& snapping)
 	{
 		pixelSnapping = snapping;
@@ -139,7 +141,7 @@ public:
 	void resetRenderCall()
 	{
 		usedInRenderCall.clear();
-		scrollRect.reset();
+		setScrollRect({});
 	}
 };
 

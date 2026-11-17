@@ -20,6 +20,7 @@
 #ifndef SCRIPTING_AVM1_TOPLEVEL_TEXTFIELD_H
 #define SCRIPTING_AVM1_TOPLEVEL_TEXTFIELD_H 1
 
+#include "display_object/TextField.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/display_object.h"
 
@@ -36,10 +37,14 @@ class AVM1Value;
 class GcContext;
 class TextField;
 
-class AVM1TextField : public AVM1DisplayObject
+class AVM1TextField : public TextField, public AVM1DisplayObject
 {
 public:
-	AVM1TextField(AVM1Activation& act, const GcPtr<TextField>& textField);
+	// NOTE: This is needed to prevent a warning about it being hidden
+	// by `TextField`'s native `length` getter.
+	using AVM1DisplayObject::getLength;
+
+	AVM1TextField(AVM1Activation& act, SWFMovie& _movie);
 	static GcPtr<AVM1SystemClass> createClass
 	(
 		AVM1DeclContext& ctx,

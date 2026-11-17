@@ -279,14 +279,14 @@ public:
 		@pre lock on the object should be acquired and object should be ready
 		@return the frame width
 	*/
-	uint32_t getVideoWidth() const { return getFrameSize().x; }
+	uint32_t getVideoWidth() const { return getVideoSize().x; }
 	/**
 		Get the frame height
 
 		@pre lock on the object should be acquired and object should be ready
 		@return the frame height
 	*/
-	uint32_t getVideoHeight() const { return getFrameSize().y; }
+	uint32_t getVideoHeight() const { return getVideoSize().y; }
 	/**
 		Get the frame rate
 

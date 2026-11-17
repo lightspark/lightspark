@@ -320,6 +320,31 @@ template<typename T>
 class Optional : public OptionalStorage<T>
 {
 	using Base = OptionalStorage<T>;
+
+	#define NO_OPT_LHS(trait, type) \
+	Neg<trait<type, Optional<U>&>>, \
+	Neg<trait<type, Optional<U>&&>>, \
+	Neg<trait<type, const Optional<U>&>>, \
+	Neg<trait<type, const Optional<U>&&>>
+
+	#define NO_OPT_RHS(trait, type) \
+	Neg<trait<Optional<U>&, type>>, \
+	Neg<trait<Optional<U>&&, type>>, \
+	Neg<trait<const Optional<U>&, type>>, \
+	Neg<trait<const Optional<U>&&, type>>
+
+	template<typename U>
+	using CanAssign = Conj
+	<
+		HasCtor<T, const RemoveCVRef<U>&>,
+		HasAssign<T&, const RemoveCVRef<U>&>,
+		NO_OPT_LHS(HasCtor, T),
+		NO_OPT_RHS(std::is_convertible, T),
+		NO_OPT_LHS(HasAssign, T&)
+	>;
+
+	#undef NO_OPT_RHS
+	#undef NO_OPT_LHS
 public:
 	using typename Base::ValueType;
 	using Base::constructValue;
@@ -406,6 +431,20 @@ public:
 			clear();
 		else
 			constructValue(std::move(other.getValue()));
+		return *this;
+	}
+
+	template<typename U, EnableIf<CanAssign<U>::value, bool> = false>
+	Optional& operator=(const Optional<U>& other)
+	{
+		if (!hasValue() && !other.hasValue())
+			return *this;
+		if (hasValue() == other.hasValue())
+			getValue() = other.getValue();
+		else if (hasValue())
+			clear();
+		else
+			constructValue(other.getValue());
 		return *this;
 	}
 

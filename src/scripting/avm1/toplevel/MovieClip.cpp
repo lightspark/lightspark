@@ -37,8 +37,10 @@
 #include "scripting/avm1/toplevel/Matrix.h"
 #include "scripting/avm1/toplevel/MovieClip.h"
 #include "scripting/avm1/toplevel/NetStream.h"
+#include "scripting/avm1/toplevel/TextField.h"
 #include "scripting/avm1/toplevel/Transform.h"
 #include "swf.h"
+#include "swf_movie.h"
 #include "tiny_string.h"
 #include "utils/array.h"
 #include "utils/optional.h"
@@ -77,32 +79,39 @@ static constexpr AVM1PropFlags allowSWFVersion()
 	}
 }
 
-static constexpr AVM1PropFlags protoFlags(bool dontDelete = true)
-{
-	if (!dontDelete)
-		return AVM1PropFlags::DontEnum;
-	return AVM1PropFlags::DontEnum | AVM1PropFlags::DontDelete;
-}
-
-template<typename T, EnableIf<!IsSame<T, bool> = false>
-static constexpr AVM1PropFlags protoFlags
+template<bool dontDelete = true>
+constexpr auto protoFlags =
 (
-	T swfVersion,
-	bool dontDelete = true
-)
-{
-	return protoFlags(dontDelete) | allowSWFVersion<swfVersion>();
-}
+	AVM1PropFlags::DontEnum |
+	AVM1PropFlags::DontDelete
+);
 
-#define MOVIECLIP_FUNC_PROTO(name, ...) \
-	AVM1_FUNCTION_REF_TYPE_PROTO(MovieClip, name, protoFlags(__VA_ARGS__))
+template<>
+constexpr auto protoFlags<false> = AVM1PropFlags::DontEnum;
+
+template<size_t swfVersion = 0, bool dontDelete = true>
+constexpr auto protoFlagsVer =
+(
+	protoFlags<dontDelete> |
+	allowSWFVersion<swfVersion>()
+);
+
+template<bool dontDelete>
+constexpr auto protoFlagsVer<0, dontDelete> = protoFlags<dontDelete>;
+
+#define MOVIECLIP_FUNC_PROTO(name, ...) AVM1_FUNCTION_REF_TYPE_PROTO \
+( \
+	MovieClip, \
+	name, \
+	protoFlagsVer<__VA_ARGS__> \
+)
 
 #define MOVIECLIP_PROP_PROTO(name, funcName, ...) AVM1_PROPERTY_REF_TYPE_PROTO \
 ( \
 	MovieClip, \
 	name, \
 	funcName, \
-	protoFlags(__VA_ARGS__) \
+	protoFlagsVer<__VA_ARGS__> \
 )
 
 #define o(func) AVM1MovieClip::func
@@ -144,7 +153,7 @@ static constexpr auto protoDecls =
 	MOVIECLIP_FUNC_PROTO(nextFrame),
 	MOVIECLIP_FUNC_PROTO(play),
 	MOVIECLIP_FUNC_PROTO(prevFrame),
-	AVM1_FUNCTION_PROTO(removeMovieClip, protoFlags()),
+	AVM1_FUNCTION_PROTO(removeMovieClip, protoFlags<>),
 	MOVIECLIP_FUNC_PROTO(setMask, 6),
 	MOVIECLIP_FUNC_PROTO(startDrag),
 	MOVIECLIP_FUNC_PROTO(stop),
@@ -161,7 +170,7 @@ static constexpr auto protoDecls =
 	MOVIECLIP_PROP_PROTO(scrollRect, ScrollRect, 8),
 	MOVIECLIP_PROP_PROTO(scale9Grid, Scale9Grid, 8),
 	MOVIECLIP_PROP_PROTO(transform, Transform, 8),
-	AVM1Decl("useHandCursor", true, protoFlags(false)),
+	AVM1Decl("useHandCursor", true, protoFlags<false>),
 	// NOTE: `focusEnabled` isn't a builtin property of `MovieClip`.
 	// NOTE: `tabEnabled` isn't a builtin property of `MovieClip`.
 	// NOTE: `tabIndex` is defined in `AVM1DisplayObject`.
@@ -185,26 +194,30 @@ GcPtr<AVM1SystemClass> AVM1MovieClip::createClass
 	return _class;
 }
 
-AVM1Value AVM1MovieClip::makeRect(AVM1Activation& act, const RectF& rect)
+AVM1Value AVM1MovieClip::makeRect
+(
+	AVM1Activation& act,
+	const RectTwips& rect
+)
 {
 	auto proto = act.getPrototypes().rectangle->ctor;
 	return proto->construct(act,
 	{
 		// `x`.
-		rect.min.x,
+		rect.min.x.toPx(),
 		// `y`.
-		rect.min.y,
+		rect.min.y.toPx(),
 		// `width`.
-		rect.max.x,
+		rect.max.x.toPx(),
 		// `height`.
-		rect.max.y
+		rect.max.y.toPx()
 	});
 }
 
-Optional<RectF> AVM1MovieClip::objectToRect
+Optional<RectTwips> AVM1MovieClip::objectToRect
 (
 	AVM1Activation& act,
-	const GcPtr<AVM1Object>& obj
+	const _GC<AVM1Object>& obj
 )
 {
 	static constexpr auto names = makeArray
@@ -215,7 +228,7 @@ Optional<RectF> AVM1MovieClip::objectToRect
 		"height"
 	);
 
-	number_t values[4] = { 0.0 };
+	int32_t values[4] = { 0 };
 	for (size_t i = 0; i < names.size(); ++i)
 	{
 		auto val = obj->getLocalProp(act, names[i], false);
@@ -224,13 +237,17 @@ Optional<RectF> AVM1MovieClip::objectToRect
 		values[i] = val->toInt32(act);
 	}
 
-	return RectF
-	{
-		// `x`, `y`.
-		Vector2f(values[0], values[1]),
-		// `width`, `height`.
-		Vector2f(values[2], values[3])
-	};
+	return RectTwips
+	(
+		// `x`.
+		Twips::fromPx(values[0]),
+		// `y`.
+		Twips::fromPx(values[1]),
+		// `width`.
+		Twips::fromPx(values[2]),
+		// `height`.
+		Twips::fromPx(values[3])
+	);
 }
 
 AVM1_MOVIECLIP_GETTER_BODY(ScrollRect)
@@ -246,35 +263,40 @@ AVM1_MOVIECLIP_GETTER_BODY(ScrollRect)
 
 AVM1_MOVIECLIP_SETTER_BODY(ScrollRect)
 {
-	if (!value.is<AVM1Object>())
+	auto obj = value.as<AVM1Object>();
+	if (obj.isNull())
 	{
-		_this.setNextScrollRect({});
+		_this.setHasScrollRect(false);
 		return;
 	}
 
-	_this.setNextScrollRect(objectToRect(act, value.toObject(act)));
+	auto rect = objectToRect(act, obj);
+	if (!rect.hasValue())
+	{
+		_this.setHasScrollRect(false);
+		return;
+	}
+
+	_this.setHasScrollRect(true);
+	_this.setNextScrollRect(*rect);
 }
 
 AVM1_MOVIECLIP_GETTER_BODY(Scale9Grid)
 {
 	const auto& undefVal = AVM1Value::undefinedVal;
-	auto scalingGrid = _this.getScalingGrid();
-
-	return scalingGrid.transformOr(undefVal, [&](const auto& rect)
-	{
-		return makeRect(act, rect);
-	});
+	const auto& rect = _this.getScalingGrid();
+	return rect.isValid() ? makeRect(act, rect) : undefVal;
 }
 
 AVM1_MOVIECLIP_SETTER_BODY(Scale9Grid)
 {
-	if (!value.is<AVM1Object>())
-	{
-		_this.setScalingGrid({});
-		return;
-	}
-
-	_this.setScalingGrid(objectToRect(act, value.toObject(act)));
+	auto obj = value.as<AVM1Object>();
+	_this.setScalingGrid
+	(
+		!obj.isNull() ?
+		*objectToRect(act, obj) :
+		RectTwips()
+	);
 }
 
 AVM1_MOVIECLIP_FUNC_BODY(hitTest)
@@ -288,14 +310,15 @@ AVM1_MOVIECLIP_FUNC_BODY(hitTest)
 		return other != nullptr && _this.hitTestObject(*other);
 	}
 
-	// TODO: Use twips instead of float.
-	Vector2f point;
+	number_t x;
+	number_t y;
 	bool shapeFlag;
-	AVM1_ARG_CHECK_THROW(AVM1_ARG_UNPACK(point)(shapeFlag, false));
+	AVM1_ARG_CHECK_THROW(AVM1_ARG_UNPACK(x)(y)(shapeFlag, false));
 
-	if (!std::isfinite(point.x) || !std::isfinite(point.y))
+	if (!std::isfinite(x) || !std::isfinite(y))
 		return false;
 
+	Vector2Twips point(x, y);
 	// NOTE: The AS1/2 docs say that the point is in "Stage coordinates",
 	// but is actually in root coordinates. The root can be moved with
 	// `_root._x`, etc. Meaning we have to transform from root space, to
@@ -307,13 +330,13 @@ AVM1_MOVIECLIP_FUNC_BODY(hitTest)
 	);
 
 	if (!shapeFlag)
-		return _this.hitTestBounds(globalPoint, point);
+		return _this.hitTestBounds(globalPoint);
 
 	return _this.hitTestShape
 	(
 		globalPoint,
 		point,
-		HitTestOptions::SkipMasks
+		HitTestFlags::AVMHitTest
 	);
 }
 
@@ -321,27 +344,27 @@ AVM1_MOVIECLIP_FUNC_BODY(attachBitmap)
 {
 	_NGC<AVM1BitmapData> data;
 	int32_t depth;
-	bool pixelSnapping;
+	PixelSnapping pixelSnapping;
 	bool smoothing;
 
 	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(data)(depth)
 	(
 		pixelSnapping,
-		false
+		PixelSnapping::Auto
 	)(smoothing, false));
 
 	depth += AVM1depthOffset;
-	auto bitmap = NEW_GC_PTR(act.getGcCtx(), AVM1Bitmap
+	auto bitmap = new Bitmap
 	(
-		act.getGcCtx(),
-		data,
+		_this.getSys(),
+		_this.getMovie(),
+		data->getData(),
 		pixelSnapping,
-		smoothing,
-		_this.getMovie()
-	));
+		smoothing
+	);
 
-	_this.replaceChildAt(depth, data);
-	data->afterCreation(NullGc, ObjectCreator::AVM1, true);
+	_this.replaceChildAt(depth, *bitmap);
+	bitmap->afterCreation(NullGc, VMCreator::AVM1, true);
 	return AVM1Value::undefinedVal;
 }
 
@@ -420,8 +443,10 @@ AVM1_MOVIECLIP_FUNC_BODY(lineStyle)
 	style.Width = dclamp(width, 0, 255);
 	style.Color = color;
 	style.PixelHintingFlag = pixelHinting;
-	std::tie(style.NoHScaleFlag, style.NoVScaleFlag) = scaleMode;
-	style.StartCapStyle = scaleMode;
+
+	style.NoHScaleFlag = scaleMode.first;
+	style.NoVScaleFlag = scaleMode.second;
+	style.StartCapStyle = capStyle;
 	style.JointStyle = joinStyle;
 
 	graphics->setLineStyle(style);
@@ -753,12 +778,7 @@ AVM1_MOVIECLIP_FUNC_BODY(attachMovie)
 	if (depth < 0 || depth > int32_t(AVM1maxDepth))
 		return AVM1Value::undefinedVal;
 
-	auto newClip = _this.getMovie().createClipByExportName
-	(
-		act,
-		exportName
-	);
-
+	auto newClip = _this.getMovie().createClipByExportName(exportName);
 	if (newClip == nullptr)
 	{
 		LOG
@@ -769,12 +789,12 @@ AVM1_MOVIECLIP_FUNC_BODY(attachMovie)
 		return AVM1Value::undefinedVal;
 	}
 
-	newClip->setPlacedByAVM1(true);
+	newClip->setPlacedByActionScript(true);
 
 	// Set the name, and attach the new clip to the parent.
 	newClip->setName(newInstanceName);
 	_this.replaceChildAt(depth, newClip);
-	newClip->afterCreation(initObjVal, ObjectCreator::AVM1, true);
+	newClip->afterCreation(initObjVal, VMCreator::AVM1, true);
 	return newClip->toAVM1ValueOrUndef();
 }
 
@@ -887,7 +907,7 @@ MovieClip* AVM1MovieClip::cloneSprite
 	AVM1Activation& act,
 	MovieClip& clip,
 	const tiny_string& target,
-	uint16_t depth,
+	ssize_t depth,
 	const _NGC<AVM1Object>& initObj
 )
 {
@@ -900,21 +920,22 @@ MovieClip* AVM1MovieClip::cloneSprite
 
 	// TODO: What's the derivation of this value? It shows up a few times
 	// in the AVM... `2^31 - 16777220`.
-	if (depth < 0 || depth > AVM1maxDepth)
+	if (depth < 0 || depth > ssize_t(AVM1maxDepth))
 		return nullptr;
 
 	auto& movie = parent->getMovie();
+	const auto& tagID = clip.getTagID();
 	auto newClip =
 	(
-		clip.getTagID() != UINT32_MAX ?
+		tagID != UINT32_MAX ?
 		// A `MovieClip` from an SWF; create a new copy of it.
-		movie.createClipById(act, clip.getTagID()) :
+		movie.createInstanceById(tagID)->as<MovieClip>() :
 		// A dynamically created `MovieClip`; create a new, empty
 		// `MovieClip`.
 		GC_NEW(act.getGcCtx()) AVM1MovieClip(act, movie)
 	);
 
-	newClip->setPlacedByAVM1(true);
+	newClip->setPlacedByActionScript(true);
 
 	// Set the name, and attach the new clip to the parent.
 	newClip->setName(target);
@@ -932,7 +953,7 @@ MovieClip* AVM1MovieClip::cloneSprite
 	// TODO: Are there any other properties that should be copied?
 	// Certainly not `Object` properties.
 
-	newClip->afterCreation(initObj, ObjectCreator::AVM1, true);
+	newClip->afterCreation(initObj, VMCreator::AVM1, true);
 	return newClip;
 }
 
@@ -978,7 +999,13 @@ AVM1_MOVIECLIP_FUNC_BODY(getNextHighestDepth)
 	if (act.getSwfVersion() < 7)
 		return AVM1Value::undefinedVal;
 
-	auto depth = _this.getHighestDepth() - AVM1depthOffset - 1;
+	auto maxDepth = [&]
+	{
+		auto ret = _this.getMaxChildDepth();
+		return ret != UINT32_MAX ? ret : 0;
+	}();
+
+	auto depth = maxDepth - AVM1depthOffset - 1;
 	return number_t(imax(depth, 0));
 }
 
@@ -1212,7 +1239,7 @@ AVM1_MOVIECLIP_FUNC_BODY(swapDepths)
 	if (!depth.hasValue())
 		return AVM1Value::undefinedVal;
 
-	if (*depth < 0 || *depth > AVM1maxDepth)
+	if (*depth < 0 || *depth > int32_t(AVM1maxDepth))
 	{
 		// The depth is out of range, do nothing.
 		return AVM1Value::undefinedVal;

@@ -73,12 +73,16 @@ public:
 		const GcPtr<AVM1Object>& superProto
 	);
 
-	// TODO: Use twips instead of float.
-	static AVM1Value makeRect(AVM1Activation& act, const RectF& rect);
-	static Optional<RectF> objectToRect
+	static AVM1Value makeRect
 	(
 		AVM1Activation& act,
-		const GcPtr<AVM1Object>& obj
+		const RectTwips& rect
+	);
+
+	static Optional<RectTwips> objectToRect
+	(
+		AVM1Activation& act,
+		const _GC<AVM1Object>& obj
 	);
 	
 	AVM1_MOVIECLIP_PROP_DECL(ScrollRect);
@@ -105,7 +109,7 @@ public:
 		AVM1Activation& act,
 		MovieClip& clip,
 		const tiny_string& target,
-		uint16_t depth,
+		ssize_t depth,
 		const _NGC<AVM1Object>& initObj
 	);
 

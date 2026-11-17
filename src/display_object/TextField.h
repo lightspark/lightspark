@@ -214,6 +214,8 @@ public:
 	void refreshSurfaceState() override;
 	void setupOriginalPosition();
 
+	const SWFMovie& getMovie() const override { return movie; }
+	SWFMovie& getMovie() override { return movie; }
 	InteractiveObject* AVM1getMouseTarget
 	(
 		const Vector2Twips& globalPoint,

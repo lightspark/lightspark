@@ -221,6 +221,7 @@ public:
 	DisplayObject* getRoot() { return tryGetChildAt(0); }
 	MovieClip* getRootClip();
 	const SWFMovie& getMovie() const override { return movie; }
+	SWFMovie& getMovie() override { return movie; }
 	LoaderInfo* getLoaderInfo() const override { return loaderInfo; }
 	void setLoaderInfo(LoaderInfo* info) { loaderInfo = info; }
 	GcContext& getGcCtx() { return gcCtx; }

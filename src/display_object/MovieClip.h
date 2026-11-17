@@ -357,6 +357,7 @@ public:
 	size_t getTagSize() const;
 	LoaderInfo* getLoaderInfo() const override { return loaderInfo; }
 	const SWFMovie& getMovie() const override { return movie; }
+	SWFMovie& getMovie() override { return movie; }
 	bool hitTestShape
 	(
 		const Vector2Twips& globalPoint,

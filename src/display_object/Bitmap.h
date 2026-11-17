@@ -102,6 +102,8 @@ public:
 
 	void refreshSurfaceState() override;
 	Optional<Rect<Twips>> tryBoundsRect(bool visibleOnly) const override;
+	const SWFMovie& getMovie() const override { return movie; }
+	SWFMovie& getMovie() override { return movie; }
 	bool hitTestShape
 	(
 		const Vector2Twips& globalPoint,

@@ -136,6 +136,7 @@ public:
 
 	uint32_t getTagID() const override;
 	const SWFMovie& getMovie() const override { return movie; }
+	SWFMovie& getMovie() override { return movie; }
 	const State& getState() const { return state; }
 	void setState(const State& _state);
 	bool getBoolProp(const tiny_string& name, bool _default) const;

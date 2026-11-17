@@ -785,6 +785,7 @@ public:
 	virtual uint32_t getTagID() const { return UINT32_MAX; }
 	virtual LoaderInfo* getLoaderInfo() const { return nullptr; }
 	virtual const SWFMovie& getMovie() const = 0;
+	virtual SWFMovie& getMovie() = 0;
 
 	Optional<Rect<Twips>> tryGetBounds(const MATRIX& m, bool visibleOnly = false);
 	Rect<Twips> getBounds

@@ -66,13 +66,13 @@ private:
 	public:
 		HtmlTextParser
 		(
-			uint32_t _swfversion,
+			uint32_t _swfVersion,
 			bool _condenseWhite,
 			bool _multiline
 		) :
 		textData(nullptr),
 		prevDepth(-1),
-		swfversion(_swfversion),
+		swfVersion(_swfVersion),
 		condenseWhite(_condenseWhite),
 		multiline(_multiline) {}
 
@@ -336,7 +336,7 @@ public:
 	const RGB& getBorderColor() const { return borderColor; }
 	void setBorderColor(const RGB& color) { borderColor = color; }
 	size_t getCaretIndex() const { return caretIndex; }
-	bool getCondenseWhite const { return condenseWhite; }
+	bool getCondenseWhite() const { return condenseWhite; }
 	void setCondenseWhite(bool flag) { condenseWhite = flag; }
 	size_t getMaxChars() const { return maxChars; }
 	void setMaxChars(size_t _maxChars) { maxChars = _maxChars; }
@@ -364,7 +364,7 @@ public:
 	const EDIT_TYPE& getEditType() const { return editType; }
 	void setEditType(const EDIT_TYPE& _type) { editType = _type; }
 	void setThickness(number_t val) { thickness = val; }
-	bool getUseRichTextClipboard() const { useRichTextClipboard; }
+	bool getUseRichTextClipboard() const { return useRichTextClipboard; }
 	void setUseRichTextClipboard(bool flag)
 	{
 		useRichTextClipboard = flag;
@@ -373,7 +373,7 @@ public:
 	bool getEmbedFonts() const { return useOutlines; }
 	void setEmbedFonts(bool flag) { useOutlines = flag; }
 
-	std::string toDebugString() const override;
+	tiny_string toDebugString() const override;
 };
 
 }

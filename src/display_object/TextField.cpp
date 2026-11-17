@@ -1298,19 +1298,14 @@ void TextField::setHtmlText(const tiny_string& html)
 	}
 }
 
-std::string TextField::toDebugString() const
+tiny_string TextField::toDebugString() const
 {
 	std::stringstream s;
-	return
-	(
-		s << InteractiveObject::toDebugString() <<
-		'"' << getText(0) << "\";" <<
-		'(' << getLineCount() << ") " <<
-		textSize.x << 'x' << textSize.y << ' ' <<
-		autoSizePos << ' ' <<
-		autoSize << '/' << align << ' ' <<
-		fontName
-	).str();
+	return s << InteractiveObject::toDebugString() <<
+	'"' << getText(0) << "\";" << '(' << getLineCount() << ") " <<
+	textSize.x << 'x' << textSize.y << ' ' << autoSizePos << ' ' <<
+	autoSize << '/' << align << ' ' << fontName;
+	.str();
 }
 
 void TextField::updateText(const tiny_string& newText)

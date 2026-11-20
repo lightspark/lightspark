@@ -78,6 +78,11 @@ transparent(other.transparent)
 {
 }
 
+_NR<BitmapContainer> BitmapData::getBitmapContainer() const
+{
+	return pixels;
+}
+
 Bitmap* BitmapData::getRenderCallBitmap()
 {
 	if (temporaryBitmap.isNull())
@@ -96,6 +101,11 @@ Bitmap* BitmapData::getRenderCallBitmap()
 	auto ret = new Bitmap(sys, sys->rootSWF);
 	ret->setupRenderCallBitmap(this);
 	return ret;
+}
+
+Vector2u BitmapData::getSize() const
+{
+	return !pixels.isNull() ? pixels->getSize() : Vector2u();
 }
 
 void BitmapData::addUser(Bitmap& bitmap, bool startUpload)

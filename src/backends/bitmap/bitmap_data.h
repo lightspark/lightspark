@@ -21,6 +21,7 @@
 #ifndef BACKENDS_BITMAP_BITMAP_DATA_H
 #define BACKENDS_BITMAP_BITMAP_DATA_H 1
 
+#include <array>
 #include <set>
 #include <utility>
 
@@ -33,12 +34,16 @@ namespace lightspark
 {
 
 class Bitmap;
-class BitmapRef;
+enum class BitmapChannelOptions;
 class BitmapContainer;
+class BitmapRef;
+class ColorTransform;
 class DisplayObject;
+class Filter;
 class SystemState;
+enum class ThresholdOp;
 
-class BitmapData
+class BitmapData : public RefCountable
 {
 private:
 	SystemState* sys;
@@ -52,21 +57,17 @@ private:
 	std::set<std::reference_wrapper<Bitmap>> users;
 	void notifyUsers();
 public:
-	BitmapData(SystemState* _sys, const Vector2u& size = Vectr2u());
+	BitmapData(SystemState* _sys, const Vector2u& size = Vector2u());
 	BitmapData(SystemState* _sys, _R<BitmapContainer> _pixels);
 	BitmapData(const BitmapData& other);
-	_NR<BitmapContainer> getBitmapContainer() const { return pixels; }
+	_NR<BitmapContainer> getBitmapContainer() const;
 	Bitmap* getRenderCallBitmap();
 	uint32_t getWidth() const { return getSize().x; }
 	uint32_t getHeight() const { return getSize().y; }
-	const Vector2u& getSize() const
-	{
-		return !pixels.isNull() ? pixels->getSize() : Vector2u();
-	}
-
+	Vector2u getSize() const;
 	Rect<uint32_t> getRect() const
 	{
-		return Rect<uint32_t> { Vector2u(), getSize() };
+		return Rect<uint32_t>(Vector2u(), getSize());
 	}
 
 	void addUser(Bitmap& bitmap, bool startUpload = true);

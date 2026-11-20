@@ -20,7 +20,9 @@
 #include <initializer_list>
 #include <sstream>
 
+#include "backends/bitmap/bitmap_data.h"
 #include "backends/graphics.h"
+#include "backends/input.h"
 #include "display_object/Bitmap.h"
 #include "display_object/Loader.h"
 #include "gc/context.h"
@@ -252,13 +254,11 @@ Optional<RectTwips> AVM1MovieClip::objectToRect
 
 AVM1_MOVIECLIP_GETTER_BODY(ScrollRect)
 {
-	const auto& undefVal = AVM1Value::undefinedVal;
-	auto scrollRect = _this.getNextScrollRect();
-
-	return scrollRect.transformOr(undefVal, [&](const auto& rect)
-	{
-		return makeRect(act, rect);
-	});
+	return _this.getHasScrollRect() ? makeRect
+	(
+		act,
+		_this.getNextScrollRect()
+	) : AVM1Value::undefinedVal;
 }
 
 AVM1_MOVIECLIP_SETTER_BODY(ScrollRect)
@@ -519,16 +519,16 @@ static Optional<FILL_STYLE_TYPE> parseGradType(const tiny_string& type)
 
 static GradientSpreadMode parseSpreadMethod(const tiny_string& method)
 {
-	if (type == "reflect")
+	if (method == "reflect")
 		return GradientSpreadMode::Reflect;
-	else if (type == "repeat")
+	else if (method == "repeat")
 		return GradientSpreadMode::Repeat;
 	return GradientSpreadMode::Pad;
 }
 
 static GradientInterpMethod parseInterpMethod(const tiny_string& method)
 {
-	if (type == "linearRGB")
+	if (method == "linearRGB")
 		return GradientInterpMethod::LinearRGB;
 	return GradientInterpMethod::RGB;
 }

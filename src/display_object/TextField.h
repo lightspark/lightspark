@@ -161,6 +161,19 @@ public:
 	(
 		SystemState* sys,
 		SWFMovie& _movie,
+		const Rect<Twips>& rect,
+		Optional<const tiny_string&> name = {},
+		const TextData& _textData = TextData(),
+		bool _selectable = true,
+		bool readOnly = true,
+		const tiny_string& varName = ""
+		DefineEditTextTag* _tag = nullptr
+	);
+
+	TextField
+	(
+		SystemState* sys,
+		SWFMovie& _movie,
 		DefineEditTextTag& _tag,
 		Optional<const tiny_string&> name = {},
 		const TextData& _textData = TextData(),

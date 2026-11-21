@@ -36,6 +36,36 @@ TextField::TextField
 (
 	SystemState* sys,
 	SWFMovie& _movie,
+	const Rect<Twips>& rect,
+	Optional<const tiny_string&> name,
+	const TextData& _textData,
+	bool _selectable,
+	bool readOnly,
+	const tiny_string& varName,
+	DefineEditTextTag* _tag
+) : TextField
+(
+	sys,
+	_movie,
+	name,
+	_textData,
+	_selectable,
+	readOnly,
+	varName,
+	_tag
+), size(rect.max)
+{
+	auto mtx = getMatrix();
+	mtx.x0 = rect.min.x;
+	mtx.y0 = rect.min.y;
+
+	setMatrix(mtx);
+}
+
+TextField::TextField
+(
+	SystemState* sys,
+	SWFMovie& _movie,
 	Optional<const tiny_string&> name,
 	const TextData& _textData,
 	bool _selectable,

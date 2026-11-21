@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -36,7 +36,7 @@ namespace lightspark
 // `NaN`, rather than returning either `b`, or `c`.
 // This implementation always returns the smallest value, from the provided
 // values (i.e. returns `b`, if `a` is `NaN`).
-template<typename T, EnableIf<std::is_floating_point<T>::value, bool> = false>
+template<typename T, EnableIf<IsFloat<T>::value, bool> = false>
 inline T clampNaN(const T& a, const T& b, const T& c)
 {
 	return std::fmin(std::fmax(a, b), c);
@@ -44,7 +44,7 @@ inline T clampNaN(const T& a, const T& b, const T& c)
 
 // Like `clampNaN()`, but returns the largest value, from the provided
 // values (i.e. returns `c`, if `a` is `NaN`).
-template<typename T, EnableIf<std::is_floating_point<T>::value, bool> = false>
+template<typename T, EnableIf<IsFloat<T>::value, bool> = false>
 inline T clampMaxNaN(const T& a, const T& b, const T& c)
 {
 	return std::fmax(b, std::fmin(c, a));
@@ -53,10 +53,10 @@ inline T clampMaxNaN(const T& a, const T& b, const T& c)
 // Clamp/Restrict a value to a certain (signed) integer range.
 template<typename T, typename U, EnableIf<Conj
 <
-	std::is_integral<T>,
+	IsInt<T>,
 	std::is_signed<T>,
-	std::is_floating_point<U>
->, bool> = false>
+	IsFloat<U>
+>::value, bool> = false>
 inline T clampToInt(const U& val)
 {
 	using IntLimits = std::numeric_limits<T>;
@@ -64,18 +64,18 @@ inline T clampToInt(const U& val)
 	// `IntLimits::min`.
 	return
 	(
-		val >= IntLimits::min &&
-		val <= IntLimits::max
-	) ? T(val) : IntLimits::min;
+		val >= IntLimits::min() &&
+		val <= IntLimits::max()
+	) ? T(val) : IntLimits::min();
 }
 
 // Clamp/Restrict a value to a certain (unsigned) integer range.
 template<typename T, typename U, EnableIf<Conj
 <
-	std::is_integral<T>,
+	IsInt<T>,
 	std::is_unsigned<T>,
-	std::is_floating_point<U>
->, bool> = false>
+	IsFloat<U>
+>::value, bool> = false>
 inline T clampToUInt(const U& val)
 {
 	using UIntLimits = std::numeric_limits<T>;
@@ -83,9 +83,9 @@ inline T clampToUInt(const U& val)
 	// `UIntLimits::min`.
 	return
 	(
-		val >= UIntLimits::min &&
-		val <= UIntLimits::max
-	) ? T(val) : UIntLimits::min;
+		val >= UIntLimits::min() &&
+		val <= UIntLimits::max()
+	) ? T(val) : UIntLimits::min();
 }
 
 }

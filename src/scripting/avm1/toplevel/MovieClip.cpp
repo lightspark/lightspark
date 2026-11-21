@@ -313,7 +313,7 @@ AVM1_MOVIECLIP_FUNC_BODY(hitTest)
 	number_t x;
 	number_t y;
 	bool shapeFlag;
-	AVM1_ARG_CHECK_THROW(AVM1_ARG_UNPACK(x)(y)(shapeFlag, false));
+	AVM1_ARG_UNPACK(x)(y)(shapeFlag, false);
 
 	if (!std::isfinite(x) || !std::isfinite(y))
 		return false;
@@ -842,10 +842,10 @@ AVM1_MOVIECLIP_FUNC_BODY(createTextField)
 	(
 		act,
 		act.getBaseClip().getMovie(),
-		rect
+		rect,
+		instanceNameVal.toString(act)
 	));
 
-	textField->setName(instanceNameVal.toString(act));
 	_this.replaceChildAt(depth, *textField);
 	textField->afterCreation(NullGc, ObjectCreator::AVM1, true);
 

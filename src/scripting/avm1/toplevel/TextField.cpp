@@ -41,9 +41,13 @@ using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::text_field` crate.
 
-AVM1TextField::AVM1TextField(AVM1Activation& act, SWFMovie& _movie) :
-TextField(act.getSys(), _movie),
-AVM1DisplayObject
+AVM1TextField::AVM1TextField
+(
+	AVM1Activation& act,
+	SWFMovie& _movie
+	const Rect<Twips>& rect,
+	Optional<const tiny_string&> name
+) : TextField(act.getSys(), _movie, rect, name), AVM1DisplayObject
 (
 	act,
 	*this,

@@ -20,6 +20,7 @@
 #ifndef SCRIPTING_AVM1_TOPLEVEL_TEXTFIELD_H
 #define SCRIPTING_AVM1_TOPLEVEL_TEXTFIELD_H 1
 
+#include "backends/geometry.h"
 #include "display_object/TextField.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/display_object.h"
@@ -44,7 +45,14 @@ public:
 	// by `TextField`'s native `length` getter.
 	using AVM1DisplayObject::getLength;
 
-	AVM1TextField(AVM1Activation& act, SWFMovie& _movie);
+	AVM1TextField
+	(
+		AVM1Activation& act,
+		SWFMovie& _movie,
+		const Rect<Twips>& rect,
+		Optional<const tiny_string&> name = {}
+	);
+
 	static GcPtr<AVM1SystemClass> createClass
 	(
 		AVM1DeclContext& ctx,

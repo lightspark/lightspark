@@ -239,6 +239,11 @@ GcContext& AVM1Activation::getGcCtx()
 	return ctx.getGcCtx();
 }
 
+const AVM1SystemPrototypes& AVM1Activation::getPrototypes() const
+{
+	return ctx.getPrototypes();
+}
+
 using ReadVec = Span<const uint8_t>;
 #ifdef USE_PAIR
 template<typename T>

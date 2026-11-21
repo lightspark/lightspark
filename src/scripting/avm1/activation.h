@@ -43,6 +43,7 @@ enum class AVM1ExecutionReason;
 class AVM1Object;
 enum class AVM1PropFlags : uint16_t;
 class AVM1Scope;
+class AVM1SystemPrototypes;
 class DisplayObject;
 class DisplayObjectContainer;
 class GcContext;
@@ -416,6 +417,8 @@ public:
 
 	const GcContext& getGcCtx() const;
 	GcContext& getGcCtx();
+
+	const AVM1SystemPrototypes& getPrototypes() const;
 
 	const AVM1Context& getCtx() const { return ctx; }
 	AVM1Context& getCtx() { return ctx; }

@@ -142,7 +142,7 @@ public:
 	void unlock();
 	void histogram
 	(
-		Optional<const Rect<int32_t>&> rect
+		Optional<const Rect<int32_t>&> rect,
 		std::array<std::array<uint32_t, 256>, 4>& arr
 	);
 

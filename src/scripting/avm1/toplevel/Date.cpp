@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -17,15 +17,18 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **************************************************************************/
 
+#include <cfenv>
 #include <initializer_list>
 
 #include "backends/date.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/clamp.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/toplevel/Date.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "swf.h"
 #include "tiny_string.h"
 #include "utils/timespec.h"
@@ -36,11 +39,11 @@ using namespace lightspark;
 
 static constexpr auto NaN = std::numeric_limits<number_t>::quiet_NaN();
 
-AVM1Date::AVM1Date(AVM1Activation& act) : AVM1Object
+AVM1Date::AVM1Date
 (
-	act,
-	act.getPrototypes().date->proto
-)
+	AVM1Activation& act,
+	const AVM1DateImpl& _date
+) : AVM1Object(act, act.getPrototypes().date->proto), date(_date)
 {
 }
 
@@ -58,7 +61,7 @@ constexpr uint16_t AVM1DateImpl::getMonthOffset
 	if (i < 0)
 		return 0;
 	bool addLeapDay = _inLeapYear && i >= 1;
-	return monthOffsets[std::min(i, 11)] + addLeapDay;
+	return monthOffsets[std::min<size_t>(i, 11)] + addLeapDay;
 }
 
 TimeSpec AVM1DateImpl::getTimeWithinDay(uint8_t swfVersion) const
@@ -68,7 +71,7 @@ TimeSpec AVM1DateImpl::getTimeWithinDay(uint8_t swfVersion) const
 	return TimeSpec::fromFloatMs
 	(
 		swfVersion > 7 ?
-		remEuclid(_time, msPerDay) :
+		remEuclid<number_t>(_time, msPerDay) :
 		std::fmod(_time, msPerDay)
 	);
 }
@@ -129,7 +132,7 @@ size_t AVM1DateImpl::getMonth() const
 
 size_t AVM1DateImpl::getDate() const
 {
-	return dayWithinYear() - getMonthOffset(getMonth()) + 1;
+	return getDayWithinYear() - getMonthOffset(getMonth()) + 1;
 }
 
 size_t AVM1DateImpl::getWeekDay() const
@@ -154,7 +157,7 @@ AVM1DateImpl AVM1DateImpl::getLocalTime(AVM1Activation& act) const
 	(
 		time +
 		getLocalTZA(act, true) +
-		getDSTAdjust(act)
+		getDSTAdjustment(act)
 	);
 }
 
@@ -164,13 +167,13 @@ AVM1DateImpl AVM1DateImpl::getUTC(AVM1Activation& act) const
 	(
 		time -
 		getLocalTZA(act, true) +
-		getDSTAdjust(act)
+		getDSTAdjustment(act)
 	);
 }
 
 number_t AVM1DateImpl::getTimezoneOffset(AVM1Activation& act) const
 {
-	return (time - getLocalTime(act)).toFloatMs();
+	return (time - getLocalTime(act).getTime()).toFloatMs();
 }
 
 size_t AVM1DateImpl::getHours() const
@@ -197,7 +200,7 @@ size_t AVM1DateImpl::getMilliseconds() const
 	return remEuclidInt(time.toFloatMs(), msPerSec);
 }
 
-TimeSpec AVM1DateImpl::makeTime
+number_t AVM1DateImpl::makeTimeMs
 (
 	number_t hours,
 	number_t minutes,
@@ -216,7 +219,7 @@ TimeSpec AVM1DateImpl::makeTime
 
 	std::fesetround(oldRoundMode);
 
-	return TimeSpec::fromFloatMs
+	return
 	(
 		hours * msPerHour +
 		minutes * msPerMin +
@@ -260,7 +263,7 @@ number_t AVM1DateImpl::makeDay
 	return dayFromMonth
 	(
 		year + std::floor(month / 12),
-		remEuclid(month, 12)
+		remEuclid(month, 12.0)
 	) + date - 1;
 }
 
@@ -290,6 +293,12 @@ static number_t setDate
 	number_t time
 )
 {
+	if (std::isnan(day) || std::isnan(time))
+	{
+		date = AVM1DateImpl();
+		return NaN;
+	}
+
 	date = AVM1DateImpl::makeDate(day, time);
 	if (!isUTC)
 		date = date.getUTC(act);
@@ -304,39 +313,60 @@ constexpr auto protoFlags =
 
 constexpr auto objFlags = protoFlags | AVM1PropFlags::ReadOnly;
 
-using AVM1Date;
+#define GET_DATE(act, date, isUTC) (isUTC ? date : date.getLocalTime(act))
+
+#define AVM1_DATE_GETTER_STATIC(getter, func, isUTC) AVM1_TYPE_FUNC(AVM1Date, \
+[](AVM1_FUNCTION_TYPE_ARGS(AVM1Date)) -> AVM1Value \
+{ \
+	const auto& date = _this->getDate(); \
+	if (!date.isValid()) \
+		return NaN; \
+	return number_t(func(GET_DATE(act, date, isUTC).get##getter())); \
+})
 
 #define AVM1_DATE_GETTER(func, isUTC) AVM1_TYPE_FUNC(AVM1Date, \
-[&](AVM1_FUNCTION_TYPE_ARGS(AVM1Date)) \
+[](AVM1_FUNCTION_TYPE_ARGS(AVM1Date)) -> AVM1Value \
 { \
-	if (!_this->date.isValid()) \
+	const auto& date = _this->getDate(); \
+	if (!date.isValid()) \
 		return NaN; \
-	auto date = isUTC ? _this->date : _this->date.getLocalTime(act); \
-	return number_t(date.get##func()); \
+	return number_t(GET_DATE(act, date, isUTC).get##func()); \
 })
 
 #define AVM1_DATE_SETTER(func, isUTC) AVM1_TYPE_FUNC(AVM1Date, \
-[&](AVM1_FUNCTION_TYPE_ARGS(AVM1Date)) \
+[](AVM1_FUNCTION_TYPE_ARGS(AVM1Date)) -> AVM1Value \
 { \
-	auto pair = set##func \
+	auto& date = _this->getDate(); \
+	auto pair = AVM1Date::set##func \
 	( \
 		act, \
 		_this, \
 		args, \
-		isUTC ? _this->date : _this->date.getLocalTime(act) \
+		GET_DATE(act, date, isUTC) \
 	); \
-	return setDate<isUTC>(act, _this->date, pair.first, pair.second); \
+	return setDate<isUTC>(act, date, pair.first, pair.second); \
 })
 
-#define AVM1_DATE_GETTER_PROTO(name, isUTC) \
-	AVM1Decl("get" #name, AVM1_DATE_GETTER(name, isUTC), protoFlags)
+#define AVM1_DATE_GETTER_STATIC_PROTO(name, getter, func, isUTC) \
+	AVM1Decl("get" #name, AVM1_DATE_GETTER_STATIC(getter, func, isUTC), protoFlags)
+
+#define AVM1_DATE_GETTER_PROTO(name, func, isUTC) \
+	AVM1Decl("get" #name, AVM1_DATE_GETTER(func, isUTC), protoFlags)
 
 #define AVM1_DATE_SETTER_PROTO(name, func, isUTC) \
 	AVM1Decl("set" #name, AVM1_DATE_SETTER(func, isUTC), protoFlags)
 
+#define AVM1_DATE_LOCAL_UTC_GETTER_STATIC_PROTO(name, func) \
+	AVM1_DATE_GETTER_STATIC_PROTO(name, name, func, false), \
+	AVM1_DATE_GETTER_STATIC_PROTO(UTC##name, name, func, true)
+
+#define AVM1_DATE_LOCAL_UTC_GETTER_FUNC_PROTO(name, func) \
+	AVM1_DATE_GETTER_PROTO(name, func, false), \
+	AVM1_DATE_GETTER_PROTO(UTC##name, func, true)
+
 #define AVM1_DATE_LOCAL_UTC_GETTER_PROTO(name) \
-	AVM1_DATE_GETTER_PROTO(name, false), \
-	AVM1_DATE_GETTER_PROTO(UTC##name, true)
+	AVM1_DATE_GETTER_PROTO(name, name, false), \
+	AVM1_DATE_GETTER_PROTO(UTC##name, name, true)
 
 #define AVM1_DATE_LOCAL_UTC_SETTER_PROTO(name) \
 	AVM1_DATE_SETTER_PROTO(name, name, false), \
@@ -344,8 +374,12 @@ using AVM1Date;
 
 static constexpr auto protoDecls =
 {
-	AVM1_DATE_LOCAL_UTC_GETTER_PROTO(FullYear),
-	AVM1_DATE_LOCAL_UTC_GETTER_PROTO(Year),
+	#define o(func) func
+	AVM1_DATE_LOCAL_UTC_GETTER_FUNC_PROTO(FullYear, Year),
+	AVM1_DATE_LOCAL_UTC_GETTER_STATIC_PROTO(Year, [](auto year)
+	{
+		return year - 1900;
+	}),
 	AVM1_DATE_LOCAL_UTC_GETTER_PROTO(Month),
 	AVM1_DATE_LOCAL_UTC_GETTER_PROTO(Date),
 	AVM1_DATE_LOCAL_UTC_GETTER_PROTO(Day),
@@ -353,32 +387,48 @@ static constexpr auto protoDecls =
 	AVM1_DATE_LOCAL_UTC_GETTER_PROTO(Minutes),
 	AVM1_DATE_LOCAL_UTC_GETTER_PROTO(Seconds),
 	AVM1_DATE_LOCAL_UTC_GETTER_PROTO(Milliseconds),
+	#undef o
+	#define o(func) AVM1Date::func
 	AVM1_FUNCTION_TYPE_PROTO(AVM1Date, getTime, protoFlags),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1Date, getTimezoneOffset, protoFlags),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1Date, toString, protoFlags),
+	#undef o
 
+	#define o(func) func
 	AVM1_DATE_LOCAL_UTC_SETTER_PROTO(FullYear),
+	#undef o
+	#define o(func) AVM1Date::func
 	AVM1_FUNCTION_TYPE_PROTO(AVM1Date, setYear, protoFlags),
+	#undef o
+	#define o(func) func
 	AVM1_DATE_LOCAL_UTC_SETTER_PROTO(Month),
 	AVM1_DATE_LOCAL_UTC_SETTER_PROTO(Date),
 	AVM1_DATE_LOCAL_UTC_SETTER_PROTO(Hours),
 	AVM1_DATE_LOCAL_UTC_SETTER_PROTO(Minutes),
 	AVM1_DATE_LOCAL_UTC_SETTER_PROTO(Seconds),
 	AVM1_DATE_LOCAL_UTC_SETTER_PROTO(Milliseconds),
+	#undef o
+	#define o(func) AVM1Date::func
 	AVM1_FUNCTION_TYPE_PROTO(AVM1Date, setTime, protoFlags)
 };
 
-#undef AVM1_DATE_GETTER
-#undef AVM1_DATE_SETTER
-#undef AVM1_DATE_GETTER_PROTO
+#undef o
 #undef AVM1_DATE_SETTER_PROTO
-#undef AVM1_DATE_LOCAL_UTC_GETTER_PROTO
+#undef AVM1_DATE_GETTER_PROTO
 #undef AVM1_DATE_LOCAL_UTC_SETTER_PROTO
+#undef AVM1_DATE_LOCAL_UTC_GETTER_PROTO
+#undef AVM1_DATE_SETTER
+#undef AVM1_DATE_GETTER
+#undef GET_DATE
+
+#define o(func) AVM1Date::func
 
 static constexpr auto objDecls =
 {
 	AVM1_FUNCTION_PROTO(UTC, objFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1Date::createClass
 (
@@ -390,9 +440,10 @@ GcPtr<AVM1SystemClass> AVM1Date::createClass
 
 	ctx.definePropsOn(_class->proto, protoDecls);
 
+	AVM1Activation act(getSys()->avm1Ctx, "Date");
 	// NOTE: `Date.prototype.valueOf()` uses the same function object as
 	// `Date.prototype.getTime()`.
-	auto getTimeVal = _class->proto->getLocalProp(act, "getTime");
+	auto getTimeVal = _class->proto->getLocalProp(act, "getTime", false);
 	_class->proto->defineValue
 	(
 		"valueOf",
@@ -405,26 +456,21 @@ GcPtr<AVM1SystemClass> AVM1Date::createClass
 
 AVM1_FUNCTION_BODY(AVM1Date, ctor)
 {
+	auto self = _MGC(_this->as<AVM1Date>());
 	if (args.empty())
 	{
 		auto date = act.getSys()->date->now();
 		if (act.getSwfVersion() > 7)
 			date = TimeSpec::fromMs(date.toMsRound());
 
-		return _this.constCast() = NEW_GC_PTR
-		(
-			act.getGcCtx(),
-			AVM1Date(act, date)
-		);
+		self->setDate(date);
+		return _this;
 	}
 
 	if (args.size() == 1)
 	{
-		return _this.constCast() = NEW_GC_PTR(act.getGcCtx(), AVM1Date
-		(
-			act,
-			args[0].toNumber(act)
-		));
+		self->setDate(args[0].toNumber(act));
+		return _this;
 	}
 
 	number_t year;
@@ -440,9 +486,8 @@ AVM1_FUNCTION_BODY(AVM1Date, ctor)
 		0
 	)(milliseconds, 0);
 
-	return _this.constCast() = NEW_GC_PTR(act.getGcCtx(), AVM1Date
+	self->setDate(AVM1DateImpl
 	(
-		act,
 		year,
 		month,
 		date,
@@ -451,6 +496,7 @@ AVM1_FUNCTION_BODY(AVM1Date, ctor)
 		seconds,
 		milliseconds
 	));
+	return _this;
 }
 
 // NOTE: `Date()`, when invoked without `new` returns the current date,
@@ -472,7 +518,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1Date, AVM1Date, getTimezoneOffset)
 
 AVM1_FUNCTION_TYPE_BODY(AVM1Date, AVM1Date, toString)
 {
-	return _this->date.getLocal(act).toString(act);
+	return _this->date.getLocalTime(act).toString(act);
 }
 
 AVM1_DATE_SETTER_BODY(FullYear)
@@ -497,13 +543,13 @@ AVM1_DATE_SETTER_BODY(FullYear)
 	return std::make_pair
 	(
 		AVM1DateImpl::makeDay(year, month, _date),
-		date.getTimeWithinDay(act.getSwfVersion())
+		date.getTimeWithinDay(act.getSwfVersion()).toFloatMs()
 	);
 }
 
 AVM1_FUNCTION_TYPE_BODY(AVM1Date, AVM1Date, setYear)
 {
-	auto date = _this->date.getLocal(act);
+	auto date = _this->date.getLocalTime(act);
 	auto year = AVM1_ARG_UNPACK.tryUnpackIfDefined
 	<
 		number_t
@@ -520,7 +566,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1Date, AVM1Date, setYear)
 		act,
 		_this->date,
 		AVM1DateImpl::makeDay(year, date.getMonth(), date.getDate()),
-		date.getTimeWithinDay(act.getSwfVersion())
+		date.getTimeWithinDay(act.getSwfVersion()).toFloatMs()
 	);
 }
 
@@ -540,13 +586,10 @@ AVM1_DATE_SETTER_BODY(Month)
 	// NOTE: `set{,UTC}Month()` has a special case where in SWF 7, and
 	// later, if `date` is invalid, or empty, the `Date`'s time becomes
 	// `NaN`.
-	if (unpacker.peek().is<UndefinedVal>() && act.getSwfVersion() > 6)
-	{
-		_this->date = AVM1DateImpl();
-		return NaN;
-	}
+	if (unpacker.peek().isUndefined() && act.getSwfVersion() > 6)
+		return std::make_pair(NaN, NaN);
 
-	auto _date = unpacker.unpackOrElse<number_t>([&]
+	auto _date = unpacker.unpack<number_t>([&]
 	{
 		return date.getDate();
 	});
@@ -554,7 +597,7 @@ AVM1_DATE_SETTER_BODY(Month)
 	return std::make_pair
 	(
 		AVM1DateImpl::makeDay(date.getYear(), month, _date),
-		date.getTimeWithinDay(act.getSwfVersion())
+		date.getTimeWithinDay(act.getSwfVersion()).toFloatMs()
 	);
 }
 
@@ -568,7 +611,7 @@ AVM1_DATE_SETTER_BODY(Date)
 	return std::make_pair
 	(
 		AVM1DateImpl::makeDay(date.getYear(), date.getMonth(), _date),
-		date.getTimeWithinDay(act.getSwfVersion())
+		date.getTimeWithinDay(act.getSwfVersion()).toFloatMs()
 	);
 }
 
@@ -579,7 +622,7 @@ AVM1_DATE_SETTER_BODY(Hours)
 		return date.getHours();
 	});
 
-	return std::make_pair(date.getDay(), AVM1DateImpl::makeDate
+	return std::make_pair(date.getDay(), AVM1DateImpl::makeTimeMs
 	(
 		hours,
 		date.getMinutes(),
@@ -595,7 +638,7 @@ AVM1_DATE_SETTER_BODY(Minutes)
 		return date.getMinutes();
 	});
 
-	return std::make_pair(date.getDay(), AVM1DateImpl::makeDate
+	return std::make_pair(date.getDay(), AVM1DateImpl::makeTimeMs
 	(
 		date.getHours(),
 		mins,
@@ -611,7 +654,7 @@ AVM1_DATE_SETTER_BODY(Seconds)
 		return date.getSeconds();
 	});
 
-	return std::make_pair(date.getDay(), AVM1DateImpl::makeDate
+	return std::make_pair(date.getDay(), AVM1DateImpl::makeTimeMs
 	(
 		date.getHours(),
 		date.getMinutes(),
@@ -627,7 +670,7 @@ AVM1_DATE_SETTER_BODY(Milliseconds)
 		return date.getMillieconds();
 	});
 
-	return std::make_pair(date.getDay(), AVM1DateImpl::makeDate
+	return std::make_pair(date.getDay(), AVM1DateImpl::makeTimeMs
 	(
 		date.getHours(),
 		date.getMinutes(),

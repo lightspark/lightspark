@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -42,10 +42,10 @@ class tiny_string;
 
 template<typename T, typename U, EnableIf<Conj
 <
-	std::is_floating_point<T>,
-	std::is_integral<U>,
+	IsFloat<T>,
+	IsInt<U>,
 	std::is_signed<U>
->, bool> = false>
+>::value, bool> = false>
 static constexpr remEuclidInt(const T& a, const U& b)
 {
 	auto ret = clampToInt<U>(std::fmod(a, b));
@@ -74,7 +74,7 @@ private:
 	});
 	#endif
 
-	static constexpr TimeSpec invalidTime
+	static constexpr TimeSpec invalidTime = TimeSpec
 	(
 		UINT64_MAX,
 		UINT64_MAX,
@@ -91,10 +91,11 @@ public:
 	static constexpr size_t msPerHour = msPerMin * minPerHour;
 	static constexpr size_t msPerDay = msPerHour * minPerDay;
 
-	Date(const TimeSpec& _time = invalidTime) : time(_time) {}
-	Date(number_t ms) : Date(TimeSpec::fromMs(ms)) {}
+	AVM1DateImpl() : time(invalidTime) {}
+	AVM1DateImpl(const TimeSpec& _time) : time(_time) {}
+	AVM1DateImpl(number_t ms) : AVM1DateImpl(TimeSpec::fromMs(ms)) {}
 
-	Date
+	AVM1DateImpl
 	(
 		number_t year,
 		number_t month,
@@ -103,10 +104,10 @@ public:
 		number_t minutes,
 		number_t seconds,
 		number_t milliseconds
-	) : Date(makeDate
+	) : AVM1DateImpl(makeDate
 	(
 		makeDay(year < 100 ? year + 1900 : year, month, date),
-		makeTime(hours, minutes, seconds, milliseconds)
+		makeTimeMs(hours, minutes, seconds, milliseconds)
 	)) {}
 
 	const TimeSpec& getTime() const { return time; }
@@ -247,6 +248,23 @@ public:
 		number_t minutes,
 		number_t seconds,
 		number_t milliseconds
+	)
+	{
+		return TimeSpec::fromFloatMs(makeTimeMs
+		(
+			hours,
+			minutes,
+			seconds,
+			milliseconds
+		));
+	}
+
+	static number_t makeTimeMs
+	(
+		number_t hours,
+		number_t minutes,
+		number_t seconds,
+		number_t milliseconds
 	);
 
 	static number_t dayFromMonth(number_t year, number_t month);
@@ -293,21 +311,15 @@ private:
 public:
 	const AVM1DateImpl& getDate() const { return date; }
 	AVM1DateImpl& getDate() { return date; }
+	void setDate(const AVM1DateImpl& _date) { date = _date; }
 	const TimeSpec& getTime() const { return date.getTime(); }
 	bool isValid() const { return date.isValid(); }
 
-	AVM1Date(AVM1Activation& act);
 	AVM1Date
 	(
 		AVM1Activation& act,
-		const TimeSpec& time
-	) : AVM1Date(act), date(time) {}
-
-	AVM1Date
-	(
-		AVM1Activation& act,
-		number_t ms
-	) : AVM1Date(act), date(ms) {}
+		const AVM1DateImpl& _date = AVM1DateImpl()
+	);
 
 	AVM1Date
 	(
@@ -319,7 +331,7 @@ public:
 		number_t minutes,
 		number_t seconds,
 		number_t milliseconds
-	) : AVM1Date(act), date
+	) : AVM1Date(act, AVM1DateImpl
 	(
 		year,
 		month,
@@ -328,7 +340,7 @@ public:
 		minutes,
 		seconds,
 		milliseconds
-	) {}
+	)) {}
 
 	static GcPtr<AVM1SystemClass> createClass
 	(

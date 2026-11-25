@@ -1101,7 +1101,10 @@ static int glnvg__convertPaint(GLNVGcontext* gl, GLNVGfragUniforms* frag, NVGpai
 	memset(frag, 0, sizeof(*frag));
 
 	frag->innerCol = glnvg__premulColor(paint->innerColor);
-	frag->outerCol = glnvg__premulColor(paint->outerColor);
+	if (paint->image == 0 || paint->outerColor.a)
+		frag->outerCol = glnvg__premulColor(paint->outerColor);
+	else
+		frag->outerCol = paint->outerColor;
 
 	if (scissor->extent[0] < -0.5f || scissor->extent[1] < -0.5f) {
 		memset(frag->scissorMat, 0, sizeof(frag->scissorMat));

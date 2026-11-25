@@ -403,7 +403,6 @@ bool RenderThread::doRender(ThreadProfile* profile,Chronometer* chronometer)
 				while (!renderdata->rendercalls.empty())
 				{
 					RenderDisplayObjectToBitmapContainer& container = renderdata->rendercalls.front();
-					renderdata->rendercalls.pop();
 					if (container.readpixels)
 					{
 						assert(bmc->nanoVGImageHandle>=0);
@@ -418,6 +417,7 @@ bool RenderThread::doRender(ThreadProfile* profile,Chronometer* chronometer)
 #else
 						engineData->exec_glGetTexImage_GL_TEXTURE_2D(bmc->getOriginalData());
 #endif
+						renderdata->rendercalls.pop();
 						continue;
 					}
 
@@ -558,6 +558,7 @@ bool RenderThread::doRender(ThreadProfile* profile,Chronometer* chronometer)
 						bmc->nanoVGImageHandle=nanoVGoriginalImage ;
 						nanoVGDeleteImage(nanoVGnewImage,engineData);
 					}
+					renderdata->rendercalls.pop();
 				}
 				RELEASE_WRITE(renderdata->hasRenderCalls,false);
 				// reset everything for normal rendering
@@ -1026,6 +1027,9 @@ void RenderThread::generateScreenshot()
 }
 tiny_string RenderThread::compareToPNG(const tiny_string& pngfile, int tolerance)
 {
+	// wait until last rendering is completed
+	while (renderNeeded)
+		compat_msleep(10);
 	pngfilepathforcomparison=pngfile;
 	pngcomparisontolerance=tolerance;
 	comparisonneeded = true;

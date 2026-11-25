@@ -684,11 +684,9 @@ void BitmapContainer::checkModifiedTexture()
 {
 	if (getModifiedTexture() || ACQUIRE_READ(getRenderData()->hasRenderCalls))
 	{
-		rendercallmutex.lock();
 		RenderDisplayObjectToBitmapContainer call;
 		call.readpixels=true;
-		getRenderData()->rendercalls.push(call);
-		rendercallmutex.unlock();
+		addRenderCall(call);
 		flushRenderCalls(getSys()->getRenderThread(),nullptr,true);
 		setModifiedTexture(false);
 	}

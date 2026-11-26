@@ -840,14 +840,15 @@ void Graphics::setupFill(FILLSTYLE& style)
 
 void Graphics::updateTokenBounds(int x, int y)
 {
-	if (x < tokenBoundsRect.Xmin)
-		tokenBoundsRect.Xmin=x;
-	if (x > tokenBoundsRect.Xmax)
-		tokenBoundsRect.Xmax=x;
-	if (y < tokenBoundsRect.Ymin)
-		tokenBoundsRect.Ymin=y;
-	if (y > tokenBoundsRect.Ymax)
-		tokenBoundsRect.Ymax=y;
+	int border = currentLineWidth/2;
+	if (x-border < tokenBoundsRect.Xmin)
+		tokenBoundsRect.Xmin=x-border;
+	if (x+border > tokenBoundsRect.Xmax)
+		tokenBoundsRect.Xmax=x+border;
+	if (y-border < tokenBoundsRect.Ymin)
+		tokenBoundsRect.Ymin=y-border;
+	if (y+border > tokenBoundsRect.Ymax)
+		tokenBoundsRect.Ymax=y+border;
 }
 
 void Graphics::dorender(bool closepath)

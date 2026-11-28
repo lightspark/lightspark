@@ -29,6 +29,13 @@ class IThreadJob
 friend class ThreadPool;
 private:
 	ASWorker* fromWorker;
+	volatile bool threadFenced;
+	void cleanup()
+	{
+		if (!threadFenced)
+			jobFence();
+		threadFenced = true;
+	}
 public:
 	/*
 	 * Set to true by the ThreadPool just before threadAbort()
@@ -59,7 +66,7 @@ public:
 	 * 'delete this'.
 	 */
 	virtual void jobFence()=0;
-	IThreadJob() : fromWorker(nullptr),threadAborting(false) {}
+	IThreadJob() : fromWorker(nullptr),threadFenced(false),threadAborting(false) {}
 	virtual ~IThreadJob() {}
 	void setWorker(ASWorker* w) { fromWorker = w;}
 };

@@ -70,7 +70,7 @@ void ThreadPool::forceStop()
 			}
 			//Fence all the non executed jobs
 			for (auto job : jobs)
-				job->jobFence();
+				job->cleanup();
 			jobs.clear();
 		}
 		for (auto thread : threadPool)
@@ -85,7 +85,7 @@ void ThreadPool::forceStop()
 			{
 				job->threadAborting = true;
 				job->threadAbort();
-				job->jobFence();
+				job->cleanup();
 			}
 
 			SDL_WaitThread(thread, nullptr);
@@ -135,7 +135,7 @@ void ThreadPool::forceStopWorker(ASWorker* wrk)
 			auto job = *it;
 			if (job->fromWorker == wrk)
 			{
-				job->jobFence();
+				job->cleanup();
 				it = jobs.erase(it);
 			}
 			else
@@ -153,7 +153,7 @@ void ThreadPool::forceStopWorker(ASWorker* wrk)
 		{
 			job->threadAborting = true;
 			job->threadAbort();
-			job->jobFence();
+			job->cleanup();
 			SDL_WaitThread(thread, nullptr);
 			ita = additionalThreads.erase(ita);
 		}
@@ -225,7 +225,7 @@ int ThreadPool::job_worker(void *d)
 		l.release();
 
 		//jobFencing is allowed to happen outside the mutex
-		myJob->jobFence();
+		myJob->cleanup();
 	}
 	return 0;
 }
@@ -236,7 +236,7 @@ void ThreadPool::addJob(IThreadJob* j)
 	j->setWorker(getWorker());
 	if(stopFlag)
 	{
-		j->jobFence();
+		j->cleanup();
 		return;
 	}
 	assert(j);
@@ -284,7 +284,7 @@ int ThreadPool::additional_job_worker(void* d)
 		LOG(LOG_ERROR,"std Exception in AdditionalThread:"<<myJob<<" "<<e.what());
 		myJob->fromWorker->getSystemState()->setError(e.what());
 	}
-	myJob->jobFence();
+	myJob->cleanup();
 	pair->second = nullptr;
 	return 0;
 }

@@ -30,6 +30,8 @@ class TimeSpec;
 class IDate
 {
 public:
+	virtual ~IDate() {}
+
 	// Gets the current system time, in `TimeSpec` form.
 	//
 	// NOTE: This differs from `ITime::now()` in that it returns real

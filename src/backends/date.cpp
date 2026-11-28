@@ -18,41 +18,48 @@
 **************************************************************************/
 
 #include <initializer_list>
+#include <iomanip>
 #include <sstream>
 
 #include "backends/date.h"
 #include "scripting/avm1/clamp.h"
+#include "scripting/avm1/ecma_conv.h"
+#include "swf.h"
+#include "swftypes.h"
 #include "tiny_string.h"
+#include "utils/array.h"
 
 using namespace lightspark;
 
+#ifndef USE_REM_EUCLID
 template<typename T>
-static constexpr remEuclid(const T& a, const T& b)
+static constexpr T remEuclid(const T& a, const T& b)
 {
 	auto ret = a % b;
 	return ret < 0 ? ret + std::abs(b) : ret;
 }
+#endif
 
 Date Date::now()
 {
 	return Date(getSys()->date->now());
 }
 
-uint16_t Date::getMonthOffset
-(
-	ssize_t i,
-	bool _inLeapYear
-)
+uint16_t Date::getMonthOffset(ssize_t i, bool _inLeapYear)
 {
 	if (i < 0)
 		return 0;
 	bool addLeapDay = _inLeapYear && i >= 1;
-	return monthOffsets[std::min(i, 11)] + addLeapDay;
+	return monthOffsets[std::min<size_t>(i, 11)] + addLeapDay;
 }
 
 TimeSpec Date::getTimeWithinDay() const
 {
-	return TimeSpec::fromNs(remEuclid(toTimeSpec.toSNs(), nsPerDay);
+	return TimeSpec::fromNs(remEuclid<int64_t>
+	(
+		toTimeSpec().toSNs(),
+		nsPerDay
+	));
 }
 
 size_t Date::getDayFromYear(size_t year)
@@ -68,30 +75,30 @@ size_t Date::getDayFromYear(size_t year)
 
 size_t Date::getYear(const TimeSpec& time)
 {
-	auto day = getDay(time);
+	auto day = getFloatDay(time);
 
 	bool isBeforeEpoch = time.toSFloat() < 0;
 	// Use binary search to find the biggest `year`, such that
 	// `timeFromYear(year) <= time`.
-	auto low = clampToInt<int32_t>(day / (365 + !isBeforeEpoch)) + 1970;
-	auto high = clampToInt<int32_t>(day / (365 + isBeforeEpoch)) + 1970;
+	auto low = clampToInt<int32_t>(std::floor(day / (365 + !isBeforeEpoch))) + 1970;
+	auto high = clampToInt<int32_t>(std::ceil(day / (365 + isBeforeEpoch))) + 1970;
 
 	while (low < high)
 	{
 		auto pivot = clampToInt<int32_t>
-		(
+		((
 			number_t(low) +
-			number_t(high) / 2
-		);
+			number_t(high)
+		) / 2);
 
-		if (timeFromYear(pivot) > time)
+		if (getTimeFromYear(pivot) > time)
 		{
 			high = pivot - 1;
 			continue;
 		}
 
-		assert(timeFromYear(pivot) <= time);
-		if (timeFromYear(pivot + 1) > time)
+		assert(getTimeFromYear(pivot) <= time);
+		if (getTimeFromYear(pivot + 1) > time)
 			return pivot;
 		low = pivot + 1;
 	}
@@ -111,12 +118,16 @@ size_t Date::getMonth(const TimeSpec& time)
 
 size_t Date::getDate(const TimeSpec& time)
 {
-	return getDayWithinYear(time) - getMonthOffset(getMonth(time)) + 1;
+	return getDayWithinYear(time) - getMonthOffset
+	(
+		getMonth(time),
+		isLeapYear(getYear(time))
+	) + 1;
 }
 
 size_t Date::getWeekDay() const
 {
-	return remEuclid(getDay() + 4, 7);
+	return remEuclid<size_t>(getDay() + 4, 7);
 }
 
 TimeSpec Date::getLocalTZA(bool isUTC)
@@ -128,12 +139,6 @@ TimeSpec Date::getDSTAdjustment(const TimeSpec& time)
 {
 	auto date = getSys()->date;
 	return TimeSpec::fromSec(date->getDSTAdjustment(time));
-}
-
-TimeSpec AVM1DateImpl::getDSTAdjustment()
-{
-	auto date = getSys()->date;
-	return TimeSpec::fromSec(date->getDSTAdjustment(toTimeSpec()));
 }
 
 Date Date::getLocalTime() const
@@ -154,7 +159,11 @@ Date Date::getUTC() const
 
 size_t Date::getTimezoneOffset() const
 {
-	return (toTimeSpec() - getLocalTime()).getSecs() / secPerMin;
+	return
+	(
+		toTimeSpec() -
+		getLocalTime().toTimeSpec()
+	).getSecs() / secPerMin;
 }
 
 uint8_t Date::getHours(const TimeSpec& time)
@@ -196,16 +205,11 @@ size_t Date::makeDay
 	uint8_t date
 )
 {
-	return dayFromMonth
+	return getDayFromMonth
 	(
 		year + (month / 12),
-		remEuclid(month, 12)
+		remEuclid<uint8_t>(month, 12)
 	) + date - 1;
-}
-
-TimeSpec Date::makeDate(uint64_t day, uint64_t nsecs)
-{
-	return TimeSpec::fromNs(day * nsPerDay + nsecs);
 }
 
 Optional<uint32_t> Date::parsePadChar(uint32_t ch)
@@ -222,10 +226,12 @@ Optional<uint32_t> Date::parsePadChar(uint32_t ch)
 std::ostream& Date::parseFormatChar
 (
 	std::ostream& s,
-	uint32_t ch
-)
+	uint32_t ch,
+	Optional<uint32_t> padChar
+) const
 {
-	#define FORCE_PAD(char, n) std::setfill(char) << std::setw(n)
+	#define WIDTH(n) std::setw(n)
+	#define FORCE_PAD(char, n) std::setfill(char) << WIDTH(n)
 	#define PAD(char, n) \
 		FORCE_PAD(padChar.transformOr(char, [](auto ch) \
 		{ \
@@ -248,9 +254,9 @@ std::ostream& Date::parseFormatChar
 
 	switch (ch)
 	{
-		case 'a': return s << days[getWeekDay()].substr(0, 3); break;
+		case 'a': return s << WIDTH(3) << days[getWeekDay()]; break;
 		case 'A': return s << days[getWeekDay()]; break;
-		case 'b': return s << months[month].substr(0, 3); break;
+		case 'b': return s << WIDTH(3) << months[month]; break;
 		case 'B': return s << months[month]; break;
 		case 'e': return s << date; break;
 		case 'T':
@@ -267,12 +273,12 @@ std::ostream& Date::parseFormatChar
 		case 'S': return s << PAD('0', 2) << seconds; break;
 		case 'z':
 		{
-			auto tzOffset = -getTimeZoneOffset();
+			ssize_t tzOffset = -getTimezoneOffset();
 			return
 			(
 				s << std::showpos <<
 				FORCE_PAD('0', 2) << tzOffset / 60 <<
-				std::shownopos <<
+				std::noshowpos <<
 				FORCE_PAD('0', 2) << std::abs(tzOffset % 60)
 			);
 			break;
@@ -285,10 +291,12 @@ std::ostream& Date::parseFormatChar
 				"Date: "
 				"format char \"%" << char(ch) << '"'
 			);
+			return s;
 			break;
 	}
 	#undef PAD
 	#undef FORCE_PAD
+	#undef WIDTH
 }
 
 tiny_string Date::toFormatStr(const tiny_string& fmt) const
@@ -297,7 +305,7 @@ tiny_string Date::toFormatStr(const tiny_string& fmt) const
 	std::stringstream s;
 
 	size_t prevPos = 0;
-	for (size_t i = fmt.find('%'); i != npos; i = fmt.find(i, '%'))
+	for (size_t i = fmt.find("%"); i != npos; i = fmt.find("%", i))
 	{
 		s << fmt.substr(prevPos, i - prevPos);
 		

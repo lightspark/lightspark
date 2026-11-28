@@ -51,7 +51,7 @@ static tm getBrokenDownTime(const TimeSpec& time)
 	return t;
 }
 
-TimeSpec PosixDate::now() const override
+TimeSpec PosixDate::now() const
 {
 	timespec t;
 	clock_gettime(CLOCK_REALTIME, &t);

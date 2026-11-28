@@ -24,6 +24,7 @@
 #include <utility>
 
 #include "interfaces/backends/date.h"
+#include "utils/optional.h"
 #include "utils/timespec.h"
 #include "utils/type_traits.h"
 
@@ -51,20 +52,22 @@ private:
 	uint8_t seconds;
 	uint64_t nsecs;
 
-	Optional<uint32_t> Date::parsePadChar(uint32_t ch);
-	static std::ostream& Date::parseFormatChar
+	static Optional<uint32_t> parsePadChar(uint32_t ch);
+	std::ostream& parseFormatChar
 	(
 		std::ostream& s,
-		uint32_t ch
-	);
+		uint32_t ch,
+		Optional<uint32_t> padChar
+	) const;
 public:
 	static constexpr size_t secPerMin = 60;
 	static constexpr size_t secPerHour = 3600;
 	static constexpr size_t minPerHour = 60;
 	static constexpr size_t hoursPerDay = 24;
+	static constexpr size_t secPerDay = secPerHour * hoursPerDay;
 	static constexpr uint64_t nsPerMin = TimeSpec::nsPerSec * secPerMin;
 	static constexpr uint64_t nsPerHour = nsPerMin * minPerHour;
-	static constexpr uint64_t nsPerDay = nsPerHour * minPerDay;
+	static constexpr uint64_t nsPerDay = nsPerHour * hoursPerDay;
 
 	Date() : Date(0, 0, 0) {}
 	Date(uint64_t _nsecs) : Date(TimeSpec::fromNs(_nsecs)) {}
@@ -107,13 +110,8 @@ public:
 	}
 
 	static Date now();
-	static constexpr uint16_t getMonthOffset
-	(
-		ssize_t i,
-		bool _inLeapYear
-	);
-
-	static constexpr uint16_t getMonthOffset(ssize_t i)
+	static uint16_t getMonthOffset(ssize_t i, bool _inLeapYear);
+	uint16_t getMonthOffset(ssize_t i) const
 	{
 		return getMonthOffset(i, inLeapYear());
 	}
@@ -131,6 +129,12 @@ public:
 		return time.toNs() / nsPerDay;
 	}
 
+	double getFloatDay() const { return getFloatDay(toTimeSpec()); }
+	static double getFloatDay(const TimeSpec& time)
+	{
+		return time.toFloat() / secPerDay;
+	}
+
 	// Gets the remainder of the day, in nanoseconds.
 	TimeSpec getTimeWithinDay() const;
 
@@ -140,7 +144,7 @@ public:
 
 	// Returns the number of nanoseconds since the epoch, to January 1st
 	// of `year`.
-	static TimeSpec getTimeFromYear(ssize_t year);
+	static TimeSpec getTimeFromYear(ssize_t year)
 	{
 		return TimeSpec::fromNs(getDayFromYear(year) * nsPerDay);
 	}
@@ -161,7 +165,7 @@ public:
 	}
 
 	// Returns `true` if `year` is a leap year, and `false` otherwise.
-	bool inLeapYear() const { return isLeapYear(year); }
+	constexpr bool inLeapYear() const { return isLeapYear(year); }
 
 	// Returns the `Date`'s `month` (zero-based).
 	size_t getMonth() const { return month; }
@@ -270,9 +274,16 @@ public:
 	DeterministicDate
 	(
 		const TimeSpec& _time,
-		int32_t tzOffset = 0,
+		int32_t tzOffset,
 		F&& func
 	) : time(_time), timeZoneOffset(tzOffset), dstFunc(func) {}
+
+	template<typename F>
+	DeterministicDate
+	(
+		const TimeSpec& _time,
+		F&& func
+	) : DeterministicDate(_time, 0, func) {}
 
 	DeterministicDate
 	(

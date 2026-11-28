@@ -46,7 +46,7 @@ template<typename T, typename U, EnableIf<Conj
 	IsInt<U>,
 	std::is_signed<U>
 >::value, bool> = false>
-static constexpr remEuclidInt(const T& a, const U& b)
+static constexpr U remEuclidInt(const T& a, const U& b)
 {
 	auto ret = clampToInt<U>(std::fmod(a, b));
 	return ret < U(0) ? ret + b : ret;
@@ -89,7 +89,7 @@ public:
 	static constexpr size_t msPerSec = 1000;
 	static constexpr size_t msPerMin = msPerSec * secPerMin;
 	static constexpr size_t msPerHour = msPerMin * minPerHour;
-	static constexpr size_t msPerDay = msPerHour * minPerDay;
+	static constexpr size_t msPerDay = msPerHour * hoursPerDay;
 
 	AVM1DateImpl() : time(invalidTime) {}
 	AVM1DateImpl(const TimeSpec& _time) : time(_time) {}
@@ -113,13 +113,8 @@ public:
 	const TimeSpec& getTime() const { return time; }
 	bool isValid() const { return time != invalidTime; }
 	static Date now(AVM1Activation& act);
-	static constexpr uint16_t getMonthOffset
-	(
-		ssize_t i,
-		bool _inLeapYear
-	);
-
-	static constexpr uint16_t getMonthOffset(ssize_t i)
+	static uint16_t getMonthOffset(ssize_t i, bool _inLeapYear);
+	uint16_t getMonthOffset(ssize_t i) const
 	{
 		return getMonthOffset(i, inLeapYear());
 	}

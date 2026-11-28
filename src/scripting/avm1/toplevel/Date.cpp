@@ -52,11 +52,7 @@ AVM1DateImpl AVM1DateImpl::now(AVM1Activation& act)
 	return AVM1DateImpl(act.getSys()->date->now());
 }
 
-constexpr uint16_t AVM1DateImpl::getMonthOffset
-(
-	ssize_t i,
-	bool _inLeapYear
-)
+uint16_t AVM1DateImpl::getMonthOffset(ssize_t i, bool _inLeapYear)
 {
 	if (i < 0)
 		return 0;
@@ -667,7 +663,7 @@ AVM1_DATE_SETTER_BODY(Milliseconds)
 {
 	auto ms = AVM1_ARG_UNPACK.unpackIfDefined<number_t>([&]
 	{
-		return date.getMillieconds();
+		return date.getMilliseconds();
 	});
 
 	return std::make_pair(date.getDay(), AVM1DateImpl::makeTimeMs

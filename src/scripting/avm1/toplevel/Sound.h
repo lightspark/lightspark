@@ -23,7 +23,7 @@
 #include "backends/colortransformbase.h"
 #include "gc/ptr.h"
 #include "scripting/avm1/function.h"
-#include "scripting/avm1/object.h"
+#include "scripting/avm1/object/object.h"
 
 // Based on Ruffle's `avm1::globals::sound` crate.
 
@@ -62,7 +62,7 @@ public:
 		Loaded,
 	};
 private:
-	Type type
+	Type type;
 	union
 	{
 		std::vector<QueuedPlay> queuedPlays;

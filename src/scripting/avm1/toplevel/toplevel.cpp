@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -24,20 +24,98 @@
 #include "gc/context.h"
 #include "gc/ptr.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/array.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
+#include "scripting/avm1/toplevel/Accessibility.h"
+#include "scripting/avm1/toplevel/AsBroadcaster.h"
+#include "scripting/avm1/toplevel/BevelFilter.h"
+#include "scripting/avm1/toplevel/BitmapData.h"
+#include "scripting/avm1/toplevel/BitmapFilter.h"
+#include "scripting/avm1/toplevel/BlurFilter.h"
+#include "scripting/avm1/toplevel/Boolean.h"
+#include "scripting/avm1/toplevel/Button.h"
+#include "scripting/avm1/toplevel/Camera.h"
+#include "scripting/avm1/toplevel/Color.h"
+#include "scripting/avm1/toplevel/ColorMatrixFilter.h"
+#include "scripting/avm1/toplevel/ColorTransform.h"
+#include "scripting/avm1/toplevel/ContextMenu.h"
+#include "scripting/avm1/toplevel/ContextMenuItem.h"
+#include "scripting/avm1/toplevel/ConvolutionFilter.h"
+#include "scripting/avm1/toplevel/Date.h"
+#include "scripting/avm1/toplevel/DropShadowFilter.h"
+#include "scripting/avm1/toplevel/Error.h"
+#include "scripting/avm1/toplevel/ExternalInterface.h"
+#include "scripting/avm1/toplevel/FileReference.h"
+#include "scripting/avm1/toplevel/FileReferenceList.h"
+#include "scripting/avm1/toplevel/GlowFilter.h"
+#include "scripting/avm1/toplevel/GradientBevelFilter.h"
+#include "scripting/avm1/toplevel/GradientGlowFilter.h"
+#include "scripting/avm1/toplevel/Key.h"
+#include "scripting/avm1/toplevel/LoadVars.h"
+#include "scripting/avm1/toplevel/LocalConnection.h"
+#include "scripting/avm1/toplevel/Math.h"
+#include "scripting/avm1/toplevel/Matrix.h"
+#include "scripting/avm1/toplevel/Microphone.h"
+#include "scripting/avm1/toplevel/Mouse.h"
+#include "scripting/avm1/toplevel/MovieClip.h"
+#include "scripting/avm1/toplevel/MovieClipLoader.h"
+#include "scripting/avm1/toplevel/NetConnection.h"
+#include "scripting/avm1/toplevel/NetStream.h"
+#include "scripting/avm1/toplevel/Number.h"
+#include "scripting/avm1/toplevel/Point.h"
+#include "scripting/avm1/toplevel/PrintJob.h"
+#include "scripting/avm1/toplevel/Rectangle.h"
+#include "scripting/avm1/toplevel/Selection.h"
+#include "scripting/avm1/toplevel/SharedObject.h"
+#include "scripting/avm1/toplevel/Sound.h"
+#include "scripting/avm1/toplevel/Stage.h"
+#include "scripting/avm1/toplevel/String.h"
+#include "scripting/avm1/toplevel/StyleSheet.h"
+#include "scripting/avm1/toplevel/SystemCapabilities.h"
+#include "scripting/avm1/toplevel/System.h"
+#include "scripting/avm1/toplevel/SystemIME.h"
+#include "scripting/avm1/toplevel/SystemSecurity.h"
+#include "scripting/avm1/toplevel/TextField.h"
+#include "scripting/avm1/toplevel/TextFormat.h"
+#include "scripting/avm1/toplevel/TextRenderer.h"
+#include "scripting/avm1/toplevel/TextSnapshot.h"
+#include "scripting/avm1/toplevel/Transform.h"
+#include "scripting/avm1/toplevel/Video.h"
+#include "scripting/avm1/toplevel/XML.h"
+#include "scripting/avm1/toplevel/XMLNode.h"
+#include "scripting/avm1/toplevel/XMLSocket.h"
 #include "scripting/avm1/value.h"
 #include "tiny_string.h"
 #include "utils/array.h"
 #include "utils/optional.h"
 
+namespace std
+{
+
+template<>
+struct iterator_traits<lightspark::CharIterator>
+{
+	using difference_type = ssize_t;
+	using value_type = uint32_t;
+	using pointer = char*;
+	using reference = uint32_t;
+	using iterator_category = bidirectional_iterator_tag;
+};
+
+};
+
 using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals` crate.
+
+namespace lightspark
+{
 
 AVM1Value parseIntImpl
 (
@@ -163,6 +241,8 @@ AVM1Value parseIntImpl
 	return empty ? NaN : std::copysign(ret, sign);
 }
 
+}
+
 template<bool isTimeout>
 AVM1_FUNCTION_DECL(createTimer)
 {
@@ -179,7 +259,7 @@ AVM1_FUNCTION_DECL(createTimer)
 	std::vector<AVM1Value> funcArgs;
 	AVM1_ARG_CHECK(unpacker.next(!isFunc)(ival, [&](const auto& val)
 	{
-		return !val.is<UndefinedVal>();
+		return !val.isUndefined();
 	})(funcArgs).prev(!isFunc));
 
 	Impl<IIntervalRunner> callback;
@@ -208,7 +288,7 @@ AVM1_FUNCTION_DECL(trace)
 	tiny_string str;
 	AVM1_ARG_UNPACK(str);
 	act.getSys()->trace(str);
-	return undefVal;
+	return AVM1Value::undefinedVal;
 }
 
 AVM1_FUNCTION_DECL(isFinite)
@@ -223,14 +303,12 @@ AVM1_FUNCTION_DECL(isNaN)
 
 AVM1_FUNCTION_DECL(parseInt)
 {
-	AVM1_ARG_UNPACK_NAMED(unpacker);
-
 	// NOTE, ECMA-262 violation: `parseInt()` returns `undefined`, instead
 	// of `NaN`.
 	tiny_string str;
-	Optional<int32_t> radix
-	AVM1_ARG_CHECK(unpacker(str)(radix));
-	return parseIntImpl(act, str, radix)
+	Optional<int32_t> radix;
+	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(str)(radix));
+	return parseIntImpl(act, str, radix);
 }
 
 AVM1_FUNCTION_DECL(parseFloat)
@@ -247,31 +325,27 @@ AVM1_FUNCTION_DECL(asSetPropFlags)
 {
 	AVM1_ARG_UNPACK_NAMED(unpacker);
 
-	GcPtr<AVM1Object> obj;
-
-	if (!unpacker(obj).isValid())
+	if (args.empty())
 	{
 		LOG(LOG_ERROR, "`ASSetPropFlags()` called without an object.");
 		return AVM1Value::undefinedVal;
 	}
 
-	Optional<tiny_string> propList;
-	unpacker(propList, [&](const AVM1Value& val)
-	{
-		return !val.is<NullVal>();
-	});
+	auto obj = unpacker.unpack<_GC<AVM1Object>>();
+	AVM1PropFlags setFlags;
+	AVM1PropFlags clearFlags;
+	unpacker.next(1)(setFlags, 0)(clearFlags, 0);
+
+	auto propList = unpacker.prev(2).tryUnpackIf
+	<
+		tiny_string
+	>([&](const AVM1Value& val) { return !val.isNull(); });
 
 	if (!unpacker.isValid())
 	{
 		LOG(LOG_ERROR, "`ASSetPropFlags()` called without a property list.");
 		return AVM1Value::undefinedVal;
 	}
-
-
-	AVM1PropFlags setFlags;
-	AVM1PropFlags clearFlags;
-
-	unpacker(setFlags, 0)(clearFlags, 0);
 
 	obj->setPropFlags(propList, setFlags, clearFlags);
 	return AVM1Value::undefinedVal;
@@ -323,7 +397,7 @@ AVM1_FUNCTION_DECL(unescape)
 	return URLInfo::decode(str, URLInfo::ENCODE_ESCAPE);
 }
 
-AVM1_FUNCTION_DECL(getNaN)
+AVM1_GETTER_DECL(NaN)
 {
 	// NOTE: `NaN` was added in SWF 5.
 	if (act.getSwfVersion() <= 4)
@@ -332,7 +406,7 @@ AVM1_FUNCTION_DECL(getNaN)
 	return std::numeric_limits<number_t>::quiet_NaN();
 }
 
-AVM1_FUNCTION_DECL(getInfinity)
+AVM1_GETTER_DECL(Infinity)
 {
 	// NOTE: `Infinity` was added in SWF 5.
 	if (act.getSwfVersion() <= 4)
@@ -341,24 +415,33 @@ AVM1_FUNCTION_DECL(getInfinity)
 	return std::numeric_limits<number_t>::infinity();
 }
 
+constexpr auto protoFlags = AVM1PropFlags::DontEnum;
+
+#define o(func) func
+
 static constexpr auto globalDecls =
 {
-	AVM1Decl("trace", trace, AVM1PropFlags::DontEnum),
-	AVM1Decl("isFinite", isFinite, AVM1PropFlags::DontEnum),
-	AVM1Decl("isNaN", isNaN, AVM1PropFlags::DontEnum),
-	AVM1Decl("parseInt", parseInt, AVM1PropFlags::DontEnum),
-	AVM1Decl("parseFloat", parseFloat, AVM1PropFlags::DontEnum),
-	AVM1Decl("ASSetPropFlags", asSetPropFlags, AVM1PropFlags::DontEnum),
-	AVM1Decl("clearInterval", clearInterval, AVM1PropFlags::DontEnum),
-	AVM1Decl("setInterval", setInterval, AVM1PropFlags::DontEnum),
-	AVM1Decl("clearTimeout", clearTimeout, AVM1PropFlags::DontEnum),
-	AVM1Decl("setTimeout", setTimeout, AVM1PropFlags::DontEnum),
-	AVM1Decl("updateAfterEvent", updateAfterEvent, AVM1PropFlags::DontEnum),
-	AVM1Decl("escape", escape, AVM1PropFlags::DontEnum),
-	AVM1Decl("unescape", unescape, AVM1PropFlags::DontEnum),
-	AVM1Decl("NaN", getNaN, nullptr, AVM1PropFlags::DontEnum),
-	AVM1Decl("Infinity", getInfinity, nullptr, AVM1PropFlags::DontEnum)
+	AVM1_FUNCTION_PROTO(trace, protoFlags),
+	AVM1_FUNCTION_PROTO(isFinite, protoFlags),
+	AVM1_FUNCTION_PROTO(isNaN, protoFlags),
+	AVM1_FUNCTION_PROTO(parseInt, protoFlags),
+	AVM1_FUNCTION_PROTO(parseFloat, protoFlags),
+	AVM1_FUNCTION_PROTO(asSetPropFlags, protoFlags),
+	AVM1_FUNCTION_PROTO(clearInterval, protoFlags),
+	AVM1_FUNCTION_PROTO(setInterval, protoFlags),
+	AVM1_FUNCTION_PROTO(clearTimeout, protoFlags),
+	AVM1_FUNCTION_PROTO(setTimeout, protoFlags),
+	AVM1_FUNCTION_PROTO(updateAfterEvent, protoFlags),
+	AVM1_FUNCTION_PROTO(escape, protoFlags),
+	AVM1_FUNCTION_PROTO(unescape, protoFlags),
+	AVM1_GETTER_PROTO(NaN, NaN, protoFlags),
+	AVM1_GETTER_PROTO(Infinity, Infinity, protoFlags),
 };
+
+#undef o
+
+namespace lightspark
+{
 
 CreateGlobalsType createGlobals(GcContext& ctx)
 {
@@ -367,8 +450,8 @@ CreateGlobalsType createGlobals(GcContext& ctx)
 	auto objClass = AVM1Object::createClass(declCtx);
 	auto funcClass = AVM1FunctionObject::createClass(declCtx);
 	auto bcastPair = AsBroadcaster::createClass(declCtx, objClass->proto);
-	auto bcastFuncs = bcastPair.funcs;
-	auto bcastClass = bcastPair._class;
+	auto bcastFuncs = bcastPair.first;
+	auto bcastClass = bcastPair.second;
 
 	auto flash = NEW_GC_PTR(ctx, AVM1Object(ctx, objClass->proto));
 	auto external = NEW_GC_PTR(ctx, AVM1Object(ctx, objClass->proto));
@@ -378,7 +461,7 @@ CreateGlobalsType createGlobals(GcContext& ctx)
 	auto net = NEW_GC_PTR(ctx, AVM1Object(ctx, objClass->proto));
 
 	#define CREATE_CLASS(name, class, parent, ...) \
-		auto name#Class = class::createClass(declCtx, parent##Class->proto, ##__VA_ARGS__)
+		auto name##Class = class::createClass(declCtx, parent##Class->proto, ##__VA_ARGS__)
 
 	CREATE_CLASS(button, AVM1Button, obj);
 	CREATE_CLASS(movieClip, AVM1MovieClip, obj);
@@ -608,4 +691,6 @@ CreateGlobalsType createGlobals(GcContext& ctx)
 		globals,
 		bcastFuncs
 	);
+}
+
 }

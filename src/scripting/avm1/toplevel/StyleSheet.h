@@ -22,7 +22,7 @@
 
 #include "backends/html/style_sheet.h"
 #include "scripting/avm1/function.h"
-#include "scripting/avm1/object.h"
+#include "scripting/avm1/object/object.h"
 
 // Based on Ruffle's `avm1::globals::style_sheet` crate.
 

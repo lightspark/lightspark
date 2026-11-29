@@ -51,7 +51,7 @@ public:
 	AVM1_FUNCTION_TYPE_DECL(AVM1Microphone, setCodec);
 	AVM1_FUNCTION_TYPE_DECL(AVM1Microphone, setEncodeQuality);
 	AVM1_FUNCTION_TYPE_DECL(AVM1Microphone, setFramesPerPacket);
-	AVM1_FUNCTION_TYPE_DECL(AVM1Microphone, setRate;
+	AVM1_FUNCTION_TYPE_DECL(AVM1Microphone, setRate);
 	AVM1_FUNCTION_TYPE_DECL(AVM1Microphone, setGain);
 	AVM1_FUNCTION_TYPE_DECL(AVM1Microphone, setUseEchoSuppression);
 	AVM1_GETTER_TYPE_DECL(AVM1Microphone, ActivityLevel);

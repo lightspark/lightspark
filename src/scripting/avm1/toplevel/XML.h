@@ -22,7 +22,7 @@
 
 #include "gc/ptr.h"
 #include "scripting/avm1/function.h"
-#include "scripting/avm1/object.h"
+#include "scripting/avm1/object/object.h"
 #include "scripting/avm1/toplevel/XMLNode.h"
 #include "utils/optional.h"
 #include "tiny_string.h"
@@ -93,10 +93,10 @@ public:
 	);
 
 	// Get the document's XML declaration.
-	Optional<const tiny_string&> getXMLDecl() const { return xmlDecl; }
+	Optional<const tiny_string&> getXMLDecl() const { return xmlDecl.asRef(); }
 
 	// Get the first `DOCTYPE` node in the document.
-	Optional<const tiny_string&> getDocType() const { return docType; }
+	Optional<const tiny_string&> getDocType() const { return docType.asRef(); }
 
 	// Get the document's last parse error.
 	const XMLStatus& getStatus() const { return status; }

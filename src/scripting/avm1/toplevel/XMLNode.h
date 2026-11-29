@@ -22,7 +22,7 @@
 
 #include "gc/ptr.h"
 #include "scripting/avm1/function.h"
-#include "scripting/avm1/object.h"
+#include "scripting/avm1/object/object.h"
 #include "utils/optional.h"
 #include "tiny_string.h"
 

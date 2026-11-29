@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -27,6 +27,7 @@
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/toplevel/BitmapFilter.h"
 #include "swftypes.h"
+#include "utils/span.h"
 
 // Based on Ruffle's `avm1::globals::convolution_filter` crate.
 
@@ -39,8 +40,6 @@ class AVM1SystemClass;
 class AVM1Value;
 class FILTER;
 class GcContext;
-template<typename T>
-class Span;
 
 using Vector2u8 = Vector2Tmpl<uint8_t>;
 
@@ -88,10 +87,10 @@ private:
 		Optional<const AVM1Value&> value
 	);
 public:
-	AVM1ConvolutionFilter(AVM1Activationt& act);
+	AVM1ConvolutionFilter(AVM1Activation& act);
 	AVM1ConvolutionFilter
 	(
-		AVM1Activationt& act,
+		AVM1Activation& act,
 		const Span<AVM1Value>& args
 	);
 

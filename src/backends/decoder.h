@@ -117,6 +117,7 @@ public:
 	virtual bool discardFrame()=0;
 	virtual uint32_t skipUntil(uint32_t time)=0;
 	virtual void skipAll()=0;
+	virtual bool hasDecodedFrames() const=0;
 	uint32_t getWidth()
 	{
 		return frameWidth;
@@ -176,6 +177,10 @@ public:
 	uint8_t* upload(bool refresh) override
 	{
 		return nullptr;
+	}
+	bool hasDecodedFrames() const override
+	{
+		return false;
 	}
 };
 #ifdef ENABLE_LIBAVCODEC
@@ -285,6 +290,10 @@ public:
 	}
 	//ITextureUploadable interface
 	uint8_t* upload(bool refresh) override;
+	bool hasDecodedFrames() const override
+	{
+		return !streamingbuffers.isEmpty() || !embeddedbuffers.isEmpty();
+	}
 };
 #endif
 
@@ -354,6 +363,10 @@ public:
 	bool hasDecodedFrames() const
 	{
 		return !samplesBufferS16.isEmpty() || !samplesBufferF32.isEmpty();
+	}
+	bool isBufferFull() const
+	{
+		return samplesBufferS16.isFull() || samplesBufferF32.isFull();
 	}
 	uint32_t getFrontTime() const;
 	uint32_t getBytesPerMSec() const

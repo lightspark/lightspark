@@ -30,6 +30,7 @@
 #include "scripting/flash/media/flashmedia.h"
 #include "scripting/flash/utils/ByteArray.h"
 #include "scripting/flash/display/RootMovieClip.h"
+#include "scripting/flash/events/NetStatusEvent.h"
 #include "compat.h"
 #include "backends/audio.h"
 #include "backends/builtindecoder.h"
@@ -1409,6 +1410,7 @@ void NetStreamAppendBytesAction::sinit(Class_base* c)
 NetStream::NetStream(ASWorker* wrk, Class_base* c)
 	:EventDispatcher(wrk,c)
 	,tickStarted(false)
+	,firstTick(true)
 	,paused(false)
 	,closed(true)
 	,streamTime(0)
@@ -1454,6 +1456,7 @@ void NetStream::finalize()
 bool NetStream::destruct()
 {
 	tickStarted=false;
+	firstTick=true;
 	paused=false;
 	closed=true;
 	streamTime=0;
@@ -1629,9 +1632,9 @@ ASFUNCTIONBODY_ATOM(NetStream,_getClient)
 ASFUNCTIONBODY_ATOM(NetStream,_setClient)
 {
 	assert_and_throw(argslen == 1);
-	if(asAtomHandler::isNull(args[0]))
+	if(asAtomHandler::isPrimitive(args[0]))
 	{
-		createError<TypeError>(wrk,0,"");
+		createError<TypeError>(wrk,kInvalidParamError,"");
 		return;
 	}
 
@@ -1681,7 +1684,6 @@ ASFUNCTIONBODY_ATOM(NetStream,_constructor)
 	else
 		th->peerID = CONNECT_TO_FMS;
 
-	th->incRef();
 	if (netConnection.isNull())
 		netConnection = _MR(Class<NetConnection>::getInstanceSNoArgs(wrk));
 	th->connection=netConnection;
@@ -2120,7 +2122,7 @@ void NetStream::tick()
 	}
 	else
 	{
-		if (this->bufferLength > 0)
+		if (!firstTick && this->bufferLength > 0)
 			streamTime+=1000/frameRate;
 		if (audioDecoder)
 			audioDecoder->skipAll();
@@ -2132,10 +2134,11 @@ void NetStream::tick()
 	countermutex.unlock();
 	if (videoDecoder)
 	{
-		videoDecoder->skipUntil(streamTime);
+		firstTick=false;
 		//The next line ensures that the downloader will not be destroyed before the upload jobs are fenced
-		if (!videoDecoder->getQueued())
+		if (!videoDecoder->getQueued() && videoDecoder->hasDecodedFrames())
 		{
+			videoDecoder->skipUntil(streamTime);
 			videoDecoder->waitForFencing();
 			getSys()->getRenderThread()->addUploadJob(videoDecoder);
 		}
@@ -2144,13 +2147,25 @@ void NetStream::tick()
 
 void NetStream::tickFence()
 {
+	Locker l(mutex);
+	//Change the state to invalid to avoid locking
+	videoDecoder=nullptr;
+	audioDecoder=nullptr;
+	//Clean up everything for a possible re-run
+	if (downloader)
+		getSys()->downloadManager->destroy(downloader);
+	//This transition is critical, so the mutex is needed
+	downloader=nullptr;
+	if (audioStream)
+		getSys()->audioManager->removeStream(audioStream);
+	audioStream=nullptr;
 }
 
 bool NetStream::isReady() const
 {
 	//Must have videoDecoder, but audioDecoder is optional (in
 	//case the video doesn't have audio)
-	return videoDecoder && videoDecoder->isValid() && 
+	return videoDecoder && videoDecoder->isValid() &&
 			(!audioDecoder || audioDecoder->isValid());
 }
 
@@ -2251,23 +2266,22 @@ void NetStream::execute()
 		{
 			//Check if threadAbort has been called, if so, stop this loop
 			if(closed)
-			{
 				done = true;
-				continue;
-			}
-			bool decodingSuccess= bufferfull && streamDecoder->decodeNextFrame();
-			if(!decodingSuccess && bufferfull)
-			{
-				if (s.tellg() == -1)
-				{
-					done = true;
-					continue;
-				}
-
-				LOG(LOG_INFO,"decoding failed:"<<s.tellg()<<" "<<this->getReceivedLength());
-				bufferfull = false;
-			}
 			else
+			{
+				bool decodingSuccess= bufferfull && streamDecoder->decodeNextFrame();
+				if(!decodingSuccess && bufferfull)
+				{
+					if (s.tellg() == -1)
+						done = true;
+					else
+					{
+						LOG(LOG_INFO,"decoding failed:"<<s.tellg()<<" "<<this->getReceivedLength());
+						bufferfull = false;
+					}
+				}
+			}
+			if (!done)
 			{
 				if (streamDecoder->videoDecoder)
 				{
@@ -2302,20 +2316,29 @@ void NetStream::execute()
 				videoDecoder=streamDecoder->videoDecoder;
 				this->incRef();
 				getVm(getSystemState())->addEvent(_MR(this),
-								  _MR(Class<NetStatusEvent>::getInstanceS(getInstanceWorker(),"status", "NetStream.Play.Start")));
+												  _MR(Class<NetStatusEvent>::getInstanceS(getInstanceWorker(),"status", "NetStream.Play.Start")));
 			}
 			if(audioDecoder==nullptr && streamDecoder->audioDecoder)
 				audioDecoder=streamDecoder->audioDecoder;
-			
+
 			if(audioStream==nullptr && audioDecoder && audioDecoder->isValid() && getSys()->audioManager)
+			{
 				audioStream=getSystemState()->audioManager->createStream(audioDecoder,streamDecoder->hasVideo(),this,-1,0,soundTransform ? number_t(soundTransform->volume)/100.0 : 1.0);
-			if(!tickStarted && isReady() && frameRate && ((framesdecoded / frameRate) >= this->bufferTime))
+			}
+			if(!tickStarted
+				&& isReady()
+				&& frameRate
+				&& (done
+					|| ((framesdecoded / frameRate) >= this->bufferTime)
+					|| (audioDecoder && audioDecoder->isBufferFull())
+					)
+				)
 			{
 				tickStarted=true;
 				paused=false;
 				this->incRef();
 				getVm(getSystemState())->addEvent(_MR(this),
-								  _MR(Class<NetStatusEvent>::getInstanceS(getInstanceWorker(),"status", "NetStream.Buffer.Full")));
+												  _MR(Class<NetStatusEvent>::getInstanceS(getInstanceWorker(),"status", "NetStream.Buffer.Full")));
 				getSystemState()->addTick(1000/frameRate,this);
 				//Also ask for a render rate equal to the video one (capped at 24)
 				float localRenderRate=dmin(frameRate,24);
@@ -2350,8 +2373,6 @@ void NetStream::execute()
 				}
 			}
 			profile->accountTime(chronometer.checkpoint());
-			if(threadAborting)
-				throw JobTerminationException();
 		}
 #endif //ENABLE_LIBAVCODEC
 	}
@@ -2379,36 +2400,17 @@ void NetStream::execute()
 		if(videoDecoder)
 			videoDecoder->setFlushing();
 		
+		this->incRef();
+		getVm(getSystemState())->addEvent(_MR(this), _MR(Class<NetStatusEvent>::getInstanceS(getInstanceWorker(),"status", "NetStream.Buffer.Flush")));
 		if(audioDecoder)
 			audioDecoder->waitFlushed();
 		if(videoDecoder)
 			videoDecoder->waitFlushed();
 
-		if (!this->closed)
-		{
-			this->incRef();
-			getVm(getSystemState())->addEvent(_MR(this), _MR(Class<NetStatusEvent>::getInstanceS(getInstanceWorker(),"status", "NetStream.Buffer.Flush")));
-			this->incRef();
-			getVm(getSystemState())->addEvent(_MR(this), _MR(Class<NetStatusEvent>::getInstanceS(getInstanceWorker(),"status", "NetStream.Play.Stop")));
-		}
-	}
-	//Before deleting stops ticking, removeJobs also spin waits for termination
-	getSystemState()->removeJob(this);
-	tickStarted=false;
-
-	{
-		Locker l(mutex);
-		//Change the state to invalid to avoid locking
-		videoDecoder=nullptr;
-		audioDecoder=nullptr;
-		//Clean up everything for a possible re-run
-		if (downloader)
-			getSys()->downloadManager->destroy(downloader);
-		//This transition is critical, so the mutex is needed
-		downloader=nullptr;
-		if (audioStream)
-			getSys()->audioManager->removeStream(audioStream);
-		audioStream=nullptr;
+		this->incRef();
+		getVm(getSystemState())->addEvent(_MR(this), _MR(Class<NetStatusEvent>::getInstanceS(getInstanceWorker(),"status", "NetStream.Play.Stop")));
+		this->incRef();
+		getVm(getSystemState())->addEvent(_MR(this), _MR(Class<NetStatusEvent>::getInstanceS(getInstanceWorker(),"status", "NetStream.Buffer.Empty")));
 	}
 	if (sbuf)
 		delete sbuf;

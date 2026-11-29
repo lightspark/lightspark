@@ -217,6 +217,10 @@ public:
 			tmp=size;
 		return tmp;
 	}
+	bool isFull() const
+	{
+		return !empty && bufferTail==bufferHead;
+	}
 
 };
 

@@ -294,6 +294,7 @@ class NetStream: public EventDispatcher, public IThreadJob, public ITickJob
 {
 private:
 	bool tickStarted;
+	bool firstTick;
 	//Indicates whether the NetStream is paused
 	bool paused;
 	//Indicates whether the NetStream has been closed/threadAborted. This is reset at every play() call.

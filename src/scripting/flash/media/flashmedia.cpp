@@ -203,15 +203,35 @@ bool Video::destruct()
 {
 	videotag=nullptr;
 	resetDecoder();
-	netStream.reset();
+	if (netStream)
+		netStream->removeStoredMember();
+	netStream=nullptr;
 	return DisplayObject::destruct();
 }
 
 void Video::finalize()
 {
 	resetDecoder();
-	netStream.reset();
+	if (netStream)
+		netStream->removeStoredMember();
+	netStream=nullptr;
 	DisplayObject::finalize();
+}
+
+void Video::prepareShutdown()
+{
+	if (preparedforshutdown)
+		return;
+	DisplayObject::prepareShutdown();
+	if (netStream)
+		netStream->prepareShutdown();
+}
+bool Video::countCylicMemberReferences(garbagecollectorstate& gcstate)
+{
+	bool ret = DisplayObject::countCylicMemberReferences(gcstate);
+	if (netStream)
+		ret = netStream->countAllCylicMemberReferences(gcstate) || ret;
+	return ret;
 }
 
 void Video::advanceFrame(bool implicit)
@@ -254,7 +274,6 @@ void Video::refreshSurfaceState()
 			isRendering=false;
 		}
 	}
-	this->getCachedSurface()->getState()->matrix = MATRIX();
 }
 void Video::requestInvalidation(InvalidateQueue* q, bool forceTextureRefresh)
 {
@@ -267,8 +286,24 @@ IDrawable *Video::invalidate(bool smoothing)
 	number_t width,height;
 	number_t bxmin=0,bxmax=0,bymin=0,bymax=0;
 	boundsRect(bxmin,bxmax,bymin,bymax,false);
+	if (videoHeight == 0 && videoWidth==0 && netStream && netStream->lockIfReady())
+	{
+		//Get size
+		this->getCachedSurface()->tex = &netStream->getTexture();
+		videoWidth=netStream->getVideoWidth();
+		videoHeight=netStream->getVideoHeight();
+		netStream->unlock();
+	}
 	MATRIX matrix = getMatrix();
-	
+
+	if (videoHeight && videoWidth)
+	{
+		number_t scalex = number_t(this->width)/number_t(this->videoWidth);
+		number_t scaley = number_t(this->height)/number_t(this->videoHeight);
+		matrix.xx*=scalex;
+		matrix.yy*=scaley;
+	}
+
 	bool isMask=false;
 	MATRIX m;
 	m.scale(matrix.getScaleX(),matrix.getScaleY());
@@ -302,7 +337,7 @@ void Video::resetDecoder()
 
 Video::Video(ASWorker* wk, Class_base* c, uint32_t w, uint32_t h, DefineVideoStreamTag *v)
 	: DisplayObject(wk,c),width(w),height(h),videoWidth(0),videoHeight(0),
-	netStream(NullRef),videotag(v),embeddedVideoDecoder(nullptr),lastuploadedframe(UINT32_MAX),isRendering(false),
+	netStream(nullptr),videotag(v),embeddedVideoDecoder(nullptr),lastuploadedframe(UINT32_MAX),isRendering(false),
 	deblocking(v ? v->VideoFlagsDeblocking:0),smoothing(v ? v->VideoFlagsSmoothing : false)
 {
 	subtype=SUBTYPE_VIDEO;
@@ -428,7 +463,7 @@ ASFUNCTIONBODY_ATOM(Video,_constructor)
 ASFUNCTIONBODY_ATOM(Video,_getVideoWidth)
 {
 	Video* th=asAtomHandler::as<Video>(obj);
-	if (th->videoWidth == 0 && !th->netStream.isNull() && th->netStream->lockIfReady())
+	if (th->videoWidth == 0 && th->netStream && th->netStream->lockIfReady())
 	{
 		//Get size
 		th->videoWidth=th->netStream->getVideoWidth();
@@ -441,7 +476,7 @@ ASFUNCTIONBODY_ATOM(Video,_getVideoWidth)
 ASFUNCTIONBODY_ATOM(Video,_getVideoHeight)
 {
 	Video* th=asAtomHandler::as<Video>(obj);
-	if (th->videoHeight == 0 && !th->netStream.isNull() && th->netStream->lockIfReady())
+	if (th->videoHeight == 0 && th->netStream && th->netStream->lockIfReady())
 	{
 		//Get size
 		th->videoWidth=th->netStream->getVideoWidth();
@@ -487,7 +522,8 @@ ASFUNCTIONBODY_ATOM(Video,attachNetStream)
 	if(asAtomHandler::isNull(args[0]) || asAtomHandler::isUndefined(args[0])) //Drop the connection
 	{
 		Locker l(th->mutex);
-		th->netStream=NullRef;
+		th->netStream->removeStoredMember();
+		th->netStream=nullptr;
 		th->requestInvalidation(wrk->getSystemState());
 		return;
 	}
@@ -497,10 +533,10 @@ ASFUNCTIONBODY_ATOM(Video,attachNetStream)
 		throw RunTimeException("Type mismatch in Video::attachNetStream");
 
 	//Acquire the netStream
-	ASATOM_INCREF(args[0]);
-
 	Locker l(th->mutex);
-	th->netStream=_MR(asAtomHandler::as<NetStream>(args[0]));
+	th->netStream=asAtomHandler::as<NetStream>(args[0]);
+	th->netStream->incRef();
+	th->netStream->addStoredMember();
 	th->requestInvalidation(wrk->getSystemState());
 }
 ASFUNCTIONBODY_ATOM(Video,clear)

@@ -23,7 +23,6 @@
 #include "interfaces/threading.h"
 #include "compat.h"
 #include "asobject.h"
-#include "threading.h"
 #include "scripting/abcutils.h"
 #include "scripting/flash/events/flashevents.h"
 #include "backends/urlutils.h"

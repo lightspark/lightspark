@@ -296,9 +296,11 @@ void ASObject::AVM1enumerate(std::stack<asAtom>& stack)
 
 void ASObject::addOwnedObject(ASObject* obj)
 {
-	obj->incRef(); // will be decreffed when this is destructed
-	obj->addStoredMember();
-	ownedObjects.insert(obj);
+	if (ownedObjects.insert(obj).second)
+	{
+		obj->incRef(); // will be decreffed when this is destructed
+		obj->addStoredMember();
+	}
 }
 
 void ASObject::sinit(Class_base* c)

@@ -167,17 +167,6 @@ public:
 	ASFUNCTION_ATOM(_constructor);
 };
 
-class NetStatusEvent: public Event
-{
-private:
-	Event* cloneImpl() const override ;
-public:
-	NetStatusEvent(ASWorker* wrk,Class_base* cb, const tiny_string& l="", const tiny_string& c="");
-	static void sinit(Class_base*);
-	ASFUNCTION_ATOM(_constructor);
-	tiny_string statuscode;
-};
-
 class TextEvent: public Event
 {
 protected:

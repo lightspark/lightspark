@@ -437,6 +437,8 @@ bool FFMpegVideoDecoder::discardFrame()
 	}
 	else
 	{
+		if (streamingbuffers.isEmpty())
+			return false;
 		bool ret=streamingbuffers.nonBlockingPopFront();
 		if(flushing && streamingbuffers.isEmpty()) //End of our work
 		{
@@ -1186,7 +1188,6 @@ uint32_t FFMpegAudioDecoder::decodeData(uint8_t* data, int32_t datalen, uint32_t
 	int maxLen = 0;
 	while (ret == 0)
 	{
-		
 		ret = avcodec_receive_frame(codecContext,frameIn);
 		
 		if(ret != 0)

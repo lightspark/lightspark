@@ -80,6 +80,7 @@
 #include "scripting/flash/events/FocusEvent.h"
 #include "scripting/flash/events/HttpStatusEvent.h"
 #include "scripting/flash/events/LocalConnectionEvent.h"
+#include "scripting/flash/events/NetStatusEvent.h"
 #include "scripting/flash/events/StatusEvent.h"
 #include "scripting/flash/filesystem/flashfilesystem.h"
 #include "scripting/flash/filters/flashfilters.h"

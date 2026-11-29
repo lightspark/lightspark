@@ -179,6 +179,7 @@ SET(LIBSPARK_SOURCES
   scripting/flash/events/FocusEvent.cpp
   scripting/flash/events/HttpStatusEvent.cpp
   scripting/flash/events/LocalConnectionEvent.cpp
+  scripting/flash/events/NetStatusEvent.cpp
   scripting/flash/events/StatusEvent.cpp
   scripting/flash/external/ExternalInterface.cpp
   scripting/flash/external/ExtensionContext.cpp

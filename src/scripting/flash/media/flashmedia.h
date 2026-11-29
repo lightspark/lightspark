@@ -190,7 +190,7 @@ private:
 	mutable Mutex mutex;
 	uint32_t width, height;
 	mutable uint32_t videoWidth, videoHeight;
-	_NR<NetStream> netStream;
+	NetStream* netStream;
 	DefineVideoStreamTag* videotag;
 	VideoDecoder* embeddedVideoDecoder;
 	uint32_t lastuploadedframe;
@@ -200,6 +200,8 @@ public:
 	Video(ASWorker* wk,Class_base* c, uint32_t w=320, uint32_t h=240, DefineVideoStreamTag* v=nullptr);
 	bool destruct() override;
 	void finalize() override;
+	void prepareShutdown() override;
+	bool countCylicMemberReferences(garbagecollectorstate& gcstate) override;
 	void advanceFrame(bool implicit) override;
 	void refreshSurfaceState() override;
 	void requestInvalidation(InvalidateQueue* q, bool forceTextureRefresh=false) override;

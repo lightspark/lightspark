@@ -22,6 +22,7 @@
 
 #include <vector>
 
+#include "display_object/DisplayObject.h"
 #include "gc/ptr.h"
 #include "gc/resource.h"
 #include "scripting/avm1/func_macros.h"
@@ -74,6 +75,12 @@ class AVM1Object : public GcResource
 {
 private:
 	using PropMapType = AVM1PropMap<AVM1Prop>::MapType;
+	template<typename T>
+	using IsDispObj = Disj<Conj
+	<
+		std::is_base_of<DisplayObject, T>,
+		Neg<std::is_base_of<AVM1Object, T>>
+	>, IsSame<T, DisplayObjectContainer>>;
 
 	GcContext& gcCtx;
 	AVM1PropMap<AVM1Prop> properties;
@@ -474,17 +481,86 @@ public:
 	DisplayObject* asDispObj() const;
 	DisplayObject* asDispObj();
 
-	template<typename T>
-	bool is() const { return false; }
+	template<typename T, EnableIf<Disj
+	<
+		Neg<IsDispObj<T>>,
+		std::is_base_of<AVM1Object, T>
+	>::value, bool> = false>
+	bool is() const
+	{
+		return dynamic_cast<const T*>(this) != nullptr;
+	}
 
-	template<typename T>
+	template<typename T, EnableIf<Conj
+	<
+		IsDispObj<T>,
+		Neg<IsSame<T, DisplayObject>>
+	>::value, bool> = false>
+	bool is() const
+	{
+		auto obj = asDispObj();
+		return obj != nullptr && obj->template is<T>();
+	}
+
+	template<typename T, EnableIf<Conj
+	<
+		IsDispObj<T>,
+		IsSame<T, DisplayObject>
+	>::value, bool> = false>
+	bool is() const { return asDispObj() != nullptr; }
+
+	template<typename T, EnableIf<Disj
+	<
+		Neg<IsDispObj<T>>,
+		std::is_base_of<AVM1Object, T>
+	>::value, bool> = false>
 	const T* as() const
 	{
 		return is<T>() ? static_cast<const T*>(this) : nullptr;
 	}
 
-	template<typename T>
+	template<typename T, EnableIf<Conj
+	<
+		IsDispObj<T>,
+		Neg<IsSame<T, DisplayObject>>
+	>::value, bool> = false>
+	const T* as() const
+	{
+		auto obj = asDispObj();
+		return obj != nullptr ? obj->template as<T>() : nullptr;
+	}
+
+	template<typename T, EnableIf<Conj
+	<
+		IsDispObj<T>,
+		IsSame<T, DisplayObject>
+	>::value, bool> = false>
+	const T* as() const { return asDispObj(); }
+
+	template<typename T, EnableIf<Disj
+	<
+		Neg<IsDispObj<T>>,
+		std::is_base_of<AVM1Object, T>
+	>::value, bool> = false>
 	T* as() { return is<T>() ? static_cast<T*>(this) : nullptr; }
+
+	template<typename T, EnableIf<Conj
+	<
+		IsDispObj<T>,
+		Neg<IsSame<T, DisplayObject>>
+	>::value, bool> = false>
+	T* as()
+	{
+		auto obj = asDispObj();
+		return obj != nullptr ? obj->template as<T>() : nullptr;
+	}
+
+	template<typename T, EnableIf<Conj
+	<
+		IsDispObj<T>,
+		IsSame<T, DisplayObject>
+	>::value, bool> = false>
+	T* as() { return asDispObj(); }
 
 	template<typename T>
 	Optional<const T&> tryAs() const
@@ -575,37 +651,6 @@ public:
 	// Implements `Object.prototype.unwatch()`.
 	AVM1_FUNCTION_DECL(unwatch);
 };
-
-template<>
-bool AVM1Object::is<DisplayObject>() const
-{
-	return asDispObj() != nullptr;
-}
-
-template<>
-const DisplayObject* AVM1Object::as<DisplayObject>() const
-{
-	return asDispObj();
-}
-
-template<>
-DisplayObject* AVM1Object::as<DisplayObject>()
-{
-	return asDispObj();
-}
-
-#define AVM1_OBJ_IS_AS_DECL(type) \
-template<> \
-bool AVM1Object::is<type>() const; \
-template<> \
-const type* AVM1Object::as<type>() const; \
-template<> \
-type* AVM1Object::as<type>()
-
-AVM1_OBJ_IS_AS_DECL(DisplayObjectContainer);
-AVM1_OBJ_IS_AS_DECL(MovieClip);
-
-#undef AVM1_OBJ_IS_AS_DECL
 
 // Perform a prototype lookup of a given object.
 //

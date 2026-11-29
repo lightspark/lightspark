@@ -138,6 +138,9 @@ void TestRunner::tick()
 	// TODO maybe there is a better way to do that
 	if (!isDone && injector.hasEvents())
 		sys->runTick(frameTime);
+	if (options.playerOptions.hasVideo)
+		compat_msleep(frameTime.toMs()); // sleep to match original frame time
+
 
 	isDone = runEventLoop(eventLoop, sys);
 	isDone |= injector.hasEvents() && injector.endOfInput();

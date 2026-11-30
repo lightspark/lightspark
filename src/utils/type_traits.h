@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2024-2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2024-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -135,6 +135,9 @@ template<typename T>
 using HasTrivialMoveAssign = std::is_trivially_move_assignable<T>;
 template<typename T>
 using HasNothrowMoveAssign = std::is_nothrow_move_assignable<T>;
+
+template<typename T, typename U>
+using CanConvert = std::is_convertible<T, U>;
 
 template<typename T, template<typename...> class U>
 struct IsSpecializationOf : std::false_type {};

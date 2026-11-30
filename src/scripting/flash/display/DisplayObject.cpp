@@ -3401,14 +3401,17 @@ void DisplayObject::AVM1removeOneKeyboardEventListener()
 
 bool DisplayObject::AVM1isHitByMouseEvent(ASObject* dispatcher, MouseEvent* e)
 {
+	if (!isVisible())
+		return false;
 	if (dispatcher == this)
 		return true;
-	if (dispatcher && dispatcher->is<DisplayObject>())
+	ASObject* target = asAtomHandler::getObject(e->target);
+	if (target && target->is<DisplayObject>())
 	{
 		// listener is not the "selected" DisplayObject,
 		// but this DisplayObject may also be under the mouse pointer
 		Vector2f tmp(e->as<MouseEvent>()->localX*TWIPS_FACTOR,e->as<MouseEvent>()->localY*TWIPS_FACTOR);
-		Vector2f globalPoint = dispatcher->as<DisplayObject>()->localToGlobal(tmp,false);
+		Vector2f globalPoint = target->as<DisplayObject>()->localToGlobal(tmp,false);
 		Vector2f localPoint = globalToLocal(globalPoint,false);
 		return !hitTest(globalPoint,localPoint,HIT_TYPE::GENERIC_HIT,true).isNull();
 	}

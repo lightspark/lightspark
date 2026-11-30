@@ -26,6 +26,7 @@
 #include "scripting/avm1/toplevel/Number.h"
 #include "scripting/avm1/value.h"
 #include "tiny_string.h"
+#include "utils/functional.h"
 #include "utils/optional.h"
 #include "utils/span.h"
 #include "utils/type_traits.h"
@@ -170,7 +171,7 @@ TRY_TO_VALUE_BODY(_GC<AVM1Object>)
 		return {};
 	if (isStrict && value.isPrimitive())
 		return {};
-	return value.toObject(act).asOpt();
+	return value.toObject(act);
 }
 
 GET_DEFAULT_VALUE_BODY(_GC<AVM1Object>)
@@ -298,12 +299,10 @@ private:
 	using ArgConv = AVM1ArgConverter<T>;
 	template<typename T>
 	using ValueType = typename T::ValueType;
-	template<typename T, typename F, typename F2 = F>
-	using IsUnpackFunc = Neg<Disj
-	<
-		std::is_convertible<F, T>,
-		std::is_convertible<F2, T>
-	>>;
+	template<typename F>
+	using IsUnpackPred = CanInvokeR<bool, F, AVM1Value>;
+	template<typename T, typename F>
+	using IsUnpackFunc = CanInvokeR<T, F>;
 
 	AVM1Activation& act;
 	Span<const AVM1Value> args;
@@ -369,12 +368,12 @@ public:
 	> = false>
 	T unpack() { return unpackAt<T>(pos++); }
 
-	template<typename T = AVM1Value, EnableIf
+	template<typename T = AVM1Value, typename U, EnableIf<Conj
 	<
-		!IsOptional<T>::value,
-		bool
-	> = false>
-	T unpack(const T& defaultVal)
+		Neg<IsOptional<T>>,
+		Neg<IsUnpackFunc<T, U>>
+	>::value, bool> = false>
+	T unpack(const U& defaultVal)
 	{
 		return unpackAt<T>(pos++, defaultVal);
 	}
@@ -402,17 +401,17 @@ public:
 		});
 	}
 
-	template<typename T = AVM1Value, EnableIf
+	template<typename T = AVM1Value, typename U, EnableIf<Conj
 	<
-		!IsOptional<T>::value,
-		bool
-	> = false>
-	T unpackAt(size_t i, const T& defaultVal)
+		Neg<IsOptional<T>>,
+		Neg<IsUnpackFunc<T, U>>
+	>::value, bool> = false>
+	T unpackAt(size_t i, const U& defaultVal)
 	{
 		if (!valid || i >= args.size())
 		{
 			valid = false;
-			return defaultVal;
+			return T(defaultVal);
 		}
 
 		return ArgConv<T>::toValue(act, args[i], isStrict);
@@ -437,19 +436,20 @@ public:
 	template<typename T = AVM1Value, typename F, EnableIf<Conj
 	<
 		Neg<IsOptional<T>>,
-		IsUnpackFunc<T, F>
+		IsUnpackPred<F>
 	>::value, bool> = false>
 	T unpackIf(F&& func)
 	{
 		return unpackAtIf<T>(pos++, func);
 	}
 
-	template<typename T = AVM1Value, typename F, EnableIf<Conj
+	template<typename T = AVM1Value, typename F, typename U, EnableIf<Conj
 	<
 		Neg<IsOptional<T>>,
-		IsUnpackFunc<T, F>
+		IsUnpackPred<F>,
+		Neg<IsUnpackFunc<T, U>>
 	>::value, bool> = false>
-	T unpackIf(F&& func, const T& defaultVal)
+	T unpackIf(F&& func, const U& defaultVal)
 	{
 		return unpackAtIf<T>(pos++, func, defaultVal);
 	}
@@ -457,7 +457,8 @@ public:
 	template<typename T = AVM1Value, typename F, typename F2, EnableIf<Conj
 	<
 		Neg<IsOptional<T>>,
-		IsUnpackFunc<T, F, F2>
+		IsUnpackPred<F>,
+		IsUnpackFunc<T, F2>
 	>::value, bool> = false>
 	T unpackIf(F&& func, F2&& defaultFunc)
 	{
@@ -467,27 +468,28 @@ public:
 	template<typename T = AVM1Value, typename F, EnableIf<Conj
 	<
 		Neg<IsOptional<T>>,
-		IsUnpackFunc<T, F>
+		IsUnpackPred<F>
 	>::value, bool> = false>
 	T unpackAtIf(size_t i, F&& func)
 	{
-		return tryUnpackAtIf<T>(i, func, [&]
+		return unpackAtIf<T>(i, func, [&]
 		{
 			return ArgConv<T>::getDefaultValue(act);
 		});
 	}
 
-	template<typename T = AVM1Value, typename F, EnableIf<Conj
+	template<typename T = AVM1Value, typename F, typename U, EnableIf<Conj
 	<
 		Neg<IsOptional<T>>,
-		IsUnpackFunc<T, F>
+		IsUnpackPred<F>,
+		Neg<IsUnpackFunc<T, U>>
 	>::value, bool> = false>
-	T unpackAtIf(size_t i, F&& func, const T& defaultVal)
+	T unpackAtIf(size_t i, F&& func, const U& defaultVal)
 	{
 		if (!valid || i >= args.size() || !func(args[i]))
 		{
 			valid = false;
-			return defaultVal;
+			return T(defaultVal);
 		}
 
 		return ArgConv<T>::toValue(act, args[i], isStrict);
@@ -496,7 +498,8 @@ public:
 	template<typename T = AVM1Value, typename F, typename F2, EnableIf<Conj
 	<
 		Neg<IsOptional<T>>,
-		IsUnpackFunc<T, F, F2>
+		IsUnpackPred<F>,
+		IsUnpackFunc<T, F2>
 	>::value, bool> = false>
 	T unpackAtIf(size_t i, F&& func, F2&& func2)
 	{
@@ -522,16 +525,16 @@ public:
 		});
 	}
 
-	template<typename T = AVM1Value, EnableIf
+	template<typename T = AVM1Value, typename U = T, EnableIf<Conj
 	<
-		!IsOptional<T>::value,
-		bool
-	> = false>
-	T unpackIfDefined(const T& defaultVal)
+		Neg<IsOptional<T>>,
+		Neg<IsUnpackFunc<T, U>>
+	>::value, bool> = false>
+	T unpackIfDefined(const U& defaultVal)
 	{
 		return unpackIf<T>([&](const AVM1Value& value)
 		{
-			return !value.is<UndefinedVal>();
+			return !value.isUndefined();
 		}, defaultVal);
 	}
 
@@ -544,7 +547,7 @@ public:
 	{
 		return unpackIf<T>([&](const AVM1Value& value)
 		{
-			return !value.is<UndefinedVal>();
+			return !value.isUndefined();
 		}, func);
 	}
 
@@ -561,7 +564,7 @@ public:
 
 	template<typename T = AVM1Value, typename F, EnableIf
 	<
-		IsUnpackFunc<T, F>::value,
+		IsUnpackPred<F>::value,
 		bool
 	> = false>
 	Optional<T> tryUnpackIf(F&& func)
@@ -571,7 +574,7 @@ public:
 
 	template<typename T = AVM1Value, typename F, EnableIf
 	<
-		IsUnpackFunc<T, F>::value,
+		IsUnpackPred<F>::value,
 		bool
 	> = false>
 	Optional<T> tryUnpackAtIf(size_t i, F&& func)
@@ -586,7 +589,7 @@ public:
 	{
 		return tryUnpackIf<T>([&](const AVM1Value& value)
 		{
-			return !value.is<UndefinedVal>();
+			return !value.isUndefined();
 		});
 	}
 
@@ -622,6 +625,41 @@ public:
 	AVM1ArgUnpacker& operator()(T& value, F&& func)
 	{
 		value = unpack<T>(func);
+		return *this;
+	}
+
+	template<typename T = AVM1Value, typename F, EnableIf<Conj
+	<
+		Neg<IsOptional<T>>,
+		IsUnpackPred<F>
+	>::value, bool> = false>
+	AVM1ArgUnpacker& operator()(T& value, F&& func)
+	{
+		value = unpackIf<T>(func);
+		return *this;
+	}
+
+	template<typename T = AVM1Value, typename F, typename U, EnableIf<Conj
+	<
+		Neg<IsOptional<T>>,
+		IsUnpackPred<F>,
+		Neg<IsUnpackFunc<T, U>>
+	>::value, bool> = false>
+	AVM1ArgUnpacker& operator()(T& value, F&& func, const U& defVal)
+	{
+		value = unpackIf<T>(func, defVal);
+		return *this;
+	}
+
+	template<typename T = AVM1Value, typename F, typename F2, EnableIf<Conj
+	<
+		Neg<IsOptional<T>>,
+		IsUnpackPred<F>,
+		IsUnpackFunc<T, F2>
+	>::value, bool> = false>
+	AVM1ArgUnpacker& operator()(T& value, F&& func, F2&& func2)
+	{
+		value = unpackIf<T>(func, func2);
 		return *this;
 	}
 
@@ -664,6 +702,17 @@ public:
 	AVM1ArgUnpacker& operator()(T& value)
 	{
 		value = tryUnpack<ValueType<T>>();
+		return *this;
+	}
+
+	template<typename T, typename F, EnableIf<Conj
+	<
+		IsOptional<T>,
+		IsUnpackPred<F>
+	>::value, bool> = false>
+	AVM1ArgUnpacker& operator()(T& value, F&& func)
+	{
+		value = tryUnpackIf<ValueType<T>>(func);
 		return *this;
 	}
 };

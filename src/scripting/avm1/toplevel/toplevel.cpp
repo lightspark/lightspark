@@ -336,10 +336,11 @@ AVM1_FUNCTION_DECL(asSetPropFlags)
 	AVM1PropFlags clearFlags;
 	unpacker.next(1)(setFlags, 0)(clearFlags, 0);
 
-	auto propList = unpacker.prev(2).tryUnpackIf
-	<
-		tiny_string
-	>([&](const AVM1Value& val) { return !val.isNull(); });
+	Optional<tiny_string> propList;
+	unpacker.prev(2)(propList, [&](const AVM1Value& val)
+	{
+		return !val.isNull();
+	});
 
 	if (!unpacker.isValid())
 	{

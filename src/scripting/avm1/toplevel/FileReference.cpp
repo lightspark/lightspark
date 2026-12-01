@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -21,8 +21,11 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/AsBroadcaster.h"
+#include "scripting/avm1/toplevel/Date.h"
 #include "scripting/avm1/toplevel/FileReference.h"
 #include "swf.h"
 #include "tiny_string.h"
@@ -34,9 +37,10 @@ using namespace lightspark;
 // Based on Ruffle's `avm1::globals::file_reference` crate.
 
 using AVM1FileRef = AVM1FileReference;
-using AVM1FileReference;
 
 constexpr auto protoFlags = AVM1PropFlags::DontEnum;
+
+#define o(func) AVM1FileRef::func
 
 static constexpr auto protoDecls =
 {
@@ -52,6 +56,8 @@ static constexpr auto protoDecls =
 	AVM1_FUNCTION_TYPE_PROTO(AVM1FileRef, download, protoFlags),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1FileRef, upload, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1FileRef::createClass
 (
@@ -70,13 +76,12 @@ GcPtr<AVM1SystemClass> AVM1FileRef::createClass
 
 AVM1_FUNCTION_BODY(AVM1FileRef, ctor)
 {
-	_this.constCast() = NEW_GC_PTR(act.getGcCtx(), AVM1FileRef(act));
 	return AVM1Value::undefinedVal;
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1FileRef, AVM1FileRef, CreationDate)
 {
-	const auto& info = _this->info;
+	auto info = _this->info.asRef();
 	if (!info.hasValue() || info->creationDate.isNull())
 		return AVM1Value::undefinedVal;
 	return info->creationDate;
@@ -87,14 +92,17 @@ AVM1_GETTER_TYPE_BODY(AVM1FileRef, AVM1FileRef, Creator)
 	return _this->info.andThen([&](const auto& info)
 	{
 		return info.creator;
-	}).transformOr(AVM1Value::undefinedVal);
+	}).transformOr(AVM1Value::undefinedVal, [&](const auto& creator)
+	{
+		return creator;
+	});
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1FileRef, AVM1FileRef, ModificationDate)
 {
 	if (!_this->info.hasValue() || _this->info->modifyDate.isNull())
 		return AVM1Value::undefinedVal;
-	return info->modifyDate;
+	return _this->info->modifyDate;
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1FileRef, AVM1FileRef, Name)
@@ -102,7 +110,10 @@ AVM1_GETTER_TYPE_BODY(AVM1FileRef, AVM1FileRef, Name)
 	return _this->info.andThen([&](const auto& info)
 	{
 		return info.name;
-	}).transformOr(AVM1Value::undefinedVal);
+	}).transformOr(AVM1Value::undefinedVal, [&](const auto& name)
+	{
+		return name;
+	});
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1FileRef, AVM1FileRef, PostData)
@@ -131,7 +142,10 @@ AVM1_GETTER_TYPE_BODY(AVM1FileRef, AVM1FileRef, Type)
 	return _this->info.andThen([&](const auto& info)
 	{
 		return info.fileType;
-	}).transformOr(AVM1Value::undefinedVal);
+	}).transformOr(AVM1Value::undefinedVal, [&](const auto& type)
+	{
+		return type;
+	});
 }
 
 AVM1_FUNCTION_TYPE_BODY(AVM1FileRef, AVM1FileRef, browse)

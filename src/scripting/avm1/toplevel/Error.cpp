@@ -19,11 +19,13 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
 #include "scripting/avm1/value.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/Error.h"
 #include "tiny_string.h"
 
@@ -31,7 +33,7 @@ using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::error` crate.
 
-using AVM1Error;
+#define o(func) AVM1Error::func
 
 static constexpr auto protoDecls =
 {
@@ -39,6 +41,8 @@ static constexpr auto protoDecls =
 	AVM1Decl("name", "Error"),
 	AVM1_FUNCTION_PROTO(toString)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1Error::createClass
 (

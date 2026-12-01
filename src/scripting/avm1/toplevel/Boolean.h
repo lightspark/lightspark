@@ -40,10 +40,10 @@ private:
 public:
 	AVM1Boolean
 	(
-		const GcContext& ctx,
-		GcPtr<AVM1Object> proto,
+		GcContext& ctx,
+		_GC<AVM1Object> proto,
 		bool _value = false
-	);
+	) : AVM1Object(ctx, proto), value(_value) {}
 
 	static GcPtr<AVM1SystemClass> createClass
 	(

@@ -21,11 +21,13 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
 #include "scripting/avm1/value.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/Boolean.h"
 #include "tiny_string.h"
 
@@ -33,26 +35,21 @@ using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::boolean` crate.
 
-AVM1Boolean::AVM1Boolean
-(
-	const GcContext& ctx,
-	GcPtr<AVM1Object> proto,
-	bool _value
-) : AVM1Object(ctx, proto), value(_value) {}
-
-using AVM1Boolean;
-
 constexpr auto protoFlags =
 (
 	AVM1PropFlags::DontEnum |
 	AVM1PropFlags::DontDelete
 );
 
+#define o(func) AVM1Boolean::func
+
 static constexpr auto protoDecls =
 {
 	AVM1_FUNCTION_TYPE_PROTO(AVM1Boolean, toString, protoFlags),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1Boolean, valueOf, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1Boolean::createClass
 (
@@ -70,12 +67,10 @@ AVM1_FUNCTION_BODY(AVM1Boolean, ctor)
 	bool value;
 	AVM1_ARG_UNPACK(value, false);
 
-	INPLACE_NEW_GC_PTR(act.getGcCtx(), _this, AVM1Boolean
-	(
-		act.getGcCtx(),
-		_this->getProto(act).toObject(act),
-		value
-	));
+	auto obj = _this->as<AVM1Boolean>();
+	if (obj == nullptr)
+		return AVM1Value::undefinedVal;
+	obj->value = value;
 
 	return _this;
 }

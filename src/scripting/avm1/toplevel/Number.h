@@ -47,10 +47,10 @@ public:
 
 	AVM1Number
 	(
-		const GcContext& ctx,
-		GcPtr<AVM1Object> proto,
+		GcContext& ctx,
+		_GC<AVM1Object> proto,
 		number_t _num = 0
-	);
+	) : AVM1Object(ctx, proto), num(_num) {}
 
 	static GcPtr<AVM1SystemClass> createClass
 	(

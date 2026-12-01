@@ -21,11 +21,13 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
 #include "scripting/avm1/value.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/Number.h"
 #include "tiny_string.h"
 
@@ -33,14 +35,6 @@ using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::number` crate.
 
-AVM1Number::AVM1Number
-(
-	const GcContext& ctx,
-	GcPtr<AVM1Object> proto,
-	number_t _num
-) : AVM1Object(ctx, proto), num(_num) {}
-
-using AVM1Number;
 using NumLimits = std::numeric_limits<double>;
 
 constexpr auto protoFlags =
@@ -56,6 +50,8 @@ constexpr auto objFlags =
 	AVM1PropFlags::ReadOnly
 );
 
+#define o(func) AVM1Number::func
+
 static constexpr auto protoDecls =
 {
 	AVM1_FUNCTION_TYPE_PROTO(AVM1Number, toString, protoFlags),
@@ -68,10 +64,12 @@ static constexpr auto objDecls =
 	// NOTE: `Number.MIN_VALUE` returns the smallest positive subnormal
 	// `double`.
 	AVM1Decl("MIN_VALUE", NumLimits::denorm_min(), objFlags),
-	AVM1Decl("NaN", NaN, objFlags),
-	AVM1Decl("NEGATIVE_INFINITY", -Infinity, objFlags),
-	AVM1Decl("POSITIVE_INFINITY", Infinity, objFlags)
+	AVM1Decl("NaN", AVM1Number::NaN, objFlags),
+	AVM1Decl("NEGATIVE_INFINITY", -AVM1Number::Infinity, objFlags),
+	AVM1Decl("POSITIVE_INFINITY", AVM1Number::Infinity, objFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1Number::createClass
 (
@@ -90,12 +88,10 @@ AVM1_FUNCTION_BODY(AVM1Number, ctor)
 	number_t num;
 	AVM1_ARG_UNPACK(num, 0);
 
-	INPLACE_NEW_GC_PTR(act.getGcCtx(), _this, AVM1Number
-	(
-		act.getGcCtx(),
-		_this->getProto(act).toObject(act),
-		num
-	));
+	auto obj = _this->as<AVM1Number>();
+	if (obj == nullptr)
+		return AVM1Value::undefinedVal;
+	obj->num = num;
 
 	return _this;
 }
@@ -147,7 +143,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1Number, AVM1Number, toString)
 	for (auto num = std::fabs(_this->num); num; num /= radix)
 	{
 		uint8_t digit = size_t(number) % radix;
-		digit[--i] =
+		digits[--i] =
 		(
 			digit < 10 ?
 			'0' + digit :
@@ -165,5 +161,5 @@ AVM1_FUNCTION_TYPE_BODY(AVM1Number, AVM1Number, valueOf)
 	// NOTE: The object must be a `Number`. This is because
 	// `Number.prototype.valueOf.call()` returns `undefined` for non
 	// `Number` objects.
-	return _this->number;
+	return _this->num;
 }

@@ -21,7 +21,9 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/Camera.h"
 #include "swf.h"
 
@@ -42,7 +44,7 @@ constexpr auto protoFlags =
 	AVM1PropFlags::Version6
 );
 
-using AVM1Camera;
+#define o(func) AVM1Camera::func
 
 static constexpr auto protoDecls =
 {
@@ -71,6 +73,8 @@ static constexpr auto objDecls =
 	AVM1_FUNCTION_PROTO(get),
 	AVM1_GETTER_PROTO(names, Names)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1Camera::createClass
 (
@@ -117,43 +121,43 @@ AVM1_FUNCTION_TYPE_BODY(AVM1Camera, AVM1Camera, setQuality)
 AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, ActivityLevel)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Camera.activityLevel` is a stub.");
-	return -1;
+	return number_t(-1);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, Bandwidth)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Camera.bandwidth` is a stub.");
-	return 0;
+	return number_t(0);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, CurrentFps)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Camera.currentFps` is a stub.");
-	return 15;
+	return number_t(15);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, Fps)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Camera.fps` is a stub.");
-	return 15;
+	return number_t(15);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, Height)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Camera.height` is a stub.");
-	return 0;
+	return number_t(0);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, Index)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Camera.index` is a stub.");
-	return 0;
+	return number_t(0);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, KeyFrameInterval)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Camera.keyFrameInterval` is a stub.");
-	return 15;
+	return number_t(15);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, Loopback)
@@ -165,13 +169,13 @@ AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, Loopback)
 AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, MotionLevel)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Camera.motionLevel` is a stub.");
-	return 50;
+	return number_t(50);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, MotionTimeout)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Camera.motionTimeout` is a stub.");
-	return 2000;
+	return number_t(2000);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, Muted)
@@ -189,13 +193,13 @@ AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, Name)
 AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, Quality)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Camera.quality` is a stub.");
-	return 0;
+	return number_t(0);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Camera, AVM1Camera, Width)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Camera.width` is a stub.");
-	return 0;
+	return number_t(0);
 }
 
 AVM1_FUNCTION_BODY(AVM1Camera, get)

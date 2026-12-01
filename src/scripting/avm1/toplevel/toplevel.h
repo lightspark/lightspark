@@ -60,6 +60,11 @@ struct AVM1SystemPrototypes
 	GcPtr<AVM1SystemClass> rectangle;
 	GcPtr<AVM1SystemClass> transform;
 	GcPtr<AVM1SystemClass> sharedObject;
+	GcPtr<AVM1SystemClass> camera;
+	GcPtr<AVM1SystemClass> microphone;
+	GcPtr<AVM1SystemClass> printJob;
+	GcPtr<AVM1SystemClass> textSnapshot;
+	GcPtr<AVM1SystemClass> textRenderer;
 	GcPtr<AVM1SystemClass> colorTransform;
 	GcPtr<AVM1SystemClass> contextMenu;
 	GcPtr<AVM1SystemClass> contextMenuItem;

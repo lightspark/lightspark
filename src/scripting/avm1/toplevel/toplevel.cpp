@@ -508,6 +508,11 @@ CreateGlobalsType createGlobals(GcContext& ctx)
 	CREATE_CLASS(bitmapData, AVM1BitmapData, obj);
 	CREATE_CLASS(fileReference, AVM1FileReference, obj, bcastFuncs, arrayProto);
 	CREATE_CLASS(sharedObject, AVM1SharedObject, obj);
+	CREATE_CLASS(camera, AVM1Camera, obj);
+	CREATE_CLASS(microphone, AVM1Microphone, obj);
+	CREATE_CLASS(printJob, AVM1PrintJob, obj);
+	CREATE_CLASS(textSnapshot, AVM1TextSnapshot, obj);
+	CREATE_CLASS(textRenderer, AVM1TextRenderer, obj);
 
 	#undef CREATE_CLASS
 
@@ -579,6 +584,9 @@ CreateGlobalsType createGlobals(GcContext& ctx)
 		GLOBAL_CLASS_DONT_ENUM(globals, "LocalConnection", localConnection),
 		GLOBAL_CLASS_DONT_ENUM(globals, "MovieClip", movieClip),
 		GLOBAL_CLASS_DONT_ENUM(globals, "MovieClipLoader", movieClipLoader),
+		GLOBAL_CLASS_DONT_ENUM(globals, "PrintJob", printJob),
+		GLOBAL_CLASS_DONT_ENUM(globals, "TextSnapshot", textSnapshot),
+		GLOBAL_CLASS_DONT_ENUM(globals, "TextRenderer", textRenderer),
 		GLOBAL_CLASS_DONT_ENUM(globals, "Sound", sound),
 		GLOBAL_CLASS_DONT_ENUM(globals, "TextField", textField),
 		GLOBAL_CLASS_DONT_ENUM(globals, "TextFormat", textFormat),
@@ -600,6 +608,8 @@ CreateGlobalsType createGlobals(GcContext& ctx)
 		GLOBAL_DEF_FLAGS(globals, "Accessibility", accessibility, dontEnum),
 		GLOBAL_CLASS_DONT_ENUM(globals, "NetStream", netStream),
 		GLOBAL_CLASS_DONT_ENUM(globals, "NetConnection", netConnection),
+		GLOBAL_CLASS_DONT_ENUM(globals, "Camera", camera),
+		GLOBAL_CLASS_DONT_ENUM(globals, "Microphone", microphone),
 		GLOBAL_CLASS_DONT_ENUM(globals, "XMLSocket", xmlSocket),
 
 		GLOBAL_DEF_FLAGS(globals, "flash", flash, dontEnum),
@@ -673,6 +683,11 @@ CreateGlobalsType createGlobals(GcContext& ctx)
 			rectangleClass,
 			transformClass,
 			sharedObjectClass,
+			cameraClass,
+			microphoneClass,
+			printJobClass,
+			textSnapshotClass,
+			textRendererClass,
 			colorTransformClass,
 			contextMenuClass,
 			contextMenuItemClass,

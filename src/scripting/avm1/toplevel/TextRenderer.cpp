@@ -21,7 +21,9 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/TextRenderer.h"
 #include "swf.h"
 
@@ -43,14 +45,16 @@ constexpr auto objFlagsV9 =
 	AVM1PropFlags::Version9
 );
 
-using AVM1TextRenderer;
+#define o(func) AVM1TextRenderer::func
 
 static constexpr auto objDecls =
 {
 	AVM1_FUNCTION_PROTO(setAdvanceAntialiasingTable, objFlags),
-	AVM1_PROPERTY_PROTO(DisplayMode, objFlagsV9),
-	AVM1_PROPERTY_PROTO(MaxLevel, objFlags)
+	AVM1_PROPERTY_PROTO(displayMode, DisplayMode, objFlagsV9),
+	AVM1_PROPERTY_PROTO(maxLevel, MaxLevel, objFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1TextRenderer::createClass
 (
@@ -60,7 +64,7 @@ GcPtr<AVM1SystemClass> AVM1TextRenderer::createClass
 {
 	auto _class = ctx.makeClass(ctor, superProto);
 
-	ctx.definePropsOn(_class->proto, protoDecls);
+	ctx.definePropsOn(_class->ctor, objDecls);
 	return _class;
 }
 
@@ -84,7 +88,7 @@ AVM1_SETTER_BODY(AVM1TextRenderer, DisplayMode)
 AVM1_GETTER_BODY(AVM1TextRenderer, MaxLevel)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `TextRenderer.maxLevel`'s getter is a stub.");
-	return 4;
+	return number_t(4);
 }
 
 AVM1_SETTER_BODY(AVM1TextRenderer, MaxLevel)

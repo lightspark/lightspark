@@ -36,6 +36,11 @@ class AVM1TextRenderer : public AVM1Object
 {
 public:
 	AVM1TextRenderer(AVM1DeclContext& ctx);
+	static GcPtr<AVM1SystemClass> createClass
+	(
+		AVM1DeclContext& ctx,
+		const GcPtr<AVM1Object>& superProto
+	);
 
 	AVM1_FUNCTION_DECL(setAdvanceAntialiasingTable);
 	AVM1_PROPERTY_DECL(DisplayMode);

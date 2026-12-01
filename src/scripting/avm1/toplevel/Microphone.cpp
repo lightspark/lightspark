@@ -21,7 +21,9 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/Microphone.h"
 #include "swf.h"
 
@@ -49,7 +51,7 @@ constexpr auto protoFlagsV10 =
 	AVM1PropFlags::Version10
 );
 
-using AVM1Microphone;
+#define o(func) AVM1Microphone::func
 
 static constexpr auto protoDecls =
 {
@@ -57,7 +59,7 @@ static constexpr auto protoDecls =
 	AVM1_FUNCTION_TYPE_PROTO(AVM1Microphone, setCodec, protoFlagsV10),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1Microphone, setEncodeQuality, protoFlagsV10),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1Microphone, setFramesPerPacket, protoFlagsV10),
-	AVM1_FUNCTION_TYPE_PROTO(AVM1Microphone, setRate;
+	AVM1_FUNCTION_TYPE_PROTO(AVM1Microphone, setRate),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1Microphone, setGain, protoFlags),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1Microphone, setUseEchoSuppression, protoFlags),
 	AVM1_GETTER_TYPE_PROTO(AVM1Microphone, activityLevel, ActivityLevel, protoFlags),
@@ -78,6 +80,8 @@ static constexpr auto objDecls =
 	AVM1_FUNCTION_PROTO(get),
 	AVM1_GETTER_PROTO(names, Names)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1Microphone::createClass
 (
@@ -142,7 +146,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1Microphone, AVM1Microphone, setUseEchoSuppression)
 AVM1_GETTER_TYPE_BODY(AVM1Microphone, AVM1Microphone, ActivityLevel)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Microphone.activityLevel` is a stub.");
-	return -1;
+	return -number_t(1);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Microphone, AVM1Microphone, Codec)
@@ -154,25 +158,25 @@ AVM1_GETTER_TYPE_BODY(AVM1Microphone, AVM1Microphone, Codec)
 AVM1_GETTER_TYPE_BODY(AVM1Microphone, AVM1Microphone, EncodeQuality)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Microphone.encodeQuality` is a stub.");
-	return 0;
+	return number_t(0);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Microphone, AVM1Microphone, FramesPerPacket)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Microphone.framesPerPacket` is a stub.");
-	return 2;
+	return number_t(2);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Microphone, AVM1Microphone, Gain)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Microphone.gain` is a stub.");
-	return 50;
+	return number_t(50);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Microphone, AVM1Microphone, Index)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Microphone.index` is a stub.");
-	return 0;
+	return number_t(0);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Microphone, AVM1Microphone, Muted)
@@ -190,19 +194,19 @@ AVM1_GETTER_TYPE_BODY(AVM1Microphone, AVM1Microphone, Name)
 AVM1_GETTER_TYPE_BODY(AVM1Microphone, AVM1Microphone, Rate)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Microphone.rate` is a stub.");
-	return 8;
+	return number_t(8);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Microphone, AVM1Microphone, SilenceLevel)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Microphone.silenceLevel` is a stub.");
-	return 10;
+	return number_t(10);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Microphone, AVM1Microphone, SilenceTimeout)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `Microphone.silenceTimeout` is a stub.");
-	return 2000;
+	return number_t(2000);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Microphone, AVM1Microphone, UseEchoSuppression)

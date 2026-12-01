@@ -21,7 +21,9 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/TextSnapshot.h"
 #include "swf.h"
 
@@ -42,7 +44,7 @@ constexpr auto protoFlags =
 	AVM1PropFlags::Version6
 );
 
-using AVM1TextSnapshot;
+#define o(func) AVM1TextSnapshot::func
 
 static constexpr auto protoDecls =
 {
@@ -52,9 +54,11 @@ static constexpr auto protoDecls =
 	AVM1_FUNCTION_TYPE_PROTO(AVM1TextSnapshot, getText, protoFlags),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1TextSnapshot, getSelectedText, protoFlags),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1TextSnapshot, hitTestTextNearPos, protoFlags),
-	AVM1_FUNCTION_TYPE_PROTO(AVM1TextSnapshot, setSelectColor, protoFlags);
+	AVM1_FUNCTION_TYPE_PROTO(AVM1TextSnapshot, setSelectColor, protoFlags),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1TextSnapshot, getTextRunInfo, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1TextSnapshot::createClass
 (

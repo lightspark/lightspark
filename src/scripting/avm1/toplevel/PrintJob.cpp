@@ -21,7 +21,9 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/PrintJob.h"
 #include "swf.h"
 
@@ -43,19 +45,21 @@ constexpr auto protoFlags =
 
 constexpr auto protoFlagsV7 = protoFlags | AVM1PropFlags::Version7;
 
-using AVM1PrintJob;
+#define o(func) AVM1PrintJob::func
 
 static constexpr auto protoDecls =
 {
 	AVM1_FUNCTION_TYPE_PROTO(AVM1PrintJob, start, protoFlagsV7),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1PrintJob, addPage, protoFlagsV7),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1PrintJob, send, protoFlagsV7),
-	AVM1_GETTER_TYPE_PROTO(AVM1PrintJob, PaperWidth, protoFlags),
-	AVM1_GETTER_TYPE_PROTO(AVM1PrintJob, PaperHeight, protoFlags),
-	AVM1_GETTER_TYPE_PROTO(AVM1PrintJob, PageWidth, protoFlags),
-	AVM1_GETTER_TYPE_PROTO(AVM1PrintJob, PageHeight, protoFlags),
-	AVM1_GETTER_TYPE_PROTO(AVM1PrintJob, Orientation, protoFlags)
+	AVM1_GETTER_TYPE_PROTO(AVM1PrintJob, paperWidth, PaperWidth, protoFlags),
+	AVM1_GETTER_TYPE_PROTO(AVM1PrintJob, paperHeight, PaperHeight, protoFlags),
+	AVM1_GETTER_TYPE_PROTO(AVM1PrintJob, pageWidth, PageWidth, protoFlags),
+	AVM1_GETTER_TYPE_PROTO(AVM1PrintJob, pageHeight, PageHeight, protoFlags),
+	AVM1_GETTER_TYPE_PROTO(AVM1PrintJob, orientation, Orientation, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1PrintJob::createClass
 (
@@ -95,25 +99,25 @@ AVM1_FUNCTION_TYPE_BODY(AVM1PrintJob, AVM1PrintJob, send)
 AVM1_GETTER_TYPE_BODY(AVM1PrintJob, AVM1PrintJob, PaperWidth)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `PrintJob.paperWidth` is a stub.");
-	return 0;
+	return number_t(0);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1PrintJob, AVM1PrintJob, PaperHeight)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `PrintJob.paperHeight` is a stub.");
-	return 0;
+	return number_t(0);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1PrintJob, AVM1PrintJob, PageWidth)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `PrintJob.pageWidth` is a stub.");
-	return 0;
+	return number_t(0);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1PrintJob, AVM1PrintJob, PageHeight)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "AVM1: `PrintJob.pageHeight` is a stub.");
-	return 0;
+	return number_t(0);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1PrintJob, AVM1PrintJob, Orientation)

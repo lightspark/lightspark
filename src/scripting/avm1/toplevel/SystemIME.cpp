@@ -21,6 +21,7 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/toplevel/SystemIME.h"
 #include "swf.h"
@@ -36,7 +37,7 @@ constexpr auto protoFlags =
 	AVM1PropFlags::ReadOnly
 );
 
-using AVM1SystemIME;
+#define o(func) AVM1SystemIME::func
 
 static constexpr auto objDecls =
 {
@@ -56,13 +57,15 @@ static constexpr auto objDecls =
 	AVM1_FUNCTION_PROTO(doConversion, protoFlags)
 };
 
+#undef o
+
 AVM1SystemIME::AVM1SystemIME(AVM1DeclContext& ctx) : AVM1Object
 (
 	ctx.getGcCtx(),
 	ctx.getObjectProto()
 )
 {
-	ctx.definePropsOn(this, objDecls);
+	ctx.definePropsOn(_MGC(this), objDecls);
 }
 
 AVM1_FUNCTION_BODY(AVM1SystemIME, getEnabled)

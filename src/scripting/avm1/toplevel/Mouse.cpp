@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -21,8 +21,10 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/AsBroadcaster.h"
 #include "scripting/avm1/toplevel/Mouse.h"
 #include "swf.h"
@@ -33,8 +35,6 @@ using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::mouse` crate.
 
-using AVM1Mouse;
-
 constexpr auto objFlags =
 (
 	AVM1PropFlags::DontEnum |
@@ -42,11 +42,15 @@ constexpr auto objFlags =
 	AVM1PropFlags::ReadOnly
 );
 
+#define o(func) AVM1Mouse::func
+
 static constexpr auto objDecls =
 {
 	AVM1_FUNCTION_PROTO(show, objFlags),
 	AVM1_FUNCTION_PROTO(hide, objFlags)
 };
+
+#undef o
 
 AVM1Mouse::AVM1Mouse
 (
@@ -55,8 +59,9 @@ AVM1Mouse::AVM1Mouse
 	const GcPtr<AVM1Object>& arrayProto
 ) : AVM1Object(ctx.getGcCtx(), ctx.getObjectProto())
 {
-	bcastFuncs->init(ctx.getGcCtx(), this, arrayProto);
-	ctx.definePropsOn(this, objDecls);
+	auto obj = _MGC(this);
+	bcastFuncs->init(ctx.getGcCtx(), obj, arrayProto);
+	ctx.definePropsOn(obj, objDecls);
 }
 
 AVM1_FUNCTION_BODY(AVM1Mouse, show)

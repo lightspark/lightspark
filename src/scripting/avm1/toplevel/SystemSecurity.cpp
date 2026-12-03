@@ -19,9 +19,12 @@
 
 #include <initializer_list>
 
+#include "backends/security.h"
 #include "backends/urlutils.h"
+#include "display_object/MovieClip.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/toplevel/SystemSecurity.h"
 #include "swf.h"
@@ -31,7 +34,7 @@ using namespace lightspark;
 // Based on Ruffle's `avm1::globals::system_security` crate.
 
 
-using AVM1SystemSecurity;
+#define o(func) AVM1SystemSecurity::func
 
 static constexpr auto objDecls =
 {
@@ -44,13 +47,15 @@ static constexpr auto objDecls =
 	AVM1_FUNCTION_PROTO(PolicyFileResolver)
 };
 
+#undef o
+
 AVM1SystemSecurity::AVM1SystemSecurity(AVM1DeclContext& ctx) : AVM1Object
 (
 	ctx.getGcCtx(),
 	ctx.getObjectProto()
 )
 {
-	ctx.definePropsOn(this, objDecls);
+	ctx.definePropsOn(_MGC(this), objDecls);
 }
 
 AVM1_FUNCTION_BODY(AVM1SystemSecurity, allowDomain)
@@ -67,8 +72,8 @@ AVM1_FUNCTION_BODY(AVM1SystemSecurity, allowInsecureDomain)
 
 AVM1_FUNCTION_BODY(AVM1SystemSecurity, loadPolicyFile)
 {
-	auto baseClip = act.getBaseClip()->as<MovieClip>();
-	assert(("`baseClip` should always be a `MovieClip`", !baseClip.isNull()));
+	auto baseClip = act.getBaseClip().as<MovieClip>();
+	assert(("`baseClip` should always be a `MovieClip`", baseClip != nullptr));
 
 	tiny_string url;
 	AVM1_ARG_UNPACK(url);
@@ -76,6 +81,7 @@ AVM1_FUNCTION_BODY(AVM1SystemSecurity, loadPolicyFile)
 	auto policyURL = URLInfo(baseClip->getURL()).goToURL(url);
 	LOG(LOG_INFO, "Loading policy file: " << policyURL);
 	act.getSys()->securityManager->addPolicyFile(policyURL);
+	return AVM1Value::undefinedVal;
 }
 
 AVM1_GETTER_BODY(AVM1SystemSecurity, ChooseLocalSwfPath)

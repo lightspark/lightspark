@@ -41,10 +41,10 @@ private:
 public:
 	AVM1String
 	(
-		const GcContext& ctx,
+		GcContext& ctx,
 		GcPtr<AVM1Object> proto,
 		const tiny_string& _str = ""
-	);
+	) : AVM1Object(ctx, proto), str(_str) {}
 
 	static GcPtr<AVM1SystemClass> createClass
 	(

@@ -19,11 +19,14 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
+#include "scripting/avm1/object/array.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
 #include "scripting/avm1/value.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/Number.h"
 #include "scripting/avm1/toplevel/String.h"
 #include "tiny_string.h"
@@ -34,25 +37,18 @@ using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::string` crate.
 
-AVM1String::AVM1String
-(
-	const GcContext& ctx,
-	GcPtr<AVM1Object> proto,
-	const tiny_string& _str
-) : AVM1Object(ctx, proto), str(_str) {}
-
-using AVM1String;
-
 constexpr auto protoFlags =
 (
 	AVM1PropFlags::DontEnum |
 	AVM1PropFlags::DontDelete
 );
 
+#define o(func) AVM1String::func
+
 static constexpr auto protoDecls =
 {
 	AVM1_FUNCTION_TYPE_PROTO(AVM1String, valueOf, protoFlags),
-	AVM1_FUNCTION_TYPE_PROTO(AVM1String, toString, protoFlags)
+	AVM1_FUNCTION_TYPE_PROTO(AVM1String, toString, protoFlags),
 	AVM1_FUNCTION_PROTO(toUpperCase, protoFlags),
 	AVM1_FUNCTION_PROTO(toLowerCase, protoFlags),
 	AVM1_FUNCTION_PROTO(charAt, protoFlags),
@@ -68,8 +64,10 @@ static constexpr auto protoDecls =
 
 static constexpr auto objDecls =
 {
-	AVM1_FUNCTION_BODY(fromCharCode, protoFlags)
+	AVM1_FUNCTION_PROTO(fromCharCode, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1String::createClass
 (
@@ -77,7 +75,7 @@ GcPtr<AVM1SystemClass> AVM1String::createClass
 	const GcPtr<AVM1Object>& superProto
 )
 {
-	auto _class = ctx.makeNativeClass(ctor, number, superProto);
+	auto _class = ctx.makeNativeClass(ctor, string, superProto);
 	ctx.definePropsOn(_class->proto, protoDecls);
 	ctx.definePropsOn(_class->ctor, objDecls);
 	return _class;
@@ -88,12 +86,10 @@ AVM1_FUNCTION_BODY(AVM1String, ctor)
 	tiny_string str;
 	AVM1_ARG_UNPACK(str, "");
 
-	INPLACE_NEW_GC_PTR(act.getGcCtx(), _this, AVM1String
-	(
-		act.getGcCtx(),
-		_this->getProto(act).toObject(act),
-		str
-	));
+	auto obj = _this->as<AVM1String>();
+	if (obj == nullptr)
+		return AVM1Value::undefinedVal;
+	obj->str = str;
 
 	constexpr auto propFlags =
 	(
@@ -103,7 +99,7 @@ AVM1_FUNCTION_BODY(AVM1String, ctor)
 
 	// NOTE: The `length` property lives on the object itself, rather
 	// than it's prototype.
-	_this->defineValue("length", str.numChars(), propFlags);
+	_this->defineValue("length", number_t(str.numChars()), propFlags);
 
 	return _this;
 }
@@ -162,7 +158,7 @@ AVM1_FUNCTION_BODY(AVM1String, charCodeAt)
 	AVM1_ARG_UNPACK(i);
 
 	if (i >= 0 && i < str.numChars())
-		return str[i];
+		return number_t(str[i]);
 	return isSWF5 && i >= 0 ? 0 : AVM1Number::NaN;
 }
 
@@ -178,32 +174,50 @@ AVM1_FUNCTION_BODY(AVM1String, indexOf)
 {
 	auto str = AVM1Value(_this).toString(act);
 
+	#if 0
 	tiny_string pattern;
-	size_t startIdx;
+	ssize_t startIdx;
 	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(pattern)(startIdx, 0));
+	#elif 0
+	AVM1_ARG_UNPACK_NAMED(unpacker);
+	tiny_string pattern;
+	AVM1_ARG_CHECK(unpacker(pattern));
+	auto startIdx = unpacker.unpackIfDefined<ssize_t>(0);
+	#else
+	tiny_string pattern;
+	ssize_t startIdx;
+	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(pattern).ifDefined()(startIdx, 0));
+	#endif
 
 	auto pos = str.find(pattern, iclamp(startIdx, 0, str.numChars()));
-	return pos == tiny_string::npos ? -1 : pos;
+	return number_t(pos == tiny_string::npos ? -1 : pos);
 }
 
 AVM1_FUNCTION_BODY(AVM1String, lastIndexOf)
 {
 	auto str = AVM1Value(_this).toString(act);
 
+	#if 0
+	AVM1_ARG_UNPACK_NAMED(unpacker);
+	tiny_string pattern;
+	AVM1_ARG_CHECK(unpacker(pattern));
+	auto startIdx = unpacker.unpackIfDefined<ssize_t>(str.numChars());
+	#else
 	tiny_string pattern;
 	ssize_t startIdx;
-	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(pattern).unpackIfDefined
+	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(pattern).ifDefined()
 	(
 		startIdx,
 		str.numChars()
 	));
+	#endif
 
 	// Bail out, if we got a negative starting index.
 	if (startIdx < 0)
-		return -1;
+		return number_t(-1);
 
 	auto pos = str.rfind(pattern, imin(startIdx, str.numChars()));
-	return pos == tiny_string::npos ? -1 : pos;
+	return number_t(pos == tiny_string::npos ? -1 : pos);
 }
 
 // Normalizes an index argument used in `String` functions such as
@@ -287,7 +301,7 @@ AVM1_FUNCTION_BODY(AVM1String, split)
 
 	Optional<ssize_t> _limit;
 	Optional<tiny_string> delim;
-	AVM1_ARG_UNPACK.ifDefined().unpackAt(1, _limit)(delim);
+	AVM1_ARG_UNPACK.ifDefined().next(1)(_limit).prev(1)(delim);
 
 	size_t limit = _limit.transformOr(size_t(-1), [](auto limit)
 	{
@@ -298,12 +312,12 @@ AVM1_FUNCTION_BODY(AVM1String, split)
 	// delimiter is a comma (`,`), while an empty string behaves the same
 	// as `undefined` in later versions.
 	if (isSWF5 && !delim.hasValue())
-		delim = ",";
+		delim = tiny_string(",");
 
 	if (!delim.hasValue() || (isSWF5 && delim->empty()))
-		return NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, { str }));
+		return NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, { AVM1Value(str) }));
 	if (str.empty())
-		return NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, { "" }));
+		return NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, { AVM1Value("") }));
 
 	std::vector<tiny_string> array;
 
@@ -318,7 +332,7 @@ AVM1_FUNCTION_BODY(AVM1String, split)
 	for (size_t i = 0; i < str.numChars(); i += delim->numChars())
 	{
 		size_t pos = str.find(*delim, i);
-		pos = pos == tiny_string::npos ? size : pos;
+		pos = pos == tiny_string::npos ? str.numChars() : pos;
 		array.push_back(str.substr(i, pos - i));
 		i = pos;
 	}

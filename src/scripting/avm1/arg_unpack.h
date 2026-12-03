@@ -309,6 +309,22 @@ private:
 	size_t pos;
 	bool valid;
 	bool isStrict;
+	bool definedOnly;
+
+	bool isValidArg(size_t i) const
+	{
+		return valid && i < args.size() &&
+		(
+			!definedOnly ||
+			!args[i].isUndefined()
+		);
+	}
+
+	template<typename F, EnableIf<IsUnpackPred<F>::value, bool> = false>
+	bool isValidArg(size_t i, F&& func) const
+	{
+		return isValidArg(i) && func(args[i]);
+	}
 public:
 	AVM1ArgUnpacker
 	(
@@ -319,7 +335,8 @@ public:
 	args(_args),
 	pos(0),
 	valid(true),
-	isStrict(false) {}
+	isStrict(false),
+	definedOnly(false) {}
 
 	bool isValid() const { return valid; }
 	Span<const AVM1Value> getArgs() const { return args; }
@@ -349,6 +366,19 @@ public:
 		return *this;
 	}
 
+	AVM1ArgUnpacker& withDefinedOnly()
+	{
+		definedOnly = true;
+		return *this;
+	}
+
+	AVM1ArgUnpacker& withoutDefinedOnly()
+	{
+		definedOnly = false;
+		return *this;
+	}
+
+	AVM1ArgUnpacker& ifDefined() { return withDefinedOnly(); }
 	AVM1ArgUnpacker& next(size_t i)
 	{
 		pos = std::min(pos + i, args.size());
@@ -408,7 +438,7 @@ public:
 	>::value, bool> = false>
 	T unpackAt(size_t i, const U& defaultVal)
 	{
-		if (!valid || i >= args.size())
+		if (!isValidArg(i))
 		{
 			valid = false;
 			return T(defaultVal);
@@ -424,7 +454,7 @@ public:
 	>::value, bool> = false>
 	T unpackAt(size_t i, F&& func)
 	{
-		if (!valid || i >= args.size())
+		if (!isValidArg(i))
 		{
 			valid = false;
 			return func();
@@ -486,7 +516,7 @@ public:
 	>::value, bool> = false>
 	T unpackAtIf(size_t i, F&& func, const U& defaultVal)
 	{
-		if (!valid || i >= args.size() || !func(args[i]))
+		if (!isValidArg(i, func))
 		{
 			valid = false;
 			return T(defaultVal);
@@ -503,7 +533,7 @@ public:
 	>::value, bool> = false>
 	T unpackAtIf(size_t i, F&& func, F2&& func2)
 	{
-		if (!valid || i >= args.size() || !func(args[i]))
+		if (!isValidArg(i, func))
 		{
 			valid = false;
 			return func2();
@@ -519,10 +549,8 @@ public:
 	> = false>
 	T unpackIfDefined()
 	{
-		return unpackIf<T>([&](const AVM1Value& value)
-		{
-			return !value.is<UndefinedVal>();
-		});
+		auto tmp = *this;
+		return tmp.withDefinedOnly().unpack<T>();
 	}
 
 	template<typename T = AVM1Value, typename U = T, EnableIf<Conj
@@ -532,10 +560,8 @@ public:
 	>::value, bool> = false>
 	T unpackIfDefined(const U& defaultVal)
 	{
-		return unpackIf<T>([&](const AVM1Value& value)
-		{
-			return !value.isUndefined();
-		}, defaultVal);
+		auto tmp = *this;
+		return tmp.withDefinedOnly().unpack<T>(defaultVal);
 	}
 
 	template<typename T = AVM1Value, typename F, EnableIf<Conj
@@ -545,10 +571,8 @@ public:
 	>::value, bool> = false>
 	T unpackIfDefined(F&& func)
 	{
-		return unpackIf<T>([&](const AVM1Value& value)
-		{
-			return !value.isUndefined();
-		}, func);
+		auto tmp = *this;
+		return tmp.withDefinedOnly().unpack<T>(func);
 	}
 
 	template<typename T = AVM1Value>
@@ -587,10 +611,8 @@ public:
 	template<typename T = AVM1Value>
 	Optional<T> tryUnpackIfDefined()
 	{
-		return tryUnpackIf<T>([&](const AVM1Value& value)
-		{
-			return !value.isUndefined();
-		});
+		auto tmp = *this;
+		return tmp.withDefinedOnly().tryUnpack<T>();
 	}
 
 	template<typename T = AVM1Value, EnableIf

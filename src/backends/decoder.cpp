@@ -180,7 +180,7 @@ FFMpegVideoDecoder::FFMpegVideoDecoder(LS_VIDEO_CODEC codecId, uint8_t* initdata
 	if (tag)
 	{
 		VideoFrameTag* t = tag->getFrame(0);
-		decodeData(t->getData(), t->getNumBytes(), UINT32_MAX);
+		decodeData(t->getData(), t->getNumBytes(), UINT32_MAX,nullptr);
 	}
 }
 
@@ -377,9 +377,9 @@ void FFMpegVideoDecoder::setSize(uint32_t w, uint32_t h)
 		//As the size changed, reset the buffer
 		uint32_t bufferSize=frameWidth*frameHeight/**4*/;
 		if (embeddedvideotag)
-			embeddedbuffers.regen(YUVBufferGenerator(bufferSize,this->codecContext->pix_fmt==AV_PIX_FMT_YUVA420P, this->codecContext->pix_fmt!=AV_PIX_FMT_BGRA));
+			embeddedbuffers.regen(YUVBufferGenerator(bufferSize,frameWidth,this->codecContext->pix_fmt==AV_PIX_FMT_YUVA420P, this->codecContext->pix_fmt!=AV_PIX_FMT_BGRA));
 		else
-			streamingbuffers.regen(YUVBufferGenerator(bufferSize,this->codecContext->pix_fmt==AV_PIX_FMT_YUVA420P, this->codecContext->pix_fmt!=AV_PIX_FMT_BGRA));
+			streamingbuffers.regen(YUVBufferGenerator(bufferSize,frameWidth,this->codecContext->pix_fmt==AV_PIX_FMT_YUVA420P, this->codecContext->pix_fmt!=AV_PIX_FMT_BGRA));
 	}
 }
 
@@ -414,10 +414,7 @@ uint32_t FFMpegVideoDecoder::skipUntil(uint32_t time)
 }
 void FFMpegVideoDecoder::skipAll()
 {
-	while(!streamingbuffers.isEmpty())
-		discardFrame();
-	while(!embeddedbuffers.isEmpty())
-		discardFrame();
+	while(discardFrame());
 }
 
 bool FFMpegVideoDecoder::discardFrame()
@@ -451,7 +448,7 @@ bool FFMpegVideoDecoder::discardFrame()
 	}
 }
 
-bool FFMpegVideoDecoder::decodeData(uint8_t* data, uint32_t datalen, uint32_t time)
+bool FFMpegVideoDecoder::decodeData(uint8_t* data, uint32_t datalen, uint32_t time, VideoMetaData* meta)
 {
 	if(datalen==0)
 		return false;
@@ -485,7 +482,7 @@ bool FFMpegVideoDecoder::decodeData(uint8_t* data, uint32_t datalen, uint32_t ti
 	
 			assert(frameIn->pts==(int64_t)AV_NOPTS_VALUE || frameIn->pts==0);
 			if (time != UINT32_MAX)
-				copyFrameToBuffers(frameIn, time);
+				copyFrameToBuffers(frameIn, time, meta);
 		}
 	}
 #if LIBAVCODEC_VERSION_INT >= AV_VERSION_INT(57,12,100)
@@ -520,7 +517,7 @@ bool FFMpegVideoDecoder::decodeData(uint8_t* data, uint32_t datalen, uint32_t ti
 		assert(frameIn->pts==(int64_t)AV_NOPTS_VALUE || frameIn->pts==0);
 
 		if (time != UINT32_MAX)
-			copyFrameToBuffers(frameIn, time);
+			copyFrameToBuffers(frameIn, time, meta);
 	}
 #endif
 	return true;
@@ -545,20 +542,8 @@ bool FFMpegVideoDecoder::decodePacket(AVPacket* pkt, uint32_t time)
 		{
 			if(status==INIT && fillDataAndCheckValidity())
 				status=VALID;
-	
-			AVDictionary* meta = frameIn->metadata;
-			if (meta)
-			{
-				AVDictionaryEntry* entry = nullptr;
-				while (true)
-				{
-					entry = av_dict_get(meta, "",entry,AV_DICT_IGNORE_SUFFIX);
-					if (!entry)
-						break;
-					LOG(LOG_NOT_IMPLEMENTED,"sending metadata from stream:"<<entry->key<<" "<<entry->value);
-				}
-			}
-			copyFrameToBuffers(frameIn, time);
+
+			copyFrameToBuffers(frameIn, time, nullptr);
 		}
 	}
 #else
@@ -585,16 +570,44 @@ bool FFMpegVideoDecoder::decodePacket(AVPacket* pkt, uint32_t time)
 
 		assert(frameIn->pts==(int64_t)AV_NOPTS_VALUE || frameIn->pts==0);
 
-		copyFrameToBuffers(frameIn, time);
+		copyFrameToBuffers(frameIn, time, nullptr);
 	}
 #endif
 	return true;
 }
 
-void FFMpegVideoDecoder::copyFrameToBuffers(const AVFrame* frameIn, uint32_t time)
+void FFMpegVideoDecoder::copyFrameToBuffers(const AVFrame* frameIn, uint32_t time, VideoMetaData* meta)
 {
 	YUVBuffer* curTail=nullptr;
 	curTail=embeddedvideotag ?  &embeddedbuffers.acquireLast() : &streamingbuffers.acquireLast();
+	AVDictionary* framemeta = frameIn->metadata;
+	if (framemeta)
+	{
+		if (!curTail->metadata)
+			curTail->metadata = new VideoMetaData;
+		AVDictionaryEntry* entry = nullptr;
+		while (true)
+		{
+			entry = av_dict_get(framemeta, "",entry,AV_DICT_IGNORE_SUFFIX);
+			if (!entry)
+				break;
+			std::list<asAtom> values;
+			tiny_string s(entry->value);
+			values.push_back(asAtomHandler::fromString(getSys(),s));
+			curTail->metadata->dictionary.push_back(make_pair(entry->key,values));
+		}
+	}
+	else if (meta)
+	{
+		if (!meta->dictionary.empty())
+		{
+			if (!curTail->metadata)
+				curTail->metadata = new VideoMetaData;
+			for (auto it = meta->dictionary.begin(); it != meta->dictionary.end(); it++)
+				curTail->metadata->dictionary.push_back(*it);
+		}
+	}
+
 	//Only one thread may access the tail
 	int offset[3]={0,0,0};
 	// ffmpeg seems to decode GIFs in AV_PIX_FMT_BGRA format and puts all data in first channel
@@ -622,15 +635,12 @@ void FFMpegVideoDecoder::copyFrameToBuffers(const AVFrame* frameIn, uint32_t tim
 				memcpy(curTail->ch[3]+offset[0],frameIn->data[3]+(y*frameIn->linesize[0]),frameWidth);
 			offset[0]+=frameWidth;
 		}
-		if (codecContext->pix_fmt!=AV_PIX_FMT_BGRA)
+		for(uint32_t y=0;y<(frameHeight+1)/2;y++)
 		{
-			for(uint32_t y=0;y<frameHeight/2;y++)
-			{
-				memcpy(curTail->ch[1]+offset[1],frameIn->data[1]+(y*frameIn->linesize[1]),frameWidth/2);
-				memcpy(curTail->ch[2]+offset[2],frameIn->data[2]+(y*frameIn->linesize[2]),frameWidth/2);
-				offset[1]+=frameWidth/2;
-				offset[2]+=frameWidth/2;
-			}
+			memcpy(curTail->ch[1]+offset[1],frameIn->data[1]+(y*frameIn->linesize[1]),frameWidth/2);
+			memcpy(curTail->ch[2]+offset[2],frameIn->data[2]+(y*frameIn->linesize[2]),frameWidth/2);
+			offset[1]+=frameWidth/2;
+			offset[2]+=frameWidth/2;
 		}
 	}
 	curTail->time=time;
@@ -659,7 +669,7 @@ uint8_t* FFMpegVideoDecoder::upload(bool refresh)
 			VideoFrameTag* t = embeddedvideotag->getFrame(i);
 			if (!t)
 				return decodedframebuffer;
-			decodeData(t->getData(), t->getNumBytes(), (i == currentframe) ? 0 : UINT32_MAX);
+			decodeData(t->getData(), t->getNumBytes(), (i == currentframe) ? 0 : UINT32_MAX,nullptr);
 			lastframe = i;
 		}
 		if(embeddedbuffers.isEmpty())
@@ -695,6 +705,21 @@ uint8_t* FFMpegVideoDecoder::upload(bool refresh)
 	return decodedframebuffer;
 }
 
+VideoMetaData* FFMpegVideoDecoder::getMetaDataForCurrentFrame() const
+{
+	if (embeddedvideotag)
+	{
+		if(!embeddedbuffers.isEmpty())
+			return embeddedbuffers.front().metadata;
+	}
+	else
+	{
+		if(!streamingbuffers.isEmpty())
+			return streamingbuffers.front().metadata;
+	}
+	return nullptr;
+}
+
 void FFMpegVideoDecoder::YUVBufferGenerator::init(YUVBuffer& buf) const
 {
 	if(buf.ch[0])
@@ -711,8 +736,8 @@ void FFMpegVideoDecoder::YUVBufferGenerator::init(YUVBuffer& buf) const
 	if (hasChannels)
 	{
 		aligned_malloc((void**)&buf.ch[0], 16, bufferSize);
-		aligned_malloc((void**)&buf.ch[1], 16, bufferSize/4);
-		aligned_malloc((void**)&buf.ch[2], 16, bufferSize/4);
+		aligned_malloc((void**)&buf.ch[1], 16, (bufferSize+frameWidth)/4);
+		aligned_malloc((void**)&buf.ch[2], 16, (bufferSize+frameWidth)/4);
 		if (hasAlpha)
 			aligned_malloc((void**)&buf.ch[3], 16, bufferSize);
 	}
@@ -2176,4 +2201,19 @@ uint32_t SampleDataAudioDecoder::decodeData(uint8_t* data, int32_t datalen, uint
 	samplesBufferS16.commitLast();
 	bufferedsamples += samplecount;
 	return samplecount*2;
+}
+
+void VideoMetaData::clear()
+{
+	while (!dictionary.empty())
+	{
+		auto d = dictionary.front();
+		dictionary.pop_front();
+		while (!d.second.empty())
+		{
+			auto a = d.second.front();
+			d.second.pop_front();
+			ASATOM_DECREF(a);
+		}
+	}
 }

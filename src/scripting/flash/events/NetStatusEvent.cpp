@@ -24,11 +24,16 @@
 using namespace std;
 using namespace lightspark;
 
-NetStatusEvent::NetStatusEvent(ASWorker* wrk, Class_base* c, const tiny_string& level, const tiny_string& code):Event(wrk,c, "netStatus"),statuscode(code)
+NetStatusEvent::NetStatusEvent(ASWorker* wrk, Class_base* c, const tiny_string& level, const tiny_string& code, const tiny_string& description, const tiny_string& details):Event(wrk,c, "netStatus"),statuscode(code)
 {
 	ASObject* info=new_asobject(wrk);
 	// variables need to be set in this order to match adobes behaviour
 	info->setVariableAtomByQName("code",nsNameAndKind(),asAtomHandler::fromString(c->getSystemState(),code),DYNAMIC_TRAIT);
+	if (code.empty())
+	{
+		info->setVariableAtomByQName("description",nsNameAndKind(),asAtomHandler::fromString(c->getSystemState(),description),DYNAMIC_TRAIT);
+		info->setVariableAtomByQName("details",nsNameAndKind(),asAtomHandler::fromString(c->getSystemState(),details),DYNAMIC_TRAIT);
+	}
 	info->setVariableAtomByQName("level",nsNameAndKind(),asAtomHandler::fromString(c->getSystemState(),level),DYNAMIC_TRAIT);
 	setVariableByQName("info","",info, DECLARED_TRAIT);
 }

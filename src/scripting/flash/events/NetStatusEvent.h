@@ -31,7 +31,7 @@ class NetStatusEvent: public Event
 private:
 	Event* cloneImpl() const override ;
 public:
-	NetStatusEvent(ASWorker* wrk,Class_base* cb, const tiny_string& l="", const tiny_string& c="");
+	NetStatusEvent(ASWorker* wrk,Class_base* cb, const tiny_string& l="", const tiny_string& c="", const tiny_string& description="", const tiny_string& details="");
 	static void sinit(Class_base*);
 	ASFUNCTION_ATOM(_constructor);
 	ASFUNCTION_ATOM(_toString);

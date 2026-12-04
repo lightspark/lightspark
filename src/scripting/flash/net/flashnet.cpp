@@ -1164,7 +1164,20 @@ void NetConnection::jobFence()
 {
 	decRef();
 }
+void NetConnection::sendClosedEvent()
+{
+	_R<Event> e=_MR(Class<NetStatusEvent>::getInstanceS(getInstanceWorker(),"status", "NetConnection.Connect.Closed"));
+	if(isVmThread())
+	{
+		ABCVm::publicHandleEvent(this,e);
+	}
+	else
+	{
+		incRef();
+		getVm(getSystemState())->addEvent(_MR(this), e);
+	}
 
+}
 ASFUNCTIONBODY_ATOM(NetConnection,connect)
 {
 	if (!asAtomHandler::is<NetConnection>(obj))
@@ -1185,6 +1198,11 @@ ASFUNCTIONBODY_ATOM(NetConnection,connect)
 		return;
 	}
 
+	if (th->_connected)
+	{
+		th->_connected = false;
+		th->sendClosedEvent();
+	}
 	bool isNull = false;
 	bool isRTMP = false;
 	//bool isRPC = false;
@@ -1221,7 +1239,6 @@ ASFUNCTIONBODY_ATOM(NetConnection,connect)
 		{
 			// it seems that the connected flag should only be set after the NetConnection.Connect.Success event is handled
 			//th->_connected = true;
-			//isRPC = true;
 		}
 		else
 		{
@@ -1391,6 +1408,22 @@ ASFUNCTIONBODY_ATOM(NetConnection,close)
 	{
 		th->threadAbort();
 		th->_connected = false;
+		th->sendClosedEvent();
+	}
+	else if (th->uri.isValid())
+	{
+		th->sendClosedEvent();
+		// for some reason adobe sends some weird empty status event when closing a connection by URI
+		_R<Event> e=_MR(Class<NetStatusEvent>::getInstanceS(wrk,"status", ""));
+		if(isVmThread())
+		{
+			ABCVm::publicHandleEvent(th,e);
+		}
+		else
+		{
+			th->incRef();
+			getVm(th->getSystemState())->addEvent(_MR(th), e);
+		}
 	}
 }
 
@@ -2140,6 +2173,16 @@ void NetStream::tick()
 		{
 			videoDecoder->skipUntil(streamTime);
 			videoDecoder->waitForFencing();
+
+			VideoMetaData* meta = videoDecoder->getMetaDataForCurrentFrame();
+			if (meta)
+			{
+				for (auto it = meta->dictionary.begin(); it != meta->dictionary.end(); it++)
+				{
+					sendClientNotification((*it).first,(*it).second);
+				}
+				meta->clear();
+			}
 			getSys()->getRenderThread()->addUploadJob(videoDecoder);
 		}
 	}
@@ -2400,12 +2443,12 @@ void NetStream::execute()
 		if(videoDecoder)
 			videoDecoder->setFlushing();
 		
-		this->incRef();
-		getVm(getSystemState())->addEvent(_MR(this), _MR(Class<NetStatusEvent>::getInstanceS(getInstanceWorker(),"status", "NetStream.Buffer.Flush")));
 		if(audioDecoder)
 			audioDecoder->waitFlushed();
 		if(videoDecoder)
 			videoDecoder->waitFlushed();
+		this->incRef();
+		getVm(getSystemState())->addEvent(_MR(this), _MR(Class<NetStatusEvent>::getInstanceS(getInstanceWorker(),"status", "NetStream.Buffer.Flush")));
 
 		this->incRef();
 		getVm(getSystemState())->addEvent(_MR(this), _MR(Class<NetStatusEvent>::getInstanceS(getInstanceWorker(),"status", "NetStream.Play.Stop")));

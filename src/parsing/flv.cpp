@@ -92,10 +92,6 @@ VideoTag::VideoTag(istream& s)
 
 ScriptDataTag::~ScriptDataTag()
 {
-	for (auto it = dataobjectlist.begin(); it != dataobjectlist.end(); it++)
-	{
-		ASATOM_DECREF(*it);
-	}
 }
 
 ScriptDataTag::ScriptDataTag(istream& s):VideoTag(s)

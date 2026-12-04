@@ -315,7 +315,7 @@ IDrawable *Video::invalidate(bool smoothing)
 											 , matrix.getScaleX(), matrix.getScaleY()
 											 , isMask, cacheAsBitmap
 											 , getScaleFactor(),getConcatenatedAlpha()
-											 , ct, smoothing ? SMOOTH_MODE::SMOOTH_ANTIALIAS:SMOOTH_MODE::SMOOTH_NONE,this->getBlendMode(),matrix);
+											 , ct, this->smoothing ? SMOOTH_MODE::SMOOTH_ANTIALIAS:SMOOTH_MODE::SMOOTH_NONE,this->getBlendMode(),matrix);
 	res->getState()->isYUV=true;
 	return res;
 }

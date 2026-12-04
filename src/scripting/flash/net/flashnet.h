@@ -257,6 +257,7 @@ private:
 	void execute() override;
 	void threadAbort() override;
 	void jobFence() override;
+	void sendClosedEvent();
 public:
 	NetConnection(ASWorker* wrk,Class_base* c);
 	void finalize() override;

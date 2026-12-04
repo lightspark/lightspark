@@ -66,6 +66,11 @@ extern "C"
 
 namespace lightspark
 {
+struct VideoMetaData
+{
+	std::list<std::pair<tiny_string,std::list<asAtom>>> dictionary;
+	void clear();
+};
 
 class AudioFormat
 {
@@ -113,11 +118,12 @@ public:
 	VideoDecoder();
 	virtual ~VideoDecoder();
 	virtual void switchCodec(LS_VIDEO_CODEC codecId, uint8_t* initdata, uint32_t datalen, double frameRateHint)=0;
-	virtual bool decodeData(uint8_t* data, uint32_t datalen, uint32_t time)=0;
+	virtual bool decodeData(uint8_t* data, uint32_t datalen, uint32_t time, VideoMetaData* meta)=0;
 	virtual bool discardFrame()=0;
 	virtual uint32_t skipUntil(uint32_t time)=0;
 	virtual void skipAll()=0;
 	virtual bool hasDecodedFrames() const=0;
+	virtual VideoMetaData* getMetaDataForCurrentFrame() const=0;
 	uint32_t getWidth()
 	{
 		return frameWidth;
@@ -134,9 +140,9 @@ public:
 	*/
 	void waitForFencing();
 	//ITextureUploadable interface
-	void sizeNeeded(uint32_t& w, uint32_t& h) const;
-	TextureChunk& getTexture();
-	void uploadFence();
+	void sizeNeeded(uint32_t& w, uint32_t& h) const override;
+	TextureChunk& getTexture() override;
+	void uploadFence() override;
 	void markForDestruction();
 	bool isUploading() { return fenceCount; }
 	void setVideoFrameToDecode(uint32_t frame) { currentframe=frame; }
@@ -165,7 +171,7 @@ public:
 	NullVideoDecoder() {status=VALID;}
 	~NullVideoDecoder() { while(fenceCount); }
 	void switchCodec(LS_VIDEO_CODEC codecId, uint8_t* initdata, uint32_t datalen, double frameRateHint) override {}
-	bool decodeData(uint8_t* data, uint32_t datalen, uint32_t time) override {return false;}
+	bool decodeData(uint8_t* data, uint32_t datalen, uint32_t time, VideoMetaData* meta) override {return false;}
 	bool discardFrame() override {return false;}
 	uint32_t skipUntil(uint32_t time) override { return 0;}
 	void skipAll() override {}
@@ -182,6 +188,10 @@ public:
 	{
 		return false;
 	}
+	VideoMetaData* getMetaDataForCurrentFrame() const override
+	{
+		return nullptr;
+	}
 };
 #ifdef ENABLE_LIBAVCODEC
 #define FFMPEGVIDEODECODERBUFFERSIZE 80
@@ -194,13 +204,14 @@ private:
 	YUVBuffer& operator=(const YUVBuffer&); /* no impl */
 	public:
 		uint8_t* ch[4];
+		VideoMetaData* metadata;
 		uint32_t time;
-		YUVBuffer():time(0){ch[0]=nullptr;ch[1]=nullptr;ch[2]=nullptr;ch[3]=nullptr;}
+		YUVBuffer():metadata(nullptr),time(0){ch[0]=nullptr;ch[1]=nullptr;ch[2]=nullptr;ch[3]=nullptr;}
 		~YUVBuffer()
 		{
-			setDecodedData(nullptr);
+			setDecodedData(nullptr,nullptr);
 		}
-		void setDecodedData(uint8_t* data)
+		void setDecodedData(uint8_t* data,VideoMetaData* m)
 		{
 			if(ch[0])
 				aligned_free(ch[0]);
@@ -214,6 +225,12 @@ private:
 			ch[1]=nullptr;
 			ch[2]=nullptr;
 			ch[3]=nullptr;
+			if (metadata)
+			{
+				metadata->clear();
+				delete metadata;
+			}
+			metadata = m;
 		}
 		void init()
 		{
@@ -221,20 +238,27 @@ private:
 			ch[1]=nullptr;
 			ch[2]=nullptr;
 			ch[3]=nullptr;
+			metadata=nullptr;
 		}
 		void cleanup()
 		{
-			setDecodedData(nullptr);
+			setDecodedData(nullptr,nullptr);
 		}
 	};
 	class YUVBufferGenerator
 	{
 	private:
 		uint32_t bufferSize;
+		uint32_t frameWidth;
 		bool hasAlpha;
 		bool hasChannels;
 	public:
-		YUVBufferGenerator(uint32_t b, bool _hasalpha, bool _haschannels):bufferSize(b),hasAlpha(_hasalpha),hasChannels(_haschannels){}
+		YUVBufferGenerator(uint32_t b,uint32_t w, bool _hasalpha, bool _haschannels)
+			:bufferSize(b)
+			,frameWidth(w)
+			,hasAlpha(_hasalpha)
+			,hasChannels(_haschannels)
+		{}
 		void init(YUVBuffer& buf) const;
 	};
 	bool ownedContext;
@@ -243,7 +267,7 @@ private:
 	BlockingCircularQueue<YUVBuffer> streamingbuffers;
 	BlockingCircularQueue<YUVBuffer> embeddedbuffers;
 	AVFrame* frameIn;
-	void copyFrameToBuffers(const AVFrame* frameIn, uint32_t time);
+	void copyFrameToBuffers(const AVFrame* frameIn, uint32_t time,VideoMetaData* meta);
 	void setSize(uint32_t w, uint32_t h);
 	bool fillDataAndCheckValidity();
 	uint32_t curBufferOffset;
@@ -264,7 +288,7 @@ public:
 	*/
 	bool decodePacket(AVPacket* pkt, uint32_t time);
 	void switchCodec(LS_VIDEO_CODEC codecId, uint8_t* initdata, uint32_t datalen, double frameRateHint) override;
-	bool decodeData(uint8_t* data, uint32_t datalen, uint32_t time) override;
+	bool decodeData(uint8_t* data, uint32_t datalen, uint32_t time, VideoMetaData* meta) override;
 	bool discardFrame() override;
 	uint32_t skipUntil(uint32_t time) override;
 	void skipAll() override;
@@ -294,6 +318,7 @@ public:
 	{
 		return !streamingbuffers.isEmpty() || !embeddedbuffers.isEmpty();
 	}
+	VideoMetaData* getMetaDataForCurrentFrame() const override;
 };
 #endif
 

@@ -64,8 +64,6 @@ bool BuiltinStreamDecoder::decodeNextFrame()
 {
 	UI32_FLV PreviousTagSize;
 	stream >> PreviousTagSize;
-	// It seems that Adobe simply ignores invalid values for PreviousTagSize
-	//assert_and_throw(PreviousTagSize==prevSize);
 
 	//Check tag type and read it
 	UI8 TagType;
@@ -167,7 +165,7 @@ bool BuiltinStreamDecoder::decodeNextFrame()
 #else
 					videoDecoder=new NullVideoDecoder();
 #endif
-					videoDecoder->decodeData(tag.packetData,tag.packetLen, frameTime);
+					videoDecoder->decodeData(tag.packetData,tag.packetLen, frameTime,&meta);
 					videoDecoder->framesdecoded++;
 					if (videoDecoder->frameRate != 0)
 						frameRate = videoDecoder->frameRate;
@@ -184,7 +182,7 @@ bool BuiltinStreamDecoder::decodeNextFrame()
 				}
 				else
 				{
-					videoDecoder->decodeData(tag.packetData,tag.packetLen, frameTime);
+					videoDecoder->decodeData(tag.packetData,tag.packetLen, frameTime,&meta);
 					videoDecoder->framesdecoded++;
 					if (videoDecoder->frameRate != 0)
 						frameRate = videoDecoder->frameRate;
@@ -220,8 +218,7 @@ bool BuiltinStreamDecoder::decodeNextFrame()
 					it++;
 				}
 			}
-			
-			netstream->sendClientNotification(tag.methodName,tag.dataobjectlist);
+			meta.dictionary.push_back(make_pair(tag.methodName,tag.dataobjectlist));
 			break;
 		}
 		default:

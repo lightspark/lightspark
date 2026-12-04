@@ -45,6 +45,7 @@ private:
 	uint8_t* headerbuf;
 	uint32_t headerLen;
 	uint32_t buffertime;
+	VideoMetaData meta;
 public:
 	BuiltinStreamDecoder(std::istream& _s, NetStream* _ns, uint32_t _buffertime);
 	~BuiltinStreamDecoder();

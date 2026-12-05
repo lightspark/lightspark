@@ -364,10 +364,11 @@ public:
 	template<typename T, EnableIf<!IsPrimitive<T>::value, bool> = false>
 	Optional<_GC<T>> tryAs() const
 	{
+		using OptGc = Optional<_GC<T>>;
 		return visit(makeVisitor
 		(
-			[](const _GC<T>& value) { return value.asOpt(); },
-			[](const auto&) -> Optional<_GC<T>> { return {}; }
+			[](const _GC<T>& value) { return OptGc(value); },
+			[](const auto&) -> OptGc { return {}; }
 		));
 	}
 

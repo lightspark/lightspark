@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -20,12 +20,15 @@
 #include <initializer_list>
 #include <sstream>
 
-#include "backends/graphics.h"
+#include "backends/geometry.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
+#include "scripting/avm1/toplevel/Math.h"
 #include "scripting/avm1/toplevel/Number.h"
 #include "scripting/avm1/toplevel/Point.h"
 #include "scripting/avm1/toplevel/Rectangle.h"
@@ -38,18 +41,27 @@ using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::rectangle` crate.
 
-GcPtr<AVM1Object> AVM1Rectangle::toObject
+_GC<AVM1Object> AVM1Rectangle::toObject
 (
 	AVM1Activation& act,
 	const RectF& rect
 )
 {
-	const auto& min = rect.min;
-	const auto& max = rect.max;
-	return makeRect(act, { min.x, min.y, max.x, max.y });
+	return toValue(act, rect).toObject(act);
 }
 
-GcPtr<AVM1Object> AVM1Rectangle::makeRect
+AVM1Value AVM1Rectangle::toValue(AVM1Activation& act, const RectF& rect)
+{
+	return makeRect(act, makeSpan
+	({
+		AVM1Value(rect.min.x),
+		AVM1Value(rect.min.y),
+		AVM1Value(rect.max.x),
+		AVM1Value(rect.max.y)
+	}));
+}
+
+AVM1Value AVM1Rectangle::makeRect
 (
 	AVM1Activation& act,
 	const Span<AVM1Value>& args
@@ -134,7 +146,7 @@ bool AVM1Rectangle::isEmptyImpl
 	);
 }
 
-using AVM1Rectangle;
+#define o(func) AVM1Rectangle::func
 
 static constexpr auto protoDecls =
 {
@@ -157,10 +169,12 @@ static constexpr auto protoDecls =
 	AVM1_FUNCTION_PROTO(containsRectangle),
 	AVM1_FUNCTION_PROTO(intersection),
 	AVM1_FUNCTION_PROTO(intersects),
-	AVM1Decl("union", _union),
+	AVM1Decl("union", o(_union)),
 	AVM1_FUNCTION_PROTO(equals),
 	AVM1_FUNCTION_PROTO(toString)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1Rectangle::createClass
 (
@@ -194,13 +208,13 @@ AVM1_FUNCTION_BODY(AVM1Rectangle, ctor)
 
 AVM1_FUNCTION_BODY(AVM1Rectangle, clone)
 {
-	return makeRect(act,
-	{
+	return makeRect(act, makeSpan
+	({
 		_this->getProp(act, "x"),
 		_this->getProp(act, "y"),
 		_this->getProp(act, "width"),
 		_this->getProp(act, "height")
-	});
+	}));
 }
 
 AVM1_FUNCTION_BODY(AVM1Rectangle, setEmpty)
@@ -243,7 +257,7 @@ AVM1_SETTER_BODY(AVM1Rectangle, Right)
 {
 	auto newWidth =
 	(
-		!value.is<UndefinedVal>() ?
+		!value.isUndefined() ?
 		value.toNumber(act) :
 		AVM1Number::NaN
 	);
@@ -278,7 +292,7 @@ AVM1_SETTER_BODY(AVM1Rectangle, Bottom)
 {
 	auto newHeight =
 	(
-		!value.is<UndefinedVal>() ?
+		!value.isUndefined() ?
 		value.toNumber(act) :
 		AVM1Number::NaN
 	);
@@ -289,11 +303,11 @@ AVM1_SETTER_BODY(AVM1Rectangle, Bottom)
 
 AVM1_GETTER_BODY(AVM1Rectangle, TopLeft)
 {
-	return AVM1Point::makePoint(act,
-	{
+	return AVM1Point::makePoint(act, makeSpan
+	({
 		_this->getProp(act, "x"),
 		_this->getProp(act, "y")
-	});
+	}));
 }
 
 AVM1_SETTER_BODY(AVM1Rectangle, TopLeft)
@@ -304,7 +318,7 @@ AVM1_SETTER_BODY(AVM1Rectangle, TopLeft)
 	{
 		newX = obj->getProp(act, "x");
 		newY = obj->getProp(act, "y");
-		return obj.asOpt();
+		return makeOptional(obj);
 	});
 
 	auto x = _this->getProp(act, "x").toNumber(act);
@@ -334,11 +348,11 @@ AVM1_SETTER_BODY(AVM1Rectangle, BottomRight)
 
 AVM1_GETTER_BODY(AVM1Rectangle, Size)
 {
-	return AVM1Point::makePoint(act,
-	{
+	return AVM1Point::makePoint(act, makeSpan
+	({
 		_this->getProp(act, "width"),
 		_this->getProp(act, "height")
-	});
+	}));
 }
 
 AVM1_SETTER_BODY(AVM1Rectangle, Size)
@@ -349,7 +363,7 @@ AVM1_SETTER_BODY(AVM1Rectangle, Size)
 	{
 		newWidth = obj->getProp(act, "x");
 		newHeight = obj->getProp(act, "y");
-		return obj.asOpt();
+		return makeOptional(obj);
 	});
 
 	_this->setProp(act, "width", newWidth);
@@ -379,7 +393,7 @@ AVM1_FUNCTION_BODY(AVM1Rectangle, inflate)
 
 	number_t horizontal;
 	number_t vertical;
-	AVM1_ARG_UNPACK(horizontal)(vertical)
+	AVM1_ARG_UNPACK(horizontal)(vertical);
 
 	inflateRect(act, _this, rect, Vector2f(horizontal, vertical));
 	return AVM1Value::undefinedVal;
@@ -388,7 +402,7 @@ AVM1_FUNCTION_BODY(AVM1Rectangle, inflate)
 AVM1_FUNCTION_BODY(AVM1Rectangle, inflatePoint)
 {
 	auto rect = fromObject(act, _this);
-	auto offset = AVM1Point::fromValue(act, AVM1_ARG_UNPACK[0]);
+	auto offset = AVM1Point::fromValue(act, AVM1_ARG_UNPACK.peek());
 	inflateRect(act, _this, rect, offset);
 	return AVM1Value::undefinedVal;
 }
@@ -412,7 +426,7 @@ AVM1_FUNCTION_BODY(AVM1Rectangle, offset)
 
 	number_t horizontal;
 	number_t vertical;
-	AVM1_ARG_UNPACK(horizontal)(vertical)
+	AVM1_ARG_UNPACK(horizontal)(vertical);
 
 	offsetRect(act, _this, point, Vector2f(horizontal, vertical));
 	return AVM1Value::undefinedVal;
@@ -421,7 +435,7 @@ AVM1_FUNCTION_BODY(AVM1Rectangle, offset)
 AVM1_FUNCTION_BODY(AVM1Rectangle, offsetPoint)
 {
 	auto point = AVM1Point::fromObject(act, _this);
-	auto offset = AVM1Point::fromValue(act, AVM1_ARG_UNPACK[0]);
+	auto offset = AVM1Point::fromValue(act, AVM1_ARG_UNPACK.peek());
 
 	offsetRect(act, _this, point, offset);
 	return AVM1Value::undefinedVal;
@@ -457,30 +471,30 @@ static AVM1Value containsRect
 	//
 	// `x >= this.x`.
 	auto ret = getX().isLess(getRectX(), act);
-	if (ret.is<UndefinedVal>())
+	if (ret.isUndefined())
 		return AVM1Value::undefinedVal;
-	else if (ret.toBool(act, act.getSwfVersion()))
+	else if (ret.toBool(act.getSwfVersion()))
 		return false;
 
 	// `x < this.x + this.width`.
-	ret = getX().isLess(getRectX() + getRectWidth(), act);
-	if (ret.is<UndefinedVal>())
+	ret = getX().isLess(getRectX().add(act, getRectWidth()), act);
+	if (ret.isUndefined())
 		return AVM1Value::undefinedVal;
-	else if (!ret.toBool(act, act.getSwfVersion()))
+	else if (!ret.toBool(act.getSwfVersion()))
 		return false;
 
 	// `y >= this.y`.
-	auto ret = getY().isLess(getRectY(), act);
-	if (ret.is<UndefinedVal>())
+	ret = getY().isLess(getRectY(), act);
+	if (ret.isUndefined())
 		return AVM1Value::undefinedVal;
-	else if (ret.toBool(act, act.getSwfVersion()))
+	else if (ret.toBool(act.getSwfVersion()))
 		return false;
 
 	// `y < this.y + this.height`.
-	ret = getY().isLess(getRectY() + getRectHeight(), act);
-	if (ret.is<UndefinedVal>())
+	ret = getY().isLess(getRectY().add(act, getRectHeight()), act);
+	if (ret.isUndefined())
 		return AVM1Value::undefinedVal;
-	else if (!ret.toBool(act, act.getSwfVersion()))
+	else if (!ret.toBool(act.getSwfVersion()))
 		return false;
 
 	return true;
@@ -515,75 +529,75 @@ AVM1_FUNCTION_BODY(AVM1Rectangle, containsRectangle)
 	// NOTE: The reason this looks odd is because in Flash Player,
 	// `Rectangle.containsRectangle()` is implemented in ActionScript
 	// (i.e. it's defined in AVM1's `playerglobals`).
-	auto getX = [&](const GcPtr<AVM1Object>& obj) { return obj->getProp(act, "x"); };
-	auto getY = [&](const GcPtr<AVM1Object>& obj) { return obj->getProp(act, "y"); };
-	auto getWidth = [&](const GcPtr<AVM1Object>& obj) { return obj->getProp(act, "width"); };
-	auto getHeight = [&](const GcPtr<AVM1Object>& obj) { return obj->getProp(act, "height"); };
+	auto getX = [&](const _GC<AVM1Object>& obj) { return obj->getProp(act, "x"); };
+	auto getY = [&](const _GC<AVM1Object>& obj) { return obj->getProp(act, "y"); };
+	auto getWidth = [&](const _GC<AVM1Object>& obj) { return obj->getProp(act, "width"); };
+	auto getHeight = [&](const _GC<AVM1Object>& obj) { return obj->getProp(act, "height"); };
 
 	auto getRect = [&] { return args[0].toObject(act); };
 
-	auto rectRight = getX(getRect()) + getWidth(getRect());
-	auto rectBottom = getY(getRect()) + getHeight(getRect());
-	auto thisRight = getX(_this) + getWidth(_this);
-	auto thisBottom = getY(_this) + getHeight(_this);
+	auto rectRight = getX(getRect()).add(act, getWidth(getRect()));
+	auto rectBottom = getY(getRect()).add(act, getHeight(getRect()));
+	auto thisRight = getX(_this).add(act, getWidth(_this));
+	auto thisBottom = getY(_this).add(act, getHeight(_this));
 
 	// NOTE: Because Flash Player's version is done in ActionScript, the
 	// order of these checks matters.
 	//
 	// `rect.x >= this.x`.
 	auto ret = getX(getRect()).isLess(getX(_this), act);
-	if (ret.is<UndefinedVal>())
+	if (ret.isUndefined())
 		return AVM1Value::undefinedVal;
-	else if (ret.toBool(act, act.getSwfVersion()))
+	else if (ret.toBool(act.getSwfVersion()))
 		return false;
 
 	// `rect.x < thisRight`.
 	ret = getX(getRect()).isLess(thisRight, act);
-	if (ret.is<UndefinedVal>())
+	if (ret.isUndefined())
 		return AVM1Value::undefinedVal;
-	else if (!ret.toBool(act, act.getSwfVersion()))
+	else if (!ret.toBool(act.getSwfVersion()))
 		return false;
 
 	// `rect.y >= this.y`.
-	auto ret = getY(getRect()).isLess(getY(_this), act);
-	if (ret.is<UndefinedVal>())
+	ret = getY(getRect()).isLess(getY(_this), act);
+	if (ret.isUndefined())
 		return AVM1Value::undefinedVal;
-	else if (ret.toBool(act, act.getSwfVersion()))
+	else if (ret.toBool(act.getSwfVersion()))
 		return false;
 
 	// `rect.y < thisBottom`.
 	ret = getY(getRect()).isLess(thisBottom, act);
-	if (ret.is<UndefinedVal>())
+	if (ret.isUndefined())
 		return AVM1Value::undefinedVal;
-	else if (!ret.toBool(act, act.getSwfVersion()))
+	else if (!ret.toBool(act.getSwfVersion()))
 		return false;
 
 	// `rectRight > this.x`.
 	ret = getX(_this).isLess(rectRight, act);
-	if (ret.is<UndefinedVal>())
+	if (ret.isUndefined())
 		return AVM1Value::undefinedVal;
-	else if (!ret.toBool(act, act.getSwfVersion()))
+	else if (!ret.toBool(act.getSwfVersion()))
 		return false;
 
 	// `rectRight <= thisRight`.
 	ret = thisRight.isLess(rectRight, act);
-	if (ret.is<UndefinedVal>())
+	if (ret.isUndefined())
 		return AVM1Value::undefinedVal;
-	else if (ret.toBool(act, act.getSwfVersion()))
+	else if (ret.toBool(act.getSwfVersion()))
 		return false;
 
 	// `rectBottom > this.y`.
 	ret = getY(_this).isLess(rectBottom, act);
-	if (ret.is<UndefinedVal>())
+	if (ret.isUndefined())
 		return AVM1Value::undefinedVal;
-	else if (!ret.toBool(act, act.getSwfVersion()))
+	else if (!ret.toBool(act.getSwfVersion()))
 		return false;
 
 	// `rectBottom <= thisBottom`.
 	ret = thisBottom.isLess(rectBottom, act);
-	if (ret.is<UndefinedVal>())
+	if (ret.isUndefined())
 		return AVM1Value::undefinedVal;
-	else if (ret.toBool(act, act.getSwfVersion()))
+	else if (ret.toBool(act.getSwfVersion()))
 		return false;
 
 	return true;
@@ -614,26 +628,31 @@ AVM1_FUNCTION_BODY(AVM1Rectangle, intersection)
 		AVM1Math::minImpl
 		(
 			act,
-			getX(_this) + getWidth(_this),
-			getX(getRect()) + getWidth(getRect())
+			getX(_this).add(act, getWidth(_this)),
+			getX(getRect()).add(act, getWidth(getRect()))
 		),
 		AVM1Math::minImpl
 		(
 			act,
-			getY(_this) + getHeight(_this),
-			getY(getRect()) + getHeight(getRect())
+			getY(_this).add(act, getHeight(_this)),
+			getY(getRect()).add(act, getHeight(getRect()))
 		)
 	) - min;
 
 	auto span = makeSpan(makeArray<AVM1Value>(min.x, min.y, max.x, max.y));
 	if (max <= Vector2f())
-		span.getFirst(0);
+		span = span.getFirst(0);
 	return makeRect(act, span);
 }
 
 AVM1_FUNCTION_BODY(AVM1Rectangle, intersects)
 {
-	return !isEmptyImpl(act, intersection(act, _this, args));
+	return !isEmptyImpl(act, intersection
+	(
+		act,
+		_this,
+		args
+	).toObject(act));
 }
 
 AVM1_FUNCTION_BODY(AVM1Rectangle, _union)
@@ -663,18 +682,18 @@ AVM1_FUNCTION_BODY(AVM1Rectangle, _union)
 		AVM1Math::maxImpl
 		(
 			act,
-			getX(_this) + getWidth(_this),
-			getX(getRect()) + getWidth(getRect())
+			getX(_this).add(act, getWidth(_this)),
+			getX(getRect()).add(act, getWidth(getRect()))
 		),
 		AVM1Math::maxImpl
 		(
 			act,
-			getY(_this) + getHeight(_this),
-			getY(getRect()) + getHeight(getRect())
+			getY(_this).add(act, getHeight(_this)),
+			getY(getRect()).add(act, getHeight(getRect()))
 		)
 	) - min;
 
-	return makeRect(act, makeArray<AVM1Value>(min.x, min.y, max.x, max.y));
+	return toValue(act, RectF(min, max));
 }
 
 AVM1_FUNCTION_BODY(AVM1Rectangle, equals)
@@ -698,12 +717,10 @@ AVM1_FUNCTION_BODY(AVM1Rectangle, equals)
 
 AVM1_FUNCTION_BODY(AVM1Rectangle, toString)
 {
-	return
-	(
-		std::stringstream("(x=") <<
-		_this->getProp(act, "x").toString(act) << ", y=" <<
-		_this->getProp(act, "y").toString(act) << ", w=" <<
-		_this->getProp(act, "width").toString(act) << ", h=" <<
-		_this->getProp(act, "height").toString(act) << ')'
-	).str();
+	std::stringstream s;
+	s << "(x=" << _this->getProp(act, "x").toString(act) <<
+	", y=" << _this->getProp(act, "y").toString(act) <<
+	", w=" << _this->getProp(act, "width").toString(act) <<
+	", h=" << _this->getProp(act, "height").toString(act) << ')';
+	return AVM1Value(s.str());
 }

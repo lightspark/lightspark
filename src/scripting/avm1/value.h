@@ -188,6 +188,12 @@ public:
 	// algorithm.
 	bool isEqual(const AVM1Value& other, AVM1Activation& activation) const;
 
+	AVM1Value isGreater(const AVM1Value& other, AVM1Activation& act) const
+	{
+		return other.isLess(*this, act);
+	}
+
+	bool isLessEq(const AVM1Value& other, AVM1Activation& act) const;
 	template<typename T, EnableIf<_IsInt<T>::value, bool> = false>
 	T toInt(AVM1Activation& act) const
 	{

@@ -335,6 +335,11 @@ bool AVM1Value::isEqual(const AVM1Value& other, AVM1Activation& activation) cons
 	return false;
 }
 
+bool AVM1Value::isLessEq(const AVM1Value& other, AVM1Activation& act) const
+{
+	return !isGreater(other, act).toBool(act.getSwfVersion());
+}
+
 tiny_string AVM1Value::toString(AVM1Activation& activation) const
 {
 	auto swfVersion = activation.getSwfVersion();

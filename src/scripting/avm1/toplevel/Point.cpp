@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -22,9 +22,11 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/Number.h"
 #include "scripting/avm1/toplevel/Point.h"
 #include "scripting/avm1/value.h"
@@ -36,16 +38,20 @@ using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::point` crate.
 
-GcPtr<AVM1Object> AVM1Point::toObject
+_GC<AVM1Object> AVM1Point::toObject
 (
 	AVM1Activation& act,
 	const Vector2f& point
 )
 {
-	return makePoint(act, { point.x, point.y });
+	return makePoint(act, makeSpan
+	({
+		AVM1Value(point.x),
+		AVM1Value(point.y)
+	})).toObject(act);
 }
 
-GcPtr<AVM1Object> AVM1Point::makePoint
+AVM1Value AVM1Point::makePoint
 (
 	AVM1Activation& act,
 	const Span<AVM1Value>& args
@@ -81,11 +87,11 @@ Vector2f AVM1Point::fromObject
 	);
 }
 
-using AVM1Point;
+#define o(func) AVM1Point::func
 
 static constexpr auto protoDecls =
 {
-	AVM1_GETTER_PROTO(length, Length, AVM1PropFlags::ReaodOnly),
+	AVM1_GETTER_PROTO(length, Length, AVM1PropFlags::ReadOnly),
 	AVM1_FUNCTION_PROTO(clone),
 	AVM1_FUNCTION_PROTO(offset),
 	AVM1_FUNCTION_PROTO(equals),
@@ -100,7 +106,9 @@ static constexpr auto objDecls =
 	AVM1_FUNCTION_PROTO(distance),
 	AVM1_FUNCTION_PROTO(polar),
 	AVM1_FUNCTION_PROTO(interpolate)
-}
+};
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1Point::createClass
 (
@@ -143,11 +151,11 @@ AVM1_GETTER_BODY(AVM1Point, Length)
 
 AVM1_FUNCTION_BODY(AVM1Point, clone)
 {
-	return makePoint(act,
-	{
+	return makePoint(act, makeSpan
+	({
 		_this->getProp(act, "x"),
 		_this->getProp(act, "y")
-	});
+	}));
 }
 
 AVM1_FUNCTION_BODY(AVM1Point, offset)
@@ -185,14 +193,14 @@ AVM1_FUNCTION_BODY(AVM1Point, equals)
 AVM1_FUNCTION_BODY(AVM1Point, subtract)
 {
 	auto point = fromObject(act, _this);
-	auto other = fromValue(act, AVM1_ARG_UNPACK[0]);
+	auto other = fromValue(act, AVM1_ARG_UNPACK.peek());
 	return toObject(act, point - other);
 }
 
 AVM1_FUNCTION_BODY(AVM1Point, add)
 {
 	auto point = fromObject(act, _this);
-	auto other = fromValue(act, AVM1_ARG_UNPACK[0]);
+	auto other = fromValue(act, AVM1_ARG_UNPACK.peek());
 	return toObject(act, point + other);
 }
 
@@ -214,12 +222,10 @@ AVM1_FUNCTION_BODY(AVM1Point, normalize)
 
 AVM1_FUNCTION_BODY(AVM1Point, toString)
 {
-	return
-	(
-		std::stringstream("(x=") <<
-		_this->getProp(act, "x").toString(act) << ", y=" <<
-		_this->getProp(act, "y").toString(act) << ')'
-	).str();
+	std::stringstream s;
+	s << "(x=" << _this->getProp(act, "x").toString(act) <<
+	", y=" << _this->getProp(act, "y").toString(act) << ')';
+	return AVM1Value(s.str());
 }
 
 AVM1_FUNCTION_BODY(AVM1Point, distance)
@@ -228,11 +234,11 @@ AVM1_FUNCTION_BODY(AVM1Point, distance)
 		return AVM1Number::NaN;
 
 	auto a = args[0].toObject(act);
-	auto b = args[1].toObject(act);
+	const auto& b = args[1];
 	return a->callMethod
 	(
 		act,
-		"subtract"
+		"subtract",
 		{ b },
 		AVM1ExecutionReason::FunctionCall
 	).toObject(act)->getProp(act, "length");
@@ -260,5 +266,5 @@ AVM1_FUNCTION_BODY(AVM1Point, interpolate)
 	auto a = fromValue(act, args[0]);
 	auto b = fromValue(act, args[1]);
 	auto f = args[2].toNumber(act);
-	return toObject(act, b - (b - a) * f);
+	return toObject(act, b + (a - b) * f);
 }

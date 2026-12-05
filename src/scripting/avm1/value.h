@@ -194,6 +194,7 @@ public:
 	}
 
 	bool isLessEq(const AVM1Value& other, AVM1Activation& act) const;
+	AVM1Value add(AVM1Activation& act, const AVM1Value& other) const;
 	template<typename T, EnableIf<_IsInt<T>::value, bool> = false>
 	T toInt(AVM1Activation& act) const
 	{

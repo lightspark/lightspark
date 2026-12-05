@@ -340,6 +340,15 @@ bool AVM1Value::isLessEq(const AVM1Value& other, AVM1Activation& act) const
 	return !isGreater(other, act).toBool(act.getSwfVersion());
 }
 
+AVM1Value AVM1Value::add(AVM1Activation& act, const AVM1Value& other) const
+{
+	auto a = toPrimitive(act);
+	auto b = other.toPrimitive(act);
+	if (a.is<tiny_string>() || b.is<tiny_string>())
+		return a.toString(act) + b.toString(act);
+	return a.toNumber(act) + b.toNumber(act);
+}
+
 tiny_string AVM1Value::toString(AVM1Activation& activation) const
 {
 	auto swfVersion = activation.getSwfVersion();

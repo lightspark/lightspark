@@ -639,7 +639,14 @@ AVM1_FUNCTION_BODY(AVM1Rectangle, intersection)
 		)
 	) - min;
 
-	auto span = makeSpan(makeArray<AVM1Value>(min.x, min.y, max.x, max.y));
+	auto span = makeSpan
+	({
+		AVM1Value(min.x),
+		AVM1Value(min.y),
+		AVM1Value(max.x),
+		AVM1Value(max.y)
+	});
+
 	if (max <= Vector2f())
 		span = span.getFirst(0);
 	return makeRect(act, span);

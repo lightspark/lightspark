@@ -20,9 +20,13 @@
 #include <cmath>
 #include <initializer_list>
 
+#include "backends/rng.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/Math.h"
 #include "scripting/avm1/toplevel/Number.h"
 #include "swf.h"
@@ -31,14 +35,14 @@ using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::math` crate.
 
-using AVM1Math;
-
 constexpr auto objFlags =
 (
 	AVM1PropFlags::DontEnum |
 	AVM1PropFlags::DontDelete |
 	AVM1PropFlags::ReadOnly
 );
+
+#define o(func) AVM1Math::func
 
 static constexpr auto objDecls =
 {
@@ -70,16 +74,19 @@ static constexpr auto objDecls =
 	AVM1_FUNCTION_PROTO(pow, objFlags)
 };
 
+#undef o
+
 AVM1Math::AVM1Math(AVM1DeclContext& ctx) : AVM1Object
 (
 	ctx.getGcCtx(),
 	ctx.getObjectProto()
 )
 {
-	ctx.definePropsOn(this, objDecls);
+	ctx.definePropsOn(_MGC(this), objDecls);
 }
 
-using AVM1Number;
+static constexpr auto NaN = AVM1Number::NaN;
+static constexpr auto Infinity = AVM1Number::Infinity;
 
 #define MATH_STD_FUNC(name) AVM1_FUNCTION_BODY(AVM1Math, name) \
 { \
@@ -148,7 +155,7 @@ AVM1_FUNCTION_BODY(AVM1Math, random)
 	// NOTE: This generates a restricted set of `Number`s, which some
 	// SWFs rely on implicitly.
 	constexpr uint32_t maxVal = 0x7fffffff;
-	number_t rng = act.getSys()->randomFlashCompatible();
+	number_t rng = act.getCtx().getRng().generateRandomNumber();
 	return rng / number_t(maxVal + 1);
 }
 

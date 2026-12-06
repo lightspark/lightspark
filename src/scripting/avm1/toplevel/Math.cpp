@@ -95,32 +95,52 @@ static constexpr auto Infinity = AVM1Number::Infinity;
 	return std::name(val); \
 }
 
+number_t AVM1Math::minImpl
+(
+	AVM1Activation& act,
+	const AVM1Value& _a,
+	const AVM1Value& _b
+)
+{
+	auto a = _a.toNumber(act);
+	auto b = _b.toNumber(act);
+	return !std::isnan(a) && !std::isnan(b) ? std::min(a, b) : NaN;
+}
+
+number_t AVM1Math::maxImpl
+(
+	AVM1Activation& act,
+	const AVM1Value& _a,
+	const AVM1Value& _b
+)
+{
+	auto a = _a.toNumber(act);
+	auto b = _b.toNumber(act);
+	return !std::isnan(a) && !std::isnan(b) ? std::max(a, b) : NaN;
+}
+
 MATH_STD_FUNC(abs);
 
 AVM1_FUNCTION_BODY(AVM1Math, min)
 {
 	if (args.empty())
 		return Infinity;
-	number_t a;
-	number_t b;
-	AVM1_ARG_CHECK_RET(AVM1_ARG_UNPACK(a)(b), NaN);
 
-	if (std::isnan(a) || std::isnan(b))
-		return NaN;
-	return std::min(a, b);
+	AVM1Value a;
+	AVM1Value b;
+	AVM1_ARG_CHECK_RET(AVM1_ARG_UNPACK(a)(b), NaN);
+	return minImpl(act, a, b);
 }
 
 AVM1_FUNCTION_BODY(AVM1Math, max)
 {
 	if (args.empty())
 		return -Infinity;
-	number_t a;
-	number_t b;
-	AVM1_ARG_CHECK_RET(AVM1_ARG_UNPACK(a)(b), NaN);
 
-	if (std::isnan(a) || std::isnan(b))
-		return NaN;
-	return std::max(a, b);
+	AVM1Value a;
+	AVM1Value b;
+	AVM1_ARG_CHECK_RET(AVM1_ARG_UNPACK(a)(b), NaN);
+	return maxImpl(act, a, b);
 }
 
 MATH_STD_FUNC(sin);

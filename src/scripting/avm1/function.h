@@ -482,8 +482,10 @@ public:
 	// Instead, they must be provided through the `AVM1DeclContext`.
 	static GcPtr<AVM1SystemClass> createClass(AVM1DeclContext& ctx);
 
-	constexpr operator const GcPtr<AVM1Executable>&() const { return func; }
-	constexpr operator GcPtr<AVM1Executable>&() { return func; }
+	constexpr operator const _GC<AVM1Executable>&() const { return func; }
+	constexpr operator _GC<AVM1Executable>&() { return func; }
+	const _GC<AVM1Executable>& getFunc() const { return func; }
+	_GC<AVM1Executable>& getFunc() { return func; }
 	bool isNativeCtor() const { return nativeCtor != nullptr; }
 
 	AVM1Value call

@@ -36,6 +36,18 @@ private:
 	std::vector<Type*> types;
 	asfreelist freelist_template_inherited;
 	uint32_t builtinID;
+	void setupCanHaveCyclicMemberReference()
+	{
+		this->canHaveCyclicMembers=false;
+		for (auto it = types.begin(); it != types.end(); it++)
+		{
+			if ((*it)->canHaveCyclicMemberReference())
+			{
+				this->canHaveCyclicMembers = true;
+				break;
+			}
+		}
+	}
 public:
 	TemplatedClass(const QName& name, const std::vector<Type*>& _types, Template_base* _templ, MemoryAccount* m)
 		:Class<T>(name,ClassName<T>::id, m)
@@ -45,6 +57,7 @@ public:
 	{
 		if (!types.empty() && types[0]->isBuiltin())
 			builtinID=((Class_base*)types[0])->classID;
+		setupCanHaveCyclicMemberReference();
 	}
 	bool isBuiltin() const override { return false; }
 	asfreelist* getFreeList(ASWorker* w) override
@@ -92,6 +105,7 @@ public:
 	void addType(Type* type)
 	{
 		types.push_back(type);
+		setupCanHaveCyclicMemberReference();
 	}
 	bool coerceArgument(ASWorker* wrk,asAtom& o) override
 	{

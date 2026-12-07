@@ -39,7 +39,6 @@
 using namespace lightspark;
 
 extern uint32_t asClassCount;
-
 ASWorker::ASWorker(SystemState* s)
 	:EventDispatcher(this,nullptr)
 	,loader(nullptr)
@@ -664,7 +663,13 @@ void ASWorker::addObjectToGarbageCollector(ASObject* o)
 
 	if (o->gcPrev || o->gcNext || this->gcStart == o)
 		return;
+
 	assert(o!=this);
+	o->markedforgarbagecollection=true;
+	o->gccounter.isReachable=false;
+	markedAsReachable.erase(o);
+
+
 	if (!this->gcStart)
 	{
 		this->gcStart=o;
@@ -672,7 +677,8 @@ void ASWorker::addObjectToGarbageCollector(ASObject* o)
 	}
 	else
 	{
-		this->gcEnd->gcNext=o;
+		if (this->gcEnd)
+			this->gcEnd->gcNext=o;
 		o->gcPrev=this->gcEnd;
 		this->gcEnd=o;
 	}
@@ -703,6 +709,35 @@ void ASWorker::removeObjectFromGarbageCollector(ASObject* o)
 	o->gcNext=nullptr;
 }
 
+void ASWorker::markObjectAsDeletedInGarbageCollector(ASObject* o)
+{
+	o->removefromGarbageCollection();
+	o->deletedingarbagecollection=true;
+	o->destruct();
+	o->finalize();
+	// flag may be resetted in destruct/finalize
+	o->deletedingarbagecollection=true;
+	deletedInGClist.push_back(o);
+}
+
+void ASWorker::markCheckedObjectsAsReachable(garbagecollectorstate& gcState)
+{
+	assert(inGC);
+	if (getSystemState()->isShuttingDown())
+		return;
+	for (auto it = gcState.checkedobjects.begin(); it != gcState.checkedobjects.end(); it++)
+	{
+		if ((*it)->markedforgarbagecollection
+			|| (*it)->gccounter.ignore
+			|| (*it)->deletedingarbagecollection
+			|| (*it)->gccounter.hasmember)
+			continue;
+		LOG_CALL("handleGarbageCollection mark as reached:"<<(*it)->toDebugString());
+		(*it)->gccounter.isReachable=true;
+		markedAsReachable.insert(*it);
+	}
+}
+
 void ASWorker::processGarbageCollection(bool force)
 {
 	uint64_t currtime = compat_msectiming();
@@ -722,37 +757,43 @@ void ASWorker::processGarbageCollection(bool force)
 		hasEntries=false;
 		while (ogc)
 		{
+			assert(ogc->gccounter.isReachable==false);
 			ASObject* ogcnext = ogc->gcNext;
-			if (!ogc->deletedingarbagecollection)
+			assert(!ogc->deletedingarbagecollection);
+			this->removeObjectFromGarbageCollector(ogc);
+			ogc->markedforgarbagecollection = false;
+			if (ogc->handleGarbageCollection())
 			{
-				this->removeObjectFromGarbageCollector(ogc);
-				ogc->markedforgarbagecollection = false;
-				if (ogc->handleGarbageCollection())
-				{
-					assert(ogc->deletedingarbagecollection);
-					hasEntries=true;
-				}
+				assert(ogc->deletedingarbagecollection);
+				hasEntries=true;
 			}
 			ogc = ogcnext;
 		}
 	}
 	// delete all objects that were marked for destruction during gc
-	ASObject* ogc = this->gcStart;
-	while (ogc)
+	while (!deletedInGClist.empty())
 	{
-		ASObject* ogcnext = ogc->gcNext;
-		if (ogc->deletedingarbagecollection)
-		{
-			ogc->deletedingarbagecollection=false;
-			ogc->removefromGarbageCollection();
-			ogc->resetRefCount();
-			ogc->resetStoredMemberCount();
-			ogc->resetStoredMemberCountStatic();
-			ogc->setConstant(false);
-			ogc->decRef();
-		}
-		ogc = ogcnext;
+		ASObject* ogc = deletedInGClist.front();
+		deletedInGClist.pop_front();
+		assert(ogc->deletedingarbagecollection);
+		assert(!ogc->markedforgarbagecollection);
+		markedAsReachable.erase(ogc);
+		ogc->gccounter.resetAll();
+		ogc->deletedingarbagecollection=false;
+		ogc->resetRefCount();
+		ogc->resetStoredMemberCount();
+		ogc->resetStoredMemberCountStatic();
+		ogc->setConstant(false);
+		ogc->decRef();
 	}
+	auto it = markedAsReachable.begin();
+	while (it != markedAsReachable.end())
+	{
+		LOG_CALL("handlegarbagecollection reset reachable:"<<(*it)->toDebugString());
+		(*it)->gccounter.resetAll();
+		++it;
+	}
+	markedAsReachable.clear();
 	if (force && this->gcStart)
 		processGarbageCollection(true);
 	inGC=false;

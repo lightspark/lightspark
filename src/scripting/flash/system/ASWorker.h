@@ -59,6 +59,8 @@ private:
 	std::vector<asAtom> undefinedAtomPool; // vector of undefinedAtoms for optimized filling of asAtom array pointers
 	ASObject* gcStart;
 	ASObject* gcEnd;
+	std::deque<ASObject*> deletedInGClist;
+	std::set<ASObject*> markedAsReachable;
 public:
 	Stage* stage; // every worker has its own stage. In case of the primordial worker this points to the stage of the SystemState.
 	asfreelist* freelist;
@@ -153,6 +155,8 @@ public:
 	void dumpStacktrace();
 	void addObjectToGarbageCollector(ASObject* o);
 	void removeObjectFromGarbageCollector(ASObject* o);
+	void markObjectAsDeletedInGarbageCollector(ASObject* o);
+	void markCheckedObjectsAsReachable(garbagecollectorstate& gcState);
 	void processGarbageCollection(bool force);
 	inline bool inFinalization() const { return inFinalize; }
 	void registerConstantRef(ASObject* obj);

@@ -572,7 +572,7 @@ struct cyclicmembercount
 	bool ignore:1; // indicates if the member object doesn't have to be checked for cyclic member count and its count should be ignored
 	bool ischecked:1;
 	bool inchecking:1;
-	std::vector<ASObject*> delayedcheck;
+	bool isReachable:1; // indicates if this was already reached by another object during this gc run so it will not be destroyed and doesn't have to be checked again
 	FORCE_INLINE void reset()
 	{
 		count=0;
@@ -580,13 +580,18 @@ struct cyclicmembercount
 		ignore=false;
 		ischecked=false;
 		inchecking=false;
-		delayedcheck.clear();
+	}
+	FORCE_INLINE void resetAll()
+	{
+		reset();
+		isReachable = false;
 	}
 	cyclicmembercount() : count(0)
 		,hasmember(false)
 		,ignore(false)
 		,ischecked(false)
 		,inchecking(false)
+		,isReachable(false)
 	{
 	}
 };

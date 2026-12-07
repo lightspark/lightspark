@@ -2816,7 +2816,6 @@ bool ASObject::addToGarbageCollection()
 	if (getInstanceWorker() && classdef->canHaveCyclicMemberReference() && !markedforgarbagecollection)
 	{
 		getInstanceWorker()->addObjectToGarbageCollector(this);
-		markedforgarbagecollection = true;
 		return true;
 	}
 	return false;
@@ -2853,7 +2852,6 @@ void ASObject::removeStoredMember()
 		&& storedmembercountstatic==0)
 	{
 		getInstanceWorker()->addObjectToGarbageCollector(this);
-		this->markedforgarbagecollection=true;
 		return;
 	}
 	else if (!getInstanceWorker()->inFinalization()
@@ -2876,7 +2874,7 @@ bool ASObject::handleGarbageCollection()
 	if (getConstant() || getCached() || this->getInDestruction())
 		return false;
 	LOG_CALL("handleGarbageCollection:"<<this<<" "<<this->getRefCount()<<"/"<<this->storedmembercount<<"("<<this->storedmembercountstatic<<")");
-	if (storedmembercountstatic)
+	if (storedmembercountstatic || this->gccounter.isReachable)
 	{
 		markedforgarbagecollection=false;
 		decRef();
@@ -2894,7 +2892,6 @@ bool ASObject::handleGarbageCollection()
 			return false;
 		}
 		uint32_t c =this->gccounter.count;
-		bool neednewcheck=false;
 		for (auto it = gcstate.checkedobjects.begin(); it != gcstate.checkedobjects.end(); it++)
 		{
 			LOG_CALL("handleGarbageCollection checked:"<<(*it)<<" "<<(*it)->getRefCount()<<"/"<<(*it)->storedmembercount<<"/"<<(*it)->storedmembercountstatic<<" count:"<<(*it)->gccounter.count<<((*it)->gccounter.hasmember ? " hasmember" : "")<<((*it)->gccounter.ignore ? " ignored":""));
@@ -2903,19 +2900,13 @@ bool ASObject::handleGarbageCollection()
 			{
 				LOG_CALL("handleGarbageCollection stopped:"<<this<<" "<<this->getRefCount()<<"/"<<this->storedmembercount<<" "<<(*it)<<" "<<(*it)->gccounter.count<<"/"<<(*it)->getRefCount()<<" "<<(*it)->gccounter.hasmember<<" "<<(*it)->markedforgarbagecollection);
 				c = UINT32_MAX;
-
-				if ((*it)->gccounter.hasmember && !(*it)->gccounter.ignore && (*it)->markedforgarbagecollection && !deletedingarbagecollection)
-				{
-					LOG_CALL("handleGarbageCollection needsnewcheck:"<<(*it)<<" "<<(*it)->gccounter.count<<"/"<<(*it)->getRefCount());
-					neednewcheck = true;
-				}
 			}
 		}
-		if (neednewcheck)
+		if (c != (uint32_t)storedmembercount)
 		{
-			getInstanceWorker()->addObjectToGarbageCollector(this);
-			gcstate.reset();
-			return false;
+			// this object will not be destructed, so all checkedobjects also won't be destructed
+			// and can be marked as "isReachable"
+			getInstanceWorker()->markCheckedObjectsAsReachable(gcstate);
 		}
 		assert(c == UINT32_MAX || c <= uint32_t(storedmembercount) || this->preparedforshutdown);
 		LOG_CALL("handleGarbageCollection result:"<<this<<" "<<c<<"/"<<storedmembercount);
@@ -2937,19 +2928,9 @@ bool ASObject::handleGarbageCollection()
 			assert (!this->getCached());
 			for (auto it = deletableobjects.begin(); it != deletableobjects.end(); it++)
 			{
-				(*it)->deletedingarbagecollection=true;
-				(*it)->destruct();
-				(*it)->finalize();
-				(*it)->deletedingarbagecollection=true;
-				(*it)->markedforgarbagecollection=true;
-				getInstanceWorker()->addObjectToGarbageCollector((*it));
+				getInstanceWorker()->markObjectAsDeletedInGarbageCollector(*it);
 			}
-			this->deletedingarbagecollection=true;
-			this->destruct();
-			this->finalize();
-			this->deletedingarbagecollection=true;
-			this->markedforgarbagecollection=true;
-			getInstanceWorker()->addObjectToGarbageCollector(this);
+			getInstanceWorker()->markObjectAsDeletedInGarbageCollector(this);
 			LOG_CALL("handleGarbageCollection ok:"<<this);
 			return true;
 		}
@@ -2982,7 +2963,7 @@ bool ASObject::countCylicMemberReferences(garbagecollectorstate& gcstate)
 
 bool ASObject::countAllCylicMemberReferences(garbagecollectorstate& gcstate)
 {
-	if (!classdef->canHaveCyclicMemberReference())
+	if (!classdef->canHaveCyclicMemberReference() || this->gccounter.isReachable)
 		return false;
 
 	if (this->hasStoredMemberStatic() && this->gccounter.hasmember)

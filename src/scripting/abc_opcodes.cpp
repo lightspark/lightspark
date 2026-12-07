@@ -626,7 +626,11 @@ void ABCVm::pushWith(call_context* th)
 	LOG_CALL( "pushWith " << asAtomHandler::toDebugString(*t) );
 	assert_and_throw(th->curr_scope_stack < th->mi->body->max_scope_depth);
 	if (asAtomHandler::is<Activation_object>(*t))
+	{
 		asAtomHandler::getObjectNoCheck(*t)->addStoredMember();
+		// add activation object to list of owned objects of function to avoid unnecessary gc on activation object
+		th->function->addOwnedObject(asAtomHandler::getObjectNoCheck(*t));
+	}
 	th->scope_stack[th->curr_scope_stack] = *t;
 	th->scope_stack_dynamic[th->curr_scope_stack] = true;
 	th->curr_scope_stack++;
@@ -638,7 +642,11 @@ void ABCVm::pushScope(call_context* th)
 	LOG_CALL( "pushScope " << asAtomHandler::toDebugString(*t) );
 	assert_and_throw(th->curr_scope_stack < th->mi->body->max_scope_depth);
 	if (asAtomHandler::is<Activation_object>(*t))
+	{
 		asAtomHandler::getObjectNoCheck(*t)->addStoredMember();
+		// add activation object to list of owned objects of function to avoid unnecessary gc on activation object
+		th->function->addOwnedObject(asAtomHandler::getObjectNoCheck(*t));
+	}
 	th->scope_stack[th->curr_scope_stack] = *t;
 	th->scope_stack_dynamic[th->curr_scope_stack] = false;
 	th->curr_scope_stack++;
@@ -3069,6 +3077,8 @@ ASObject* ABCVm::newFunction(call_context* th, int n)
 				{
 					o->incRef();
 					o->addStoredMember();
+					// add activation object to list of owned objects of function to avoid unnecessary gc on activation object
+					f->addOwnedObject(o);
 				}
 				else if (!o->is<Global>())
 					o->incRef();
@@ -3084,6 +3094,8 @@ ASObject* ABCVm::newFunction(call_context* th, int n)
 			{
 				o->incRef();
 				o->addStoredMember();
+				// add activation object to list of owned objects of function to avoid unnecessary gc on activation object
+				f->addOwnedObject(o);
 			}
 			else if (!o->is<Global>())
 				o->incRef();

@@ -628,6 +628,8 @@ void ABCVm::abc_pushScope_constant(call_context* context)
 	{
 		asAtomHandler::getObjectNoCheck(*t)->incRef();
 		asAtomHandler::getObjectNoCheck(*t)->addStoredMember();
+		// add activation object to list of owned objects of function to avoid unnecessary gc on activation object
+		context->function->addOwnedObject(asAtomHandler::getObjectNoCheck(*t));
 	}
 	else
 		ASATOM_INCREF(*t);
@@ -646,6 +648,8 @@ void ABCVm::abc_pushScope_local(call_context* context)
 	{
 		asAtomHandler::getObjectNoCheck(*t)->incRef();
 		asAtomHandler::getObjectNoCheck(*t)->addStoredMember();
+		// add activation object to list of owned objects of function to avoid unnecessary gc on activation object
+		context->function->addOwnedObject(asAtomHandler::getObjectNoCheck(*t));
 	}
 	else
 		ASATOM_INCREF(*t);

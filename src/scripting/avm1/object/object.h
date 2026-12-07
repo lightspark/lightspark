@@ -40,6 +40,7 @@ class AVM1Activation;
 class AVM1DeclContext;
 class AVM1Executable;
 enum class AVM1ExecutionReason;
+class AVM1FunctionObject;
 class AVM1Object;
 class AVM1SystemClass;
 class DisplayObject;
@@ -52,12 +53,12 @@ class Optional;
 class AVM1Watcher
 {
 private:
-	GcPtr<AVM1Executable> callback;
+	_GC<AVM1FunctionObject> callback;
 	AVM1Value userData;
 public:
 	AVM1Watcher
 	(
-		const GcPtr<AVM1Executable>& _callback,
+		const _GC<AVM1FunctionObject>& _callback,
 		const AVM1Value& _userData
 	) : callback(_callback), userData(_userData) {}
 
@@ -310,6 +311,11 @@ public:
 		return getData(activation, "__proto__");
 	}
 
+	_NGC<AVM1Object> getProtoObj(AVM1Activation& act) const
+	{
+		return getProto(act).as<AVM1Object>();
+	}
+
 	// Define a value on an object.
 	//
 	// Unlike setting a value, this function is intended to replace any
@@ -371,6 +377,7 @@ public:
 	// builtin, such as `__proto__`.
 	virtual void addPropWithCase
 	(
+		AVM1Activation& act,
 		const tiny_string& name,
 		const GcPtr<AVM1Object>& getter,
 		const NullableGcPtr<AVM1Object>& setter,
@@ -478,18 +485,27 @@ public:
 		const GcPtr<AVM1Object>& prototype
 	) const;
 
-	DisplayObject* asDispObj() const;
+	const DisplayObject* asDispObj() const;
 	DisplayObject* asDispObj();
+	const AVM1Executable* asExec() const;
+	AVM1Executable* asExec();
 
-	template<typename T, EnableIf<Disj
+	template<typename T, EnableIf<std::is_base_of
 	<
-		Neg<IsDispObj<T>>,
-		std::is_base_of<AVM1Object, T>
+		AVM1Object,
+		T
 	>::value, bool> = false>
 	bool is() const
 	{
 		return dynamic_cast<const T*>(this) != nullptr;
 	}
+
+	template<typename T, EnableIf<IsSame
+	<
+		T,
+		AVM1Executable
+	>::value, bool> = false>
+	bool is() const { return asExec() != nullptr; }
 
 	template<typename T, EnableIf<Conj
 	<
@@ -502,22 +518,29 @@ public:
 		return obj != nullptr && obj->template is<T>();
 	}
 
-	template<typename T, EnableIf<Conj
+	template<typename T, EnableIf<IsSame
 	<
-		IsDispObj<T>,
-		IsSame<T, DisplayObject>
+		T,
+		DisplayObject
 	>::value, bool> = false>
 	bool is() const { return asDispObj() != nullptr; }
 
-	template<typename T, EnableIf<Disj
+	template<typename T, EnableIf<std::is_base_of
 	<
-		Neg<IsDispObj<T>>,
-		std::is_base_of<AVM1Object, T>
+		AVM1Object,
+		T
 	>::value, bool> = false>
 	const T* as() const
 	{
 		return is<T>() ? static_cast<const T*>(this) : nullptr;
 	}
+
+	template<typename T, EnableIf<IsSame
+	<
+		T,
+		AVM1Executable
+	>::value, bool> = false>
+	const T* as() const { return asExec(); }
 
 	template<typename T, EnableIf<Conj
 	<
@@ -530,19 +553,26 @@ public:
 		return obj != nullptr ? obj->template as<T>() : nullptr;
 	}
 
-	template<typename T, EnableIf<Conj
+	template<typename T, EnableIf<IsSame
 	<
-		IsDispObj<T>,
-		IsSame<T, DisplayObject>
+		T,
+		DisplayObject
 	>::value, bool> = false>
 	const T* as() const { return asDispObj(); }
 
-	template<typename T, EnableIf<Disj
+	template<typename T, EnableIf<std::is_base_of
 	<
-		Neg<IsDispObj<T>>,
-		std::is_base_of<AVM1Object, T>
+		AVM1Object,
+		T
 	>::value, bool> = false>
 	T* as() { return is<T>() ? static_cast<T*>(this) : nullptr; }
+
+	template<typename T, EnableIf<IsSame
+	<
+		T,
+		AVM1Executable
+	>::value, bool> = false>
+	T* as() { return asExec(); }
 
 	template<typename T, EnableIf<Conj
 	<
@@ -555,10 +585,10 @@ public:
 		return obj != nullptr ? obj->template as<T>() : nullptr;
 	}
 
-	template<typename T, EnableIf<Conj
+	template<typename T, EnableIf<IsSame
 	<
-		IsDispObj<T>,
-		IsSame<T, DisplayObject>
+		T,
+		DisplayObject
 	>::value, bool> = false>
 	T* as() { return asDispObj(); }
 

@@ -25,6 +25,7 @@
 #include "gc/resource.h"
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/arg_unpack.h"
+#include "scripting/avm1/exceptions.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/display_object.h"
 #include "scripting/avm1/object/object.h"
@@ -45,6 +46,8 @@ using namespace lightspark;
 template<typename F>
 void forEachProto(AVM1Activation& act, const AVM1Value& proto, F&& func);
 
+using VecType = std::vector<AVM1Value>;
+
 AVM1Value AVM1Watcher::call
 (
 	AVM1Activation& activation,
@@ -54,13 +57,13 @@ AVM1Value AVM1Watcher::call
 	const GcPtr<AVM1Object>& _this
 ) const
 {
-	return callback->exec
+	return callback->getFunc()->exec
 	(
 		activation,
 		name,
 		_this,
 		0,
-		{ name, oldValue, newValue, userData },
+		VecType { name, oldValue, newValue, userData },
 		AVM1ExecutionReason::Special,
 		callback
 	);
@@ -212,15 +215,15 @@ AVM1Value AVM1Object::getStoredProp
 ) const
 {
 	AVM1Value ret = AVM1Value::undefinedVal;
-	auto proto = getProto(act)
+	auto proto = getProto(act);
 	forEachProto(act, proto, [&](AVM1Object* proto, uint8_t depth)
 	{
 		return proto->getLocalProp
 		(
-			activation,
+			act,
 			name,
 			true
-		).transformOr(true, [&](const AVM1Value& value)
+		).transformOr(true, [&](const auto& value)
 		{
 			ret = value;
 			return false;
@@ -342,26 +345,27 @@ AVM1Value AVM1Object::callMethod
 	const AVM1ExecutionReason& reason
 ) const
 {
-	auto dispObj = as<AVM1DisplayObject>();
+	auto dispObj = as<DisplayObject>();
 	if (dispObj != nullptr && dispObj->isAVM1Removed())
 		return AVM1Value::undefinedVal;
 
+	auto _this = _MGC(this);
 	auto pair = searchPrototype
 	(
 		activation,
-		this,
+		_this,
 		name,
-		_MGC(this),
+		_this,
 		false
 	);
 
 	if (!pair.hasValue() || !pair->first.is<AVM1Object>())
 		return AVM1Value::undefinedVal;
 
-	AVM1Object* method = pair->first;
+	auto method = pair->first.as<AVM1Object>();
 	auto exec = method->as<AVM1Executable>();
 	if (exec == nullptr)
-		return method->call(activation, name, _MGC(this), args);
+		return method->call(activation, name, _this, args);
 
 	// NOTE: If the method was found on the object itself, then change
 	// `depth` so that it's as if the method was found on the object's
@@ -371,10 +375,11 @@ AVM1Value AVM1Object::callMethod
 	(
 		activation,
 		name,
+		_this,
 		depth,
 		args,
 		reason,
-		_MGC(method)
+		method
 	);
 }
 
@@ -441,7 +446,7 @@ bool AVM1Object::deleteProp
 
 	return entry->getEntry().transformOr(false, [&](const auto& prop)
 	{
-		if (!prop.canDelete())
+		if (!prop.isDeletable())
 			return false;
 		(void)entry->removeEntry();
 		return true;
@@ -465,7 +470,7 @@ void AVM1Object::setPropFlags
 	const AVM1PropFlags& clearFlags
 )
 {
-	auto setFlags = [&](AVM1Prop& prop)
+	auto _setFlags = [&](AVM1Prop& prop)
 	{
 		auto newFlags = (prop.getFlags() & ~clearFlags) | setFlags;
 		prop.setFlags(newFlags);
@@ -473,16 +478,19 @@ void AVM1Object::setPropFlags
 
 	if (!name.hasValue())
 	{
+		auto& props = properties;
 		// Change *all* flags.
-		for (const auto& pair : properties)
-			setFlags(pair.second);
+		//
+		// NOTE: This can't be a range for loop because the `operator*()`
+		// of `tsl::ordered_map`'s iterator returns a const reference.
+		for (auto it = props.begin(); it != props.end(); ++it)
+			_setFlags(it.base().value());
 		return;
 	}
 
-	(void)properties.getProp(name, false).andThen([&](AVM1Prop& prop)
-	{
-		setFlags(prop);
-	});
+	auto prop = properties.getProp(*name, false);
+	if (prop.hasValue())
+		_setFlags(*prop);
 }
 
 void AVM1Object::addProp
@@ -494,34 +502,26 @@ void AVM1Object::addProp
 )
 {
 	auto entry = properties.getEntry(name, false);
-
-	(void)entry->getEntry().andThen([&](AVM1Prop& prop)
-	{
-		prop.setVirtual(getter, setter);
-		return makeOptionalRef(prop);
-	}).orElse([&]
-	{
-		entry->insert(AVM1Prop(getter, setter, flags));
-	});
+	auto prop = entry->getEntry();
+	if (prop.hasValue())
+		prop->setVirtual(getter, setter);
+	else
+		entry->insertEntry(AVM1Prop(getter, setter, flags));
 }
 
 void AVM1Object::addPropWithCase
 (
+	AVM1Activation& act,
 	const tiny_string& name,
 	const GcPtr<AVM1Object>& getter,
 	const NullableGcPtr<AVM1Object>& setter,
 	const AVM1PropFlags& flags
 )
 {
-	auto entry = properties.getEntry
-	(
-		name,
-		activation.isCaseSensitive()
-	);
-
+	auto entry = properties.getEntry(name, act.isCaseSensitive());
 	auto prop = entry->getEntry();
-	if (orop.hasValue())
-		prop.setVirtual(getter, setter);
+	if (prop.hasValue())
+		prop->setVirtual(getter, setter);
 	else
 		entry->insertEntry(AVM1Prop(getter, setter, flags));
 }
@@ -531,7 +531,7 @@ void AVM1Object::callWatcher
 	AVM1Activation& activation,
 	const tiny_string& name,
 	AVM1Value& value,
-	const GcPtr<AVM1Object>& _this,
+	const GcPtr<AVM1Object>& _this
 ) const
 {
 	auto watcher = watchers.getProp
@@ -547,7 +547,7 @@ void AVM1Object::callWatcher
 
 	try
 	{
-		value = watcher.call(activation, name, oldValue, value, _this);
+		value = watcher->call(activation, name, oldValue, value, _this);
 	}
 	catch (AVM1Value&)
 	{
@@ -571,7 +571,7 @@ void AVM1Object::watchProp
 	watchers.insertProp
 	(
 		name,
-		AVM1Watcher(callback, userData),
+		AVM1Watcher(callback.cast<AVM1FunctionObject>(), userData),
 		activation.isCaseSensitive()
 	);
 }
@@ -598,8 +598,8 @@ bool AVM1Object::hasProp
 	if (hasOwnProp(activation, name))
 		return true;
 
-	AVM1Object* proto = getProto(activation);
-	return proto != nullptr && proto->hasProp(activation, name);
+	auto proto = getProto(activation).as<AVM1Object>();
+	return !proto.isNull() && proto->hasProp(activation, name);
 }
 
 bool AVM1Object::hasOwnProp
@@ -608,7 +608,7 @@ bool AVM1Object::hasOwnProp
 	const tiny_string& name
 ) const
 {
-	return properties.containsKey(name, activation.isCaseSensitive());
+	return properties.hasKey(name, activation.isCaseSensitive());
 }
 
 bool AVM1Object::hasOwnVirtual
@@ -694,22 +694,22 @@ bool AVM1Object::isInstanceOf
 	const GcPtr<AVM1Object>& prototype
 ) const
 {
-	std::vector<GcPtr<AVM1Object>> protoStack;
-	auto popProto = [&] -> NullableGcPtr<AVM1Object>
+	std::vector<_GC<AVM1Object>> protoStack;
+	auto popProto = [&]() -> _NGC<AVM1Object>
 	{
 		if (protoStack.empty())
-			return nullptr;
+			return NullGc;
 
 		auto proto = protoStack.back();
 		protoStack.pop_back();
 		return proto;
-	}
+	};
 
 	auto pushProto = [&](const AVM1Value& proto)
 	{
 		proto.visit(makeVisitor
 		(
-			[&](const GcPtr<AVM1Object>& proto)
+			[&](const _GC<AVM1Object>& proto)
 			{
 				protoStack.push_back(proto);
 			},
@@ -734,14 +734,14 @@ bool AVM1Object::isInstanceOf
 			if (iface == ctor)
 				return true;
 
-			pushProto(iface.getProp(activation, "prototype"));
+			pushProto(iface->getProp(activation, "prototype"));
 		}
 	}
 
 	return false;
 }
 
-DisplayObject* AVM1Object::asDispObj() const
+const DisplayObject* AVM1Object::asDispObj() const
 {
 	auto obj = as<AVM1DisplayObject>();
 	return obj != nullptr ? &obj->getDispObj() : nullptr;
@@ -753,16 +753,28 @@ DisplayObject* AVM1Object::asDispObj()
 	return obj != nullptr ? &obj->getDispObj() : nullptr;
 }
 
+const AVM1Executable* AVM1Object::asExec() const
+{
+	auto func = as<AVM1FunctionObject>();
+	return func != nullptr ? func->getFunc().getPtr() : nullptr;
+}
+
+AVM1Executable* AVM1Object::asExec()
+{
+	auto func = as<AVM1FunctionObject>();
+	return func != nullptr ? func->getFunc().getPtr() : nullptr;
+}
+
 bool AVM1Object::isPrototypeOf
 (
 	AVM1Activation& act,
 	const GcPtr<AVM1Object>& other
 ) const
 {
-	AVM1Object* proto = other->getProto(act);
-	for (; proto != nullptr; proto = proto->getProto(act))
+	auto proto = other->getProtoObj(act);
+	for (; !proto.isNull(); proto = proto->getProtoObj(act))
 	{
-		if (this == proto)
+		if (proto == this)
 			return true;
 	}
 
@@ -776,7 +788,8 @@ ssize_t AVM1Object::getLength(AVM1Activation& activation) const
 
 void AVM1Object::setLength(AVM1Activation& activation, ssize_t length)
 {
-	setData(activation, "length", length);
+	int32_t size = length;
+	setData(activation, "length", number_t(size));
 }
 
 bool AVM1Object::hasElement(AVM1Activation& activation, ssize_t idx) const
@@ -796,7 +809,7 @@ void AVM1Object::setElement
 	AVM1Activation& activation,
 	ssize_t idx,
 	const AVM1Value& value
-);
+)
 {
 	auto idxStr = (std::stringstream() << idx).str();
 	return setData(activation, idxStr, value);
@@ -813,23 +826,18 @@ void forEachProto(AVM1Activation& act, const AVM1Value& proto, F&& func)
 {
 	using ExceptionType = AVM1Exception::Type;
 
-	auto getProto = [&](_NGC<AVM1Object> proto)
-	{
-		return proto->getProto(act).as<AVM1Object>();
-	};
-
 	auto _proto = proto.as<AVM1Object>();
 	for
 	(
 		uint8_t depth = 0;
 		!_proto.isNull();
-		++depth, _proto = getProto(_proto)
+		++depth, _proto = _proto->getProtoObj(act)
 	)
 	{
 		if (depth == 255)
 			throw AVM1Exception(ExceptionType::MaxPrototypeRecursion);
 
-		if (!func(*_proto, depth))
+		if (!func(_proto.getPtr(), depth))
 			break;
 	}
 }
@@ -848,7 +856,7 @@ Optional<std::pair<AVM1Value, uint8_t>> searchPrototype
 {
 	auto tryCallGetter = [&](AVM1Object* proto) -> Optional<AVM1Value>
 	{
-		auto getter = _proto->getGetter();
+		auto getter = proto->getGetter(activation, name);
 		if (getter.isNull())
 			return {};
 
@@ -892,14 +900,20 @@ Optional<std::pair<AVM1Value, uint8_t>> searchPrototype
 		});
 	});
 
-	return ret.orElse([&]
+	return ret.orElse([&]() -> decltype(ret)
 	{
+		using PairType = std::pair<AVM1Value, uint8_t>;
 		auto resolve = findResolveMethod(activation, proto);
 		if (resolve.isNull())
-			return {};
+			return nullOpt;
 
-		auto ret = resolve->call(activation, "__resolve", _this, { name });
-		return std::make_pair(ret, 0);
+		return PairType(resolve->call
+		(
+			activation,
+			"__resolve",
+			_this,
+			VecType { name }
+		), 0);
 	});
 }
 
@@ -909,17 +923,17 @@ NullableGcPtr<AVM1Object> findResolveMethod
 	const AVM1Value& proto
 )
 {
-	AVM1Object* ret = nullptr;
+	_NGC<AVM1Object> ret;
 	forEachProto(activation, proto, [&](AVM1Object* proto, uint8_t depth)
 	{
 		return proto->getLocalProp
 		(
 			activation,
-			name,
+			"__resolve",
 			false
 		).transformOr(true, [&](const AVM1Value& value)
 		{
-			ret = value;
+			ret = value.as<AVM1Object>();
 			return false;
 		});
 	});
@@ -987,21 +1001,18 @@ AVM1_FUNCTION_BODY(AVM1Object, object)
 
 AVM1_FUNCTION_BODY(AVM1Object, addProperty)
 {
-	tiny_string name;
 	AVM1_ARG_UNPACK_NAMED(unpacker);
 
-	if (!unpacker(name).isValid())
-		return false;
+	tiny_string name;
+	AVM1_ARG_CHECK_RET(unpacker(name), false);
 
-	NullableGcPtr<AVM1Object> getter;
-	NullableGcPtr<AVM1Object> setter;
-	bool isValid = false;
+	_NGC<AVM1Object> getter;
+	_NGC<AVM1Object> setter;
 	unpacker.withStrict()(getter)(setter);
 
 	if (getter.isNull() || name.empty())
 		return false;
-
-	if (setter.isNull() && !unpacker[1].is<NullVal>())
+	if (setter.isNull() && !unpacker.at(1).isNull())
 		return false;
 
 	constexpr auto readOnly = AVM1PropFlags::ReadOnly;
@@ -1009,7 +1020,7 @@ AVM1_FUNCTION_BODY(AVM1Object, addProperty)
 	(
 		act,
 		name,
-		getter,
+		_MGC(getter),
 		setter,
 		setter.isNull() ? readOnly : AVM1PropFlags(0)
 	);
@@ -1026,12 +1037,8 @@ AVM1_FUNCTION_BODY(AVM1Object, hasOwnProperty)
 AVM1_FUNCTION_BODY(AVM1Object, isPropertyEnumerable)
 {
 	tiny_string name;
-	AVM1_ARG_UNPACK_NAMED(unpacker);
-	return
-	(
-		unpacker(name).isValid() &&
-		_this->hasPropEnumerable(act, name)
-	);
+	AVM1_ARG_CHECK_RET(AVM1_ARG_UNPACK(name), false);
+	return _this->isPropEnumerable(act, name);
 }
 
 AVM1_FUNCTION_BODY(AVM1Object, isPrototypeOf)
@@ -1064,33 +1071,32 @@ AVM1_FUNCTION_BODY(AVM1Object, registerClass)
 		return false;
 
 	tiny_string className;
-	NullableGcPtr<AVM1Executable> ctor;
-	unpacker(className).unpackStrict(ctor);
+	_NGC<AVM1FunctionObject> ctor;
+	unpacker(className).withStrict()(ctor);
 
-	if (ctor.isNull() && !unpacker[1].isNullOrUndefined())
+	if (ctor.isNull() && !unpacker.at(1).isNullOrUndefined())
 		return false;
 
-	auto swfVersion = act.getBaseClip()->getSwfVersion();
+	auto swfVersion = act.getBaseClip().getSwfVersion();
 	act.getCtx().registerCtor(swfVersion, className, ctor);
 	return true;
 }
 
 AVM1_FUNCTION_BODY(AVM1Object, watch)
 {
-	tiny_string name;
 	AVM1_ARG_UNPACK_NAMED(unpacker);
 
-	if (!unpacker(name).isValid())
-		return false;
+	tiny_string name;
+	AVM1_ARG_CHECK_RET(unpacker(name), false);
 
-	NullableGcPtr<AVM1Executable> callback;
+	_NGC<AVM1FunctionObject> callback;
 	AVM1Value userData;
 	unpacker(callback)(userData);
 
 	if (callback.isNull())
 		return false;
 
-	_this->watchProp(act, name, callback, userData);
+	_this->watchProp(act, name, _MGC(callback), userData);
 	return true;
 }
 

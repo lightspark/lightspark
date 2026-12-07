@@ -23,9 +23,11 @@
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/movieclip_ref.h"
+#include "scripting/avm1/object/display_object.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/runtime.h"
 #include "scripting/avm1/scope.h"
+#include "scripting/avm1/toplevel/Date.h"
 #include "scripting/avm1/value.h"
 #include "swf.h"
 #include "swftypes.h"
@@ -48,7 +50,6 @@ struct iterator_traits<lightspark::CharIterator>
 };
 
 using namespace lightspark;
-class AVM1DisplayObject;
 
 // Based on Ruffle's `avm1::Value`.
 
@@ -211,7 +212,6 @@ AVM1Value AVM1Value::toPrimitiveNum(AVM1Activation& activation) const
 
 AVM1Value AVM1Value::toPrimitive(AVM1Activation& activation) const
 {
-	class AVM1Date;
 	auto swfVersion = activation.getSwfVersion();
 
 	if (isPrimitive())
@@ -408,7 +408,7 @@ tiny_string AVM1Value::toString(AVM1Activation& activation) const
 				#endif
 			}
 
-			if (obj->is<AVM1Function>())
+			if (obj->is<AVM1FunctionObject>())
 				return "[type Function]";
 			return "[type Object]";
 		},
@@ -471,7 +471,7 @@ tiny_string AVM1Value::typeOf() const
 		#endif
 		[&](const _GC<AVM1Object>& obj)
 		{
-			return obj->is<AVM1Function>() ? "function" : "object";
+			return obj->is<AVM1FunctionObject>() ? "function" : "object";
 		},
 		[&](const _GC<AVM1MovieClipRef>& clip) { return "movieclip"; }
 	));

@@ -111,9 +111,13 @@ public:
 	AVM1Value(const tiny_string& _str) : type(Type::String), str(_str) {}
 	#endif
 	AVM1Value(const _GC<AVM1Object>& _obj) : type(Type::Object), obj(_obj) {}
+	AVM1Value(const _GC<const AVM1Object>& _obj) : AVM1Value(_obj.constCast()) {}
 	AVM1Value(const _GC<AVM1MovieClipRef>& _clip) :
 	type(Type::MovieClip),
 	clip(_clip) {}
+
+	AVM1Value(const _GC<const AVM1MovieClipRef>& _clip) :
+	AVM1Value(_clip.constCast()) {}
 
 	~AVM1Value();
 	AVM1Value& operator=(const AVM1Value& other);

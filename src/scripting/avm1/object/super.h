@@ -159,6 +159,7 @@ public:
 
 	void addPropWithCase
 	(
+		AVM1Activation& act,
 		const tiny_string& name,
 		const GcPtr<AVM1Object>& getter,
 		const NullableGcPtr<AVM1Object>& setter,

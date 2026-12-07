@@ -343,9 +343,19 @@ public:
 
 	Optional<const AVM1Value&> operator[](size_t i) const
 	{
+		return tryAt(i);
+	}
+
+	Optional<const AVM1Value&> tryAt(size_t i) const
+	{
 		if (i >= args.getSize())
 			return {};
 		return makeOptionalRef(args[i]);
+	}
+
+	AVM1Value at(size_t i) const
+	{
+		return tryAt(i).valueOr(AVM1Value::undefinedVal);
 	}
 
 	Optional<const AVM1Value&> tryPeek() const { return (*this)[pos]; }

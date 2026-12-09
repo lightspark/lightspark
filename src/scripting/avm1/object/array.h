@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -22,8 +22,10 @@
 
 #include <vector>
 
+#include "gc/ptr.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/object.h"
+#include "utils/span.h"
 
 // Based on Ruffle's `avm1::object::array_object::ArrayObject`.
 
@@ -36,11 +38,20 @@ class AVM1DeclContext;
 class AVM1SystemClass;
 class AVM1Value;
 class GcContext;
-template<typename T>
-class GcPtr;
 
 class AVM1Array : public AVM1Object
 {
+private:
+	static void initElems
+	(
+		const _GC<AVM1Object>& obj,
+		Span<const AVM1Value> elems
+	);
+
+	void initElems(Span<const AVM1Value> elems)
+	{
+		return initElems(_MGC(this), elems);
+	}
 public:
 	enum class SortOptions : int32_t
 	{
@@ -59,10 +70,10 @@ public:
 
 	AVM1Array
 	(
-		const GcContext& ctx,
-		const GcPtr<AVM1Object>& arrayProto,
+		GcContext& ctx,
+		const _GC<AVM1Object>& arrayProto,
 		const std::vector<AVM1Value>& elems = {}
-	);
+	) : AVM1Object(ctx, arrayProto) { initElems(makeSpan(elems)); }
 
 	void setLocalProp
 	(

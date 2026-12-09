@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -17,17 +17,20 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **************************************************************************/
 
+#include <initializer_list>
 #include <sstream>
 
 #include "gc/context.h"
 #include "gc/ptr.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/array.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/value.h"
 #include "tiny_string.h"
 #include "utils/enum.h"
@@ -36,6 +39,32 @@
 using namespace lightspark;
 
 // Based on Ruffle's `avm1::object::array_object::ArrayObject`.
+
+void AVM1Array::initElems
+(
+	const _GC<AVM1Object>& obj,
+	Span<const AVM1Value> elems
+)
+{
+	size_t length = 0;
+
+	for (const auto& elem : elems)
+	{
+		obj->defineValue
+		(
+			(std::stringstream() << length++).str(),
+			elem,
+			AVM1PropFlags(0)
+		);
+	}
+
+	obj->defineValue
+	(
+		"length",
+		number_t(length),
+		AVM1PropFlags::DontEnum | AVM1PropFlags::DontDelete
+	);
+}
 
 AVM1Array::AVM1Array
 (
@@ -48,34 +77,7 @@ AVM1Array::AVM1Array
 	elems
 ) {}
 
-AVM1Array::AVM1Array
-(
-	const GcContext& ctx,
-	const GcPtr<AVM1Object>& arrayProto,
-	const std::vector<AVM1Value>& elems
-) : AVM1Object(ctx, arrayProto)
-{
-	size_t length = 0;
-
-	for (const auto& elem : elems)
-	{
-		defineValue
-		(
-			(std::stringstream() << length++).str(),
-			elem,
-			AVM1PropFlags(0)
-		);
-	}
-
-	defineValue
-	(
-		"length",
-		number_t(length),
-		AVM1PropFlags::DontEnum | AVM1PropFlags::DontDelete
-	);
-}
-
-static Optional<ssize_t> parseIndex(const tiny_string& str)
+static Optional<int32_t> parseIndex(const tiny_string& str)
 {
 	return str.tryToNumber<int32_t>();
 }
@@ -142,30 +144,38 @@ constexpr auto protoFlags =
 	AVM1PropFlags::DontDelete
 );
 
+#define o(func) AVM1Array::func
+
 static constexpr auto protoDecls =
 {
-	AVM1Decl("push", AVM1Array::push, protoFlags),
-	AVM1Decl("unshift", AVM1Array::unshift, protoFlags),
-	AVM1Decl("shift", AVM1Array::shift, protoFlags),
-	AVM1Decl("pop", AVM1Array::pop, protoFlags),
-	AVM1Decl("reverse", AVM1Array::reverse, protoFlags),
-	AVM1Decl("join", AVM1Array::join, protoFlags),
-	AVM1Decl("slice", AVM1Array::slice, protoFlags),
-	AVM1Decl("splice", AVM1Array::splice, protoFlags),
-	AVM1Decl("concat", AVM1Array::concat, protoFlags),
-	AVM1Decl("toString", AVM1Array::toString, protoFlags),
-	AVM1Decl("sort", AVM1Array::sort, protoFlags),
-	AVM1Decl("sortOn", AVM1Array::sortOn, protoFlags)
+	AVM1_FUNCTION_PROTO(push, protoFlags),
+	AVM1_FUNCTION_PROTO(unshift, protoFlags),
+	AVM1_FUNCTION_PROTO(shift, protoFlags),
+	AVM1_FUNCTION_PROTO(pop, protoFlags),
+	AVM1_FUNCTION_PROTO(reverse, protoFlags),
+	AVM1_FUNCTION_PROTO(join, protoFlags),
+	AVM1_FUNCTION_PROTO(slice, protoFlags),
+	AVM1_FUNCTION_PROTO(splice, protoFlags),
+	AVM1_FUNCTION_PROTO(concat, protoFlags),
+	AVM1_FUNCTION_PROTO(toString, protoFlags),
+	AVM1_FUNCTION_PROTO(sort, protoFlags),
+	AVM1_FUNCTION_PROTO(sortOn, protoFlags)
 };
+
+#undef o
+
+#define o(val) AVM1Array::SortOptions::val
 
 static constexpr auto objDecls =
 {
-	AVM1Decl("CASEINSENSITIVE", number_t(AVM1Array::SortOptions::CaseInensitive)),
-	AVM1Decl("DECENDING", number_t(AVM1Array::SortOptions::Decending)),
-	AVM1Decl("UNIQUESORT", number_t(AVM1Array::SortOptions::UniqueSort)),
-	AVM1Decl("RETURNINDEXEDSORT", number_t(AVM1Array::SortOptions::ReturnIndexedSort)),
-	AVM1Decl("NUMERIC", number_t(AVM1Array::SortOptions::Numeric)),
+	AVM1Decl("CASEINSENSITIVE", number_t(o(CaseInsensitive))),
+	AVM1Decl("DECENDING", number_t(o(Decending))),
+	AVM1Decl("UNIQUESORT", number_t(o(UniqueSort))),
+	AVM1Decl("RETURNINDEXEDSORT", number_t(o(ReturnIndexedArray))),
+	AVM1Decl("NUMERIC", number_t(o(Numeric))),
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1Array::createClass
 (
@@ -191,25 +201,21 @@ GcPtr<AVM1SystemClass> AVM1Array::createClass
 AVM1_FUNCTION_BODY(AVM1Array, ctor)
 {
 	if (args.size() != 1)
-		new (_this.getPtr()) AVM1Array(act, args);
+		initElems(_this, makeSpan(args));
 	else if (args[0].is<number_t>())
-	{
-		new (_this.getPtr()) AVM1Array(act);
 		_this->setLength(act, args[0].toNumber(act));
-	}
 	return _this;
 }
 
 AVM1_FUNCTION_BODY(AVM1Array, array)
 {
-	if (args.size() != 1)
-		return NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, args));
-	else if (args[0].is<number_t>())
+	if (args.size() == 1 && args[0].is<number_t>())
 	{
 		auto array = NEW_GC_PTR(act.getGcCtx(), AVM1Array(act));
 		array->setLength(act, args[0].toNumber(act));
 		return array;
 	}
+	return NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, args));
 }
 
 AVM1_FUNCTION_BODY(AVM1Array, push)
@@ -230,7 +236,7 @@ AVM1_FUNCTION_BODY(AVM1Array, unshift)
 	auto oldLength = _this->getLength(act);
 	auto newLength = oldLength + args.size();
 
-	for (size_t i = 0; i < oldLength; ++i)
+	for (ssize_t i = 0; i < oldLength; ++i)
 	{
 		auto from = oldLength - i - 1;
 		auto to = newLength - i - 1;
@@ -258,9 +264,9 @@ AVM1_FUNCTION_BODY(AVM1Array, shift)
 
 	auto first = _this->getElement(act, 0);
 
-	for (size_t i = 1; i < len; ++i)
+	for (ssize_t i = 1; i < len; ++i)
 	{
-		if (_this->hasElement(act, from))
+		if (_this->hasElement(act, i))
 			_this->setElement(act, i - 1, _this->getElement(act, i));
 		else
 			_this->deleteElement(act, i - 1);
@@ -293,7 +299,7 @@ AVM1_FUNCTION_BODY(AVM1Array, reverse)
 {
 	auto len = _this->getLength(act);
 
-	for (size_t lowerIdx = 0; lowerIdx < len / 2; ++lowerIdx)
+	for (ssize_t lowerIdx = 0; lowerIdx < len / 2; ++lowerIdx)
 	{
 		bool hasLower = _this->hasElement(act, lowerIdx);
 		auto lowerValue =
@@ -340,9 +346,9 @@ AVM1_FUNCTION_BODY(AVM1Array, join)
 
 	tiny_string ret;
 
-	for (size_t i = 0; i < len; ++i)
+	for (ssize_t i = 0; i < len; ++i)
 	{
-		ret += _this->getElement(act, i);
+		ret += _this->getElement(act, i).toString(act);
 		if (i < len - 1)
 			ret += delim;
 	}
@@ -364,19 +370,19 @@ AVM1_FUNCTION_BODY(AVM1Array, slice)
 	auto len = _this->getLength(act);
 
 	AVM1_ARG_UNPACK_NAMED(unpacker);
-	auto start = makeIdxAbsolute(unpacker[0].toInt32(act), len);
-	auto end =
-	(
-		!unpacker[1].is<UndefinedVal>() ?
-		makeIdxAbsolute(unpacker[1].toInt32(act), len) :
-		len
-	);
+	auto start = makeIdxAbsolute(unpacker.peek().toInt32(act), len);
+	auto end = unpacker[1].filter([&](const auto& val)
+	{
+		return !val.isUndefined();
+	}).transformOr(len, [&](const auto& val)
+	{
+		return makeIdxAbsolute(val.toInt32(act), len);
+	});
 
 	std::vector<AVM1Value> elems;
-	for (size_t i = start; i < end; ++i)
+	for (ssize_t i = start; i < end; ++i)
 		elems.push_back(_this->getElement(act, i));
 
-	_this->setLength(act, len - delCount + items.size());
 	return NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, elems));
 }
 
@@ -397,15 +403,10 @@ AVM1_FUNCTION_BODY(AVM1Array, splice)
 		delCount = std::min(delCount, len - start);
 
 	std::vector<AVM1Value> elems;
-	for (size_t i = 0; i < delCount; ++i)
+	for (ssize_t i = 0; i < delCount; ++i)
 		elems.push_back(_this->getElement(act, i));
 
-	std::vector<AVM1Value> items = args.size() > 2 ?
-	{
-		std::next(args.begin(), 2),
-		args.end()
-	} : {};
-
+	auto items = makeSpan(args).trySubSpan(2);
 	auto spliceImpl = [&](size_t i)
 	{
 		auto idx = i - delCount + items.size();
@@ -415,14 +416,14 @@ AVM1_FUNCTION_BODY(AVM1Array, splice)
 			_this->deleteElement(act, idx);
 	};
 
-	if (items.size() > delCount)
+	if (items.size() > size_t(delCount))
 	{
-		for (size_t i = len; i >= start + delCount; --i)
+		for (ssize_t i = len; i >= start + delCount; --i)
 			spliceImpl(i);
 	}
 	else
 	{
-		for (size_t i = start + delCount; i < len; ++i)
+		for (ssize_t i = start + delCount; i < len; ++i)
 			spliceImpl(i);
 	}
 
@@ -440,7 +441,7 @@ AVM1_FUNCTION_BODY(AVM1Array, concat)
 	{
 		auto len = obj->getLength(act);
 
-		for (size_t i = 0; i < len; ++i)
+		for (ssize_t i = 0; i < len; ++i)
 			elems.push_back(obj->getElement(act, i));
 	};
 
@@ -448,10 +449,10 @@ AVM1_FUNCTION_BODY(AVM1Array, concat)
 
 	for (size_t i = 0; i < args.size(); ++i)
 	{
-		if (!_args[i].is<AVM1Array>())
-			elems.push_back(_args[i]);
+		if (!args[i].is<AVM1Array>())
+			elems.push_back(args[i]);
 		else
-			addObjElems(_args[i]);
+			addObjElems(_MGC(args[i].as<AVM1Object>()));
 	}
 
 	return NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, elems));
@@ -472,73 +473,82 @@ static number_t sortCompare
 )
 {
 	using SortOpts = AVM1Array::SortOptions;
-	bool isNumeric = options & SortOpts::Numeric;
-	bool isCaseInsensitive = options & SortOpts::CaseInsensitive;
+	bool isNumeric = bool(options & SortOpts::Numeric);
+	bool isCaseInsensitive = bool(options & SortOpts::CaseInsensitive);
 	int ret;
 	if (isNumeric && a.is<number_t>() && b.is<number_t>())
 	{
 		auto numA = a.toNumber(act);
 		auto numB = b.toNumber(act);
-		ret = numA > numB ? 1 : numA == numB ? 0 : -1;
+		ret = numA > numB ? 1 : numA < numB ? -1 : 0;
 	}
 	else
 	{
 		auto strA = a.toString(act);
 		auto strB = b.toString(act);
-		ret = isCaseInsensitive ? a.strcasecmp(b) : a.compare(b);
+		ret =
+		(
+			isCaseInsensitive ?
+			strA.strcasecmp(strB) :
+			strA.compare(strB)
+		);
 	}
 
-	return options & SortOpts::Decending ? -ret : ret;
+	return bool(options & SortOpts::Decending) ? -ret : ret;
 }
 
-using CompareFunc = number_t(*)
+using CompareFunc = std::function<number_t
 (
 	AVM1Activation& act,
 	const AVM1Value& a,
 	const AVM1Value& b,
 	const AVM1Array::SortOptions& options
-);
+)>;
 
 // Create a compare function, based on a user provided, custom ActionScript
 // function.
-static CompareFunc sortCompareCustom(const GcPtr<AVM1Object>& compareFunc)
+static CompareFunc sortCompareCustom(const _GC<AVM1Object>& compareFunc)
 {
-	return []
+	return [&]
 	(
 		AVM1Activation& act,
 		const AVM1Value& a,
 		const AVM1Value& b,
 		const AVM1Array::SortOptions& options
-	)
+	) -> number_t
 	{
-		auto ret = compareFunc.call
+		auto ret = compareFunc->call
 		(
 			act,
 			"[Compare]",
 			AVM1Value::undefinedVal,
 			{ a, b }
 		).toNumber(act);
-		return numA > numB ? 1 : numA == numB ? 0 : -1;
+		return ret > 0 ? 1 : ret < 0 ? -1 : 0;
 	};
 }
 
-using FieldsList = std::vector<std::pair<tiny_string, SortOptions>>;
+using FieldsList = std::vector<std::pair
+<
+	tiny_string,
+	AVM1Array::SortOptions
+>>;
 
 // Create a compare function, based on field names, and options.
 static CompareFunc sortOnCompare(const FieldsList& fields)
 {
-	return []
+	return [&]
 	(
 		AVM1Activation& act,
 		const AVM1Value& a,
 		const AVM1Value& b,
 		const AVM1Array::SortOptions& options
-	)
+	) -> number_t
 	{
 		if (!a.is<AVM1Object>() && !b.is<AVM1Object>())
 		{
 			// Fallback to the standard comparison.
-			return sortCompare(act, a, b options);
+			return sortCompare(act, a, b, options);
 		}
 
 		const auto& undefVal = AVM1Value::undefinedVal;
@@ -583,8 +593,6 @@ static void qsort
 	const AVM1Array::SortOptions& options
 )
 {
-	using SortOpts = AVM1Array::SortOptions;
-
 	// Bail early, if there are fewer than 2 elements.
 	if (elems.size() < 2)
 		return;
@@ -654,7 +662,7 @@ static AVM1Value sortImpl
 	AVM1Activation& act,
 	const GcPtr<AVM1Object> _this,
 	CompareFunc compareFunc,
-	const AVM1Array::SortOptions& options,
+	AVM1Array::SortOptions options,
 	bool isSortOn
 )
 {
@@ -662,21 +670,21 @@ static AVM1Value sortImpl
 	auto len = _this->getLength(act);
 
 	SortArray elems;
-	for (size_t i = 0; i < len; ++i)
+	for (ssize_t i = 0; i < len; ++i)
 		elems.emplace_back(i, _this->getElement(act, i));
 
 	// Mask off `DECENDING` for `Array.sort()`, since that should be
 	// handled by the call to `std::reverse()` below.
-	bool isDecending = options & SortOpts::Decending;
+	bool isDecending = bool(options & SortOpts::Decending);
 	if (!isSortOn)
-		options &= ~SortOpts::Decending;
+		options = options & ~SortOpts::Decending;
 
 	qsort(act, elems, compareFunc, options);
 
 	if (!isSortOn && isDecending)
 		std::reverse(elems.begin(), elems.end());
 
-	if (options & SortOpts::UniqueSort)
+	if (bool(options & SortOpts::UniqueSort))
 	{
 		// Check for uniqueness. Return `0` if there are duplicates.
 		auto _compareFunc = isSortOn ? compareFunc : sortCompare;
@@ -693,7 +701,7 @@ static AVM1Value sortImpl
 		}
 	}
 
-	if (options & SortOpts::ReturnIndexedArray)
+	if (bool(options & SortOpts::ReturnIndexedArray))
 	{
 		// `Array.RETURNINDEXEDARRAY` returns an `Array` containing the
 		// sorted indices, and doesn't modify the original array.
@@ -719,23 +727,31 @@ AVM1_FUNCTION_BODY(AVM1Array, sort)
 	// options.
 	// 2. `Array.sort(compareFunction: Object, options: Number = 0)`:
 	// Sort using the supplied compare function, and options.
-	AVM1_ARG_UNPACK_NAMED(unpacker);
+	_NGC<AVM1Object> compareFunc;
+	auto options = SortOptions(0);
+	bool valid = AVM1_ARG_UNPACK.unpack().visit(makeVisitor
+	(
+		[&](const _GC<AVM1Object>& obj)
+		{
+			compareFunc = obj;
+			return true;
+		},
+		[&](number_t num)
+		{
+			options = SortOptions(num);
+			return true;
+		},
+		[](const auto&) { return false; }
+	));
 
-	NullableGcPtr<AVM1Object> compareFunc;
-	SortOptions options(0);
-
-	if (!unpacker[0].is<AVM1Object>() && !unpacker[0].is<number_t>())
+	if (!valid)
 		return AVM1Value::undefinedVal;
-	if (unpacker.peek().is<AVM1Object>())
-		unpacker(compareFunc);
-	if (unpacker.peek().is<number_t>())
-		unpacker(options);
 
 	auto nativeCompareFunc = compareFunc.asOpt
 	(
-	).transformOr(sortCompare, [&](const auto& compareFunc)
+	).transformOr(CompareFunc(sortCompare), [&](const auto& compareFunc)
 	{
-		return sortCompareCustom(compareFunc);
+		return sortCompareCustom(_MGC(&compareFunc));
 	});
 	return sortImpl(act, _this, nativeCompareFunc, options, false);
 }
@@ -752,9 +768,24 @@ AVM1_FUNCTION_BODY(AVM1Array, sortOn)
 	if (args.empty())
 		return AVM1Value::undefinedVal;
 
-	return [&] -> Optional<FieldsList>
+	auto obj = unpacker.peek().as<AVM1Object>();
+	if (!obj.isNull() && !obj->is<AVM1Array>())
 	{
-		if (!unpacker[0].is<AVM1Object>())
+		// Non `Array` fields.
+		// Fallback to standard sorting.
+		return sortImpl
+		(
+			act,
+			_this,
+			CompareFunc(sortCompare),
+			SortOptions(0),
+			true
+		);
+	}
+
+	return [&]() -> Optional<FieldsList>
+	{
+		if (!unpacker.peek().is<AVM1Object>())
 		{
 			// Single field.
 			tiny_string str;
@@ -763,15 +794,9 @@ AVM1_FUNCTION_BODY(AVM1Array, sortOn)
 
 			return FieldsList { std::make_pair(str, opts) };
 		}
-		else if (!unpacker[0].is<AVM1Array>())
-		{
-			// Non `Array` fields.
-			// Fallback to standard sorting.
-			return sortImpl(act, _this, sortCompare, SortOptions(0), true);
-		}
 
 		// Array of field names.
-		auto fieldNames = unpacker[0].as<AVM1Array>(act);
+		auto fieldNames = unpacker.unpack<_GC<AVM1Array>>();
 		auto len = fieldNames->getLength(act);
 
 		// Bail early, if there aren't any fields.
@@ -779,11 +804,11 @@ AVM1_FUNCTION_BODY(AVM1Array, sortOn)
 			return nullOpt;
 
 		FieldsList fields;
-		for (size_t i = 0; i < len; ++i)
+		for (ssize_t i = 0; i < len; ++i)
 		{
 			fields.emplace_back
 			(
-				fieldNames->getElement(act, i),
+				fieldNames->getElement(act, i).toString(act),
 				SortOptions(0)
 			);
 		}
@@ -791,23 +816,23 @@ AVM1_FUNCTION_BODY(AVM1Array, sortOn)
 		if (args.size() == 1)
 			return fields;
 
-		if (unpacker[1].isPrimitive())
+		if (unpacker.peek().isPrimitive())
 		{
 			// Single options argument.
-			SortOptions opts = unpacker[1].toInt32(act);
+			auto opts = SortOptions(unpacker.unpack<int32_t>());
 
 			for (auto& field : fields)
 				field.second = opts;
 			return fields;
 		}
-		else if (!unpacker[1].is<AVM1Array>())
+		else if (!unpacker.peek().is<AVM1Array>())
 		{
 			// Non `Array` options.
 			return fields;
 		}
 
 		// Array of options.
-		auto optArray = unpacker[1].as<AVM1Array>();
+		auto optArray = unpacker.unpack<_GC<AVM1Array>>();
 
 		if (optArray->getLength(act) != len)
 		{
@@ -816,7 +841,13 @@ AVM1_FUNCTION_BODY(AVM1Array, sortOn)
 		}
 
 		for (size_t i = 0; i < fields.size(); ++i)
-			fields[i].second = optArray->getElement(act, i).toInt32(act);
+		{
+			fields[i].second = SortOptions(optArray->getElement
+			(
+				act,
+				i
+			).toInt32(act));
+		}
 		return fields;
 	}().transformOr(AVM1Value::undefinedVal, [&](const auto& fields)
 	{

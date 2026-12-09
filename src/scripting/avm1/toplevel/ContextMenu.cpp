@@ -21,9 +21,12 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
+#include "scripting/avm1/object/array.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/ContextMenu.h"
 #include "swftypes.h"
 #include "tiny_string.h"
@@ -39,13 +42,15 @@ constexpr auto protoFlags =
 	AVM1PropFlags::DontDelete
 );
 
-using AVM1ContextMenu;
+#define o(func) AVM1ContextMenu::func
 
 static constexpr auto protoDecls =
 {
 	AVM1_FUNCTION_PROTO(copy, protoFlags),
 	AVM1_FUNCTION_PROTO(hideBuiltInItems, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1ContextMenu::createClass
 (
@@ -96,12 +101,12 @@ GcPtr<AVM1Object> getBuiltInItems
 	GcPtr<AVM1Object> _this
 )
 {
-	return _this->setProp(act, "builtInItems").toObject(act);
+	return _this->getProp(act, "builtInItems").toObject(act);
 }
 
 AVM1_FUNCTION_BODY(AVM1ContextMenu, copy)
 {
-	auto _ctor = act.getPrototypes()->contextMenu->ctor;
+	auto _ctor = act.getPrototypes().contextMenu->ctor;
 	auto other = _ctor->construct(act,
 	{
 		_this->getProp(act, "onSelect").toObject(act)
@@ -134,12 +139,11 @@ AVM1_FUNCTION_BODY(AVM1ContextMenu, copy)
 	size_t size = customItems->getLength(act);
 	for (size_t i = 0; i < size; ++i)
 	{
-		otherCustomItems->setElem
+		otherCustomItems->setElement(act, i, customItems->getElement
 		(
 			act,
 			i
-			customItems->getElem(act, i)
-		);
+		));
 	}
 	
 	return other;

@@ -112,6 +112,28 @@ public:
 	#endif
 	AVM1Value(const _GC<AVM1Object>& _obj) : type(Type::Object), obj(_obj) {}
 	AVM1Value(const _GC<const AVM1Object>& _obj) : AVM1Value(_obj.constCast()) {}
+	template<typename T, EnableIf<Conj
+	<
+		// NOTE: This is needed here to allow for forward declaring
+		// `AVM1MovieClipRef`.
+		Neg<IsSame<T, AVM1MovieClipRef>>,
+		std::is_base_of<AVM1Object, T>
+	>::value, bool> = false>
+	AVM1Value(const _GC<T>& _obj) :
+	type(Type::Object),
+	obj(_obj.template cast<AVM1Object>()) {}
+
+	template<typename T, EnableIf<Conj
+	<
+		// NOTE: This is needed here to allow for forward declaring
+		// `AVM1MovieClipRef`.
+		Neg<IsSame<T, AVM1MovieClipRef>>,
+		std::is_base_of<AVM1Object, T>
+	>::value, bool> = false>
+	AVM1Value(const _GC<const T>& _obj) :
+	type(Type::Object),
+	obj(_obj.template constCast<AVM1Object>()) {}
+
 	AVM1Value(const _GC<AVM1MovieClipRef>& _clip) :
 	type(Type::MovieClip),
 	clip(_clip) {}

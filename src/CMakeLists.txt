@@ -609,6 +609,10 @@ if(WIN32)
         [[.*[/\]system32/.*\.dll]]
     )
   endif()
+  # HACK: on msys2 currently SDL3 isn't detected as implicit dependency of SDL2-compat, so we install it manually
+  IF (EXISTS ${extraDirectories}/SDL3.dll)
+    INSTALL(FILES ${extraDirectories}/SDL3.dll DESTINATION ${BINDIR})
+  ENDIF()
   unset(extraDirectories)
 endif()
 

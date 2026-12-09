@@ -427,6 +427,62 @@ AVM1FunctionObject::AVM1FunctionObject
 {
 }
 
+AVM1Value AVM1FunctionObject::execCtor
+(
+	AVM1Activation& act,
+	#ifdef USE_STRING_ID
+	uint32_t name,
+	#else
+	const tiny_string& name,
+	#endif
+	const AVM1Value& _this,
+	uint8_t depth,
+	const std::vector<AVM1Value>& args,
+	const AVM1ExecutionReason& reason,
+	const _GC<AVM1Object>& callee
+) const
+{
+	if (isNativeCtor())
+		return nativeCtor(act, _this.toObject(act), args);
+	return exec
+	(
+		act,
+		name,
+		_this,
+		depth,
+		args,
+		reason,
+		callee
+	);
+}
+
+AVM1Value AVM1FunctionObject::execCtor
+(
+	AVM1Activation& act,
+	#ifdef USE_STRING_ID
+	uint32_t name,
+	#else
+	const tiny_string& name,
+	#endif
+	_GC<AVM1Object> _this,
+	uint8_t depth,
+	const std::vector<AVM1Value>& args,
+	const AVM1ExecutionReason& reason,
+	const _GC<AVM1Object>& callee
+) const
+{
+	return isNativeCtor() ? nativeCtor(act, _this, args) : exec
+	(
+		act,
+		name,
+		_this,
+		depth,
+		args,
+		reason,
+		callee
+	);
+}
+
 AVM1Value AVM1FunctionObject::call
 (
 	AVM1Activation& activation,
@@ -436,7 +492,7 @@ AVM1Value AVM1FunctionObject::call
 	const std::vector<AVM1Value>& args
 ) const
 {
-	return func->exec
+	return exec
 	(
 		activation,
 		name,
@@ -461,16 +517,14 @@ AVM1Value AVM1FunctionObject::callCtor
 	if (activation.getSwfVersion() < 7)
 		_this->defineValue("constructor", callee, AVM1PropFlags::DontEnum);
 
-	if (isNativeCtor())
-		return nativeCtor(activation, _this, args);
-	return func->exec
+	return execCtor
 	(
 		activation,
 		"[ctor]",
 		_this,
 		1,
 		args,
-		AVM1ExecutionReason::FunctionCall,
+		AVM1ExecutionReason::CtorCall,
 		callee
 	);
 }

@@ -55,6 +55,10 @@ enum class AVM1ExecutionReason
 	// This execution is a normal function call from a script's bytecode.
 	FunctionCall,
 
+	// This execution is a normal constructor call from a script's
+	// bytecode.
+	CtorCall,
+
 	// This execution is a special, internal function call from the player,
 	// such as {g,s}etters, `{toString,valueOf}()`, or event handlers.
 	Special,
@@ -487,6 +491,62 @@ public:
 	const _GC<AVM1Executable>& getFunc() const { return func; }
 	_GC<AVM1Executable>& getFunc() { return func; }
 	bool isNativeCtor() const { return nativeCtor != nullptr; }
+
+	// Execute the given code.
+	//
+	// NOTE: This is fairly low level; prefer using other call functions,
+	// if possible.
+	AVM1Value exec
+	(
+		AVM1Activation& act,
+		#ifdef USE_STRING_ID
+		uint32_t name,
+		#else
+		const tiny_string& name,
+		#endif
+		const AVM1Value& _this,
+		uint8_t depth,
+		const std::vector<AVM1Value>& args,
+		const AVM1ExecutionReason& reason,
+		const _GC<AVM1Object>& callee
+	) const
+	{
+		return func->exec(act, name, _this, depth, args, reason, callee);
+	}
+
+	// Execute the given code as a constructor.
+	//
+	// NOTE: This is fairly low level; prefer using other call functions,
+	// if possible.
+	AVM1Value execCtor
+	(
+		AVM1Activation& act,
+		#ifdef USE_STRING_ID
+		uint32_t name,
+		#else
+		const tiny_string& name,
+		#endif
+		const AVM1Value& _this,
+		uint8_t depth,
+		const std::vector<AVM1Value>& args,
+		const AVM1ExecutionReason& reason,
+		const _GC<AVM1Object>& callee
+	) const;
+
+	AVM1Value execCtor
+	(
+		AVM1Activation& act,
+		#ifdef USE_STRING_ID
+		uint32_t name,
+		#else
+		const tiny_string& name,
+		#endif
+		_GC<AVM1Object> _this,
+		uint8_t depth,
+		const std::vector<AVM1Value>& args,
+		const AVM1ExecutionReason& reason,
+		const _GC<AVM1Object>& callee
+	) const;
 
 	AVM1Value call
 	(

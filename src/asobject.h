@@ -983,6 +983,8 @@ protected:
 			(*it)->removeStoredMember();
 		}
 		ownedObjects.clear();
+		if (gccounter.isReachable)
+			resetGCReachable();
 		if (!avm1watcherlist.empty())
 			AVM1clearWatcherList();
 		avm1ConstructorFunction=nullptr;
@@ -1029,6 +1031,7 @@ protected:
 		return dodestruct;
 	}
 	void AVM1clearWatcherList();
+	void resetGCReachable();
 public:
 	ASObject(ASWorker* wrk, Class_base* c,SWFOBJECT_TYPE t = T_OBJECT,CLASS_SUBTYPE subtype = SUBTYPE_NOT_SET);
 	void serializeDynamicProperties(ByteArray* out, std::map<tiny_string, uint32_t>& stringMap,

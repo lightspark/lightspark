@@ -233,6 +233,7 @@ int ThreadPool::job_worker(void *d)
 void ThreadPool::addJob(IThreadJob* j)
 {
 	Locker l(mutex);
+	j->threadFenced=false;
 	j->setWorker(getWorker());
 	if(stopFlag)
 	{

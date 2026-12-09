@@ -3047,6 +3047,14 @@ bool ASObject::destruct()
 	return destructIntern();
 }
 
+void ASObject::resetGCReachable()
+{
+	assert(gccounter.isReachable);
+	gccounter.isReachable=false;
+	if (getInstanceWorker())
+		getInstanceWorker()->removeGCReachable(this);
+}
+
 void ASObject::AVM1clearWatcherList()
 {
 	for (auto it = avm1watcherlist.begin(); it != avm1watcherlist.end(); it++)

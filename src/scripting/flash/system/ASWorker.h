@@ -157,6 +157,7 @@ public:
 	void removeObjectFromGarbageCollector(ASObject* o);
 	void markObjectAsDeletedInGarbageCollector(ASObject* o);
 	void markCheckedObjectsAsReachable(garbagecollectorstate& gcState);
+	void removeGCReachable(ASObject* o);
 	void processGarbageCollection(bool force);
 	inline bool inFinalization() const { return inFinalize; }
 	void registerConstantRef(ASObject* obj);

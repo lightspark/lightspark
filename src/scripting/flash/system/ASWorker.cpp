@@ -738,6 +738,12 @@ void ASWorker::markCheckedObjectsAsReachable(garbagecollectorstate& gcState)
 	}
 }
 
+void ASWorker::removeGCReachable(ASObject* o)
+{
+	markedAsReachable.erase(o);
+	o->gccounter.isReachable=false;
+}
+
 void ASWorker::processGarbageCollection(bool force)
 {
 	uint64_t currtime = compat_msectiming();

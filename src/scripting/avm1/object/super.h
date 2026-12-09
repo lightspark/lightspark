@@ -67,9 +67,7 @@ public:
 
 	const GcPtr<AVM1Object>& getThis() const { return _this; }
 	uint8_t getDepth() const { return depth; }
-
-	const GcPtr<AVM1Object>& getBaseProto(AVM1Activation& activation) const;
-
+	_GC<AVM1Object> getBaseProto(AVM1Activation& act) const;
 	Optional<AVM1Value> getLocalProp
 	(
 		AVM1Activation& activation,

@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -34,14 +34,11 @@ using namespace lightspark;
 // Based on Ruffle's `avm1::object::super_object::SuperObject`.
 
 
-const GcPtr<AVM1Object>& AVM1SuperObject::getBaseProto
-(
-	AVM1Activation& activation
-) const
+_GC<AVM1Object> AVM1SuperObject::getBaseProto(AVM1Activation& act) const
 {
 	auto proto = _this;
 	for (size_t i = 0; i < depth; ++i)
-		proto = proto->getProto(activation);
+		proto = proto->getProto(act).toObject(act);
 	return proto;
 }
 
@@ -63,19 +60,19 @@ AVM1Value AVM1SuperObject::call
 	const std::vector<AVM1Value>& args
 ) const
 {
-	return getBaseProto(act)->getProp(act, "__constructor__")->tryAs
+	return getBaseProto(act)->getProp(act, "__constructor__").tryAs
 	<
 		AVM1FunctionObject
 	>().transformOr(AVM1Value::undefinedVal, [&](const auto& ctor)
 	{
-		return ctor.asCtor()->exec
+		return ctor->execCtor
 		(
 			act,
 			name,
 			_this,
-			depth,
+			depth + 1,
 			args,
-			AVM1ExecutionReason::FunctionCall,
+			AVM1ExecutionReason::CtorCall,
 			ctor
 		);
 	});
@@ -93,6 +90,7 @@ AVM1Value AVM1SuperObject::callMethod
 	(
 		activation,
 		getProto(activation),
+		name,
 		_this,
 		false
 	);
@@ -100,22 +98,23 @@ AVM1Value AVM1SuperObject::callMethod
 	if (!pair.hasValue())
 		return AVM1Value::undefinedVal;
 
-	GcPtr<AVM1Object> method = pair->first;
+	auto method = pair->first.as<AVM1Object>();
 	auto _depth = pair->second;
 
-	if (!method->is<AVM1Executable>())
-		return method->call(activation, name, _this);
+	if (method.isNull())
+		return AVM1Value::undefinedVal;
 
-	return method->as<AVM1Executable>()->exec
+	auto func = method->as<AVM1FunctionObject>();
+	return func != nullptr ? func->exec
 	(
 		activation,
 		name,
 		_this,
-		depth + _depth,
+		depth + _depth + 1,
 		args,
 		reason,
 		method
-	);
+	) : method->call(activation, name, _this, args);
 }
 
 AVM1Value AVM1SuperObject::getProto(AVM1Activation& activation) const

@@ -21,13 +21,13 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/ContextMenuItem.h"
-#include "swftypes.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 
 using namespace lightspark;
 
@@ -39,12 +39,14 @@ constexpr auto protoFlags =
 	AVM1PropFlags::DontDelete
 );
 
-using AVM1ContextMenuItem;
+#define o(func) AVM1ContextMenuItem::func
 
 static constexpr auto protoDecls =
 {
 	AVM1_FUNCTION_PROTO(copy, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1ContextMenuItem::createClass
 (
@@ -61,7 +63,7 @@ AVM1_FUNCTION_BODY(AVM1ContextMenuItem, ctor)
 {
 	tiny_string caption;
 	Optional<AVM1Value> callback;
-	bool spearatorBefore;
+	bool separatorBefore;
 	bool enabled;
 	bool visible;
 	AVM1_ARG_UNPACK(caption)(callback)
@@ -72,10 +74,10 @@ AVM1_FUNCTION_BODY(AVM1ContextMenuItem, ctor)
 
 	_this->setProp(act, "caption", caption);
 
-	callback.andThen([&](const auto& callback)
+	(void)callback.andThen([&](const auto& callback)
 	{
 		_this->setProp(act, "onSelect", callback);
-		return callback;
+		return makeOptionalRef(callback);
 	});
 
 	_this->setProp(act, "separatorBefore", separatorBefore);
@@ -87,7 +89,7 @@ AVM1_FUNCTION_BODY(AVM1ContextMenuItem, ctor)
 
 AVM1_FUNCTION_BODY(AVM1ContextMenuItem, copy)
 {
-	auto _ctor = act.getPrototypes()->contextMenuItem->ctor;
+	auto _ctor = act.getPrototypes().contextMenuItem->ctor;
 	auto swfVersion = act.getSwfVersion();
 
 	auto caption = _this->getProp(act, "caption").toString(act);

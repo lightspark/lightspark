@@ -19,9 +19,12 @@
 
 #include "display_object/DisplayObject.h"
 #include "display_object/MovieClip.h"
+#include "display_object/Stage.h"
+#include "display_object/TextField.h"
 #include "gc/context.h"
 #include "gc/ptr.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/object/array.h"
 #include "scripting/avm1/object/display_object.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
@@ -70,7 +73,7 @@ Optional<AVM1Value> AVM1DisplayObject::getLocalProp
 
 	// 3. Child `DisplayObject`s with the supplied instance name.
 	auto cont = dispObj.as<DisplayObjectContainer>();
-	auto child = cont != nullptr ? cont.getChildByName
+	auto child = cont != nullptr ? cont->getChildByName
 	(
 		name,
 		caseSensitive
@@ -93,8 +96,32 @@ Optional<AVM1Value> AVM1DisplayObject::getLocalProp
 
 	return dispPropMap.getByName(name).transform([&](const auto& prop)
 	{
-		return prop.get(act, dispObj);
+		return makeOptional(prop.get(act, dispObj));
 	});
+}
+
+// Notify all bound variables of a property change.
+//
+// This should be called every time a property is set on a `DisplayObject`.
+static void notifyPropChange
+(
+	AVM1Activation& act,
+	const DisplayObject& obj,
+	const tiny_string& name,
+	const AVM1Value& value
+)
+{
+	bool hasCase = act.isCaseSensitive();
+	auto bindings = obj.getAVM1VarBindings();
+	if (bindings.empty())
+		return;
+
+	for (const auto& binding : bindings)
+	{
+		if (!binding.getVarName().equalsWithCase(name, hasCase))
+			continue;
+		binding.getTextField().setHtmlText(value.toString(act));
+	}
 }
 
 void AVM1DisplayObject::setLocalProp
@@ -106,7 +133,7 @@ void AVM1DisplayObject::setLocalProp
 )
 {
 	// If a `TextField` was bound to this property, update it's text.
-	dispObj.notifyPropChange(activation, name, value);
+	notifyPropChange(activation, dispObj, name, value);
 
 	if (hasOwnProp(activation, name))
 	{
@@ -119,9 +146,11 @@ void AVM1DisplayObject::setLocalProp
 		// NOTE: Internal properties (such as `_x`, and `_y`) take
 		// priority over properties in prototypes.
 		prop.set(activation, dispObj, value);
+		return makeOptionalRef(prop);
 	}).orElse([&]
 	{
 		AVM1Object::setLocalProp(activation, name, value, _this);
+		return nullOpt;
 	});
 }
 
@@ -143,7 +172,7 @@ bool AVM1DisplayObject::hasProp
 		return true;
 
 	auto cont = dispObj.as<DisplayObjectContainer>();
-	if (cont != nullptr && cont.hasChildByName(name, caseSensitive))
+	if (cont != nullptr && cont->hasChildByName(name, caseSensitive))
 		return true;
 
 	return isInternalProp && resolvePathProp(act, name).hasValue();
@@ -166,25 +195,21 @@ AVM1Object::GetKeysType AVM1DisplayObject::getKeys
 
 	// NOTE: `SimpleButton`, and `MovieClip` children are included in the
 	// list.
-	const auto& dispList = container->getDisplayList();
-
-	for (auto it = dispList.crbegin(); it != dispList.crend(); ++it)
+	container->forEachChild([&](const DisplayObject& child)
 	{
-		const auto& child = it->get();
 		if (!child.is<InteractiveObject>())
-			continue;
+			return;
 		#ifdef USE_STRING_ID
-		ret.push_back(child.getNameId());
+		ret.insert(ret.begin(), child.getNameId());
 		#else
-		ret.push_back(child.getName());
+		ret.insert(ret.begin(), child.getName());
 		#endif
-	}
+	});
 
 	return ret;
 }
 
-
-using AVM1DisplayObject;
+#define o(func) AVM1DisplayObject::func
 
 template<bool dontDelete = true>
 constexpr auto protoFlags =
@@ -194,13 +219,13 @@ constexpr auto protoFlags =
 );
 
 template<>
-constexpr auto protoFlags<false> = AVM1PropFlags::DontEnum
+constexpr auto protoFlags<false> = AVM1PropFlags::DontEnum;
 
-static constexpr dispProtoDecls =
+static constexpr auto dispProtoDecls =
 {
 	AVM1_FUNCTION_PROTO(getDepth,
 	(
-		protoFlags |
+		protoFlags<> |
 		AVM1PropFlags::ReadOnly |
 		AVM1PropFlags::Version6
 	)),
@@ -209,7 +234,7 @@ static constexpr dispProtoDecls =
 		DisplayObject,
 		filters,
 		Filters,
-		protoFlags | AVM1PropFlags::Version8
+		protoFlags<> | AVM1PropFlags::Version8
 	)
 };
 
@@ -223,7 +248,7 @@ void AVM1DisplayObject::defineProto
 }
 
 template<bool isMovieClip>
-static constexpr interactiveProtoDecls =
+static constexpr auto interactiveProtoDecls =
 {
 	AVM1Decl("enabled", true),
 	// NOTE: `tabIndex` isn't enumerable in `MovieClip`, unlike `Button`,
@@ -240,6 +265,8 @@ static constexpr interactiveProtoDecls =
 		) | AVM1PropFlags::Version6
 	)
 };
+
+#undef o
 
 void AVM1DisplayObject::defineInteractiveProto
 (
@@ -261,7 +288,7 @@ void AVM1DisplayObject::defineInteractiveProto
 AVM1_FUNCTION_BODY(AVM1DisplayObject, getDepth)
 {
 	auto dispObj = _this->as<DisplayObject>();
-	if (dispObj.isNull() || act.getSwfVersion() < 6)
+	if (dispObj == nullptr || act.getSwfVersion() < 6)
 		return AVM1Value::undefinedVal;
 	return number_t(dispObj->getDepth() - AVM1depthOffset);
 }
@@ -307,9 +334,9 @@ AVM1_GETTER_REF_TYPE_BODY(InteractiveObject, AVM1DisplayObject, TabIndex)
 AVM1_SETTER_REF_TYPE_BODY(InteractiveObject, AVM1DisplayObject, TabIndex)
 {
 	if (value.isNullOrUndefined())
-		_this->setTabIndex(-1);
+		_this.setTabIndex(-1);
 	if (!value.is<bool>() && !value.is<number_t>())
-		_this->setTabIndex(INT32_MIN);
+		_this.setTabIndex(INT32_MIN);
 
 	auto idx = value.toNumber(act);
 	// NOTE: Flash Player sets `tabIndex` to `INT32_MIN`, if the value
@@ -321,11 +348,11 @@ AVM1_SETTER_REF_TYPE_BODY(InteractiveObject, AVM1DisplayObject, TabIndex)
 
 void AVM1DisplayObject::removeDisplayObject
 (
-	AVM1Activation& activation,
-	const GcPtr<DisplayObject>& _this
+	AVM1Activation&,
+	DisplayObject& _this
 )
 {
-	auto depth = _this->getSWFDepth();
+	auto depth = _this.getDepth();
 
 	// NOTE: This can only remove positive depths (when offset by the AVM
 	// depth offset).
@@ -335,11 +362,11 @@ void AVM1DisplayObject::removeDisplayObject
 		return;
 
 	// Requires a parent to remove from.
-	auto parent = _this->getAVM1Parent();
+	auto parent = _this.getAVM1Parent();
 	if (parent == nullptr || !parent->is<MovieClip>())
 		return;
 
-	parent->as<MovieClip>()->removeChild(activation.getCtx(), _this);
+	parent->as<MovieClip>()->removeChild(_this);
 }
 
 static int parseLevelId(const tiny_string& digits)
@@ -355,25 +382,27 @@ static int parseLevelId(const tiny_string& digits)
 
 Optional<AVM1Value> AVM1DisplayObject::resolvePathProp
 (
-	AVM1Activation& activation,
+	AVM1Activation& act,
 	const tiny_string& name
 ) const
 {
 	const auto& undefVal = AVM1Value::undefinedVal;
-	bool caseSensitive = activation.isCaseSensitive();
+	bool caseSensitive = act.isCaseSensitive();
 
 	if (name.equalsWithCase("_root", caseSensitive))
-		return activation.getRootObject();
+		return act.getRootObject();
 	else if (name.equalsWithCase("_parent", caseSensitive))
 	{
-		auto parent = dispObj->getParent();
+		auto parent = dispObj.getParent();
 		if (parent != nullptr)
-			return parent->asAVM1Object();
+			return AVM1Value(parent->toAVM1Object(act));
 		return undefVal;
 	}
 	else if (name.equalsWithCase("_global", caseSensitive))
-		return activation.getCtx().getGlobalObject();
-
+	{
+		auto& ctx = act.getCtx();
+		return AVM1Value(ctx.getGlobal(act.getSwfVersion()));
+	}
 
 	// Resolve level names (`_level<depth>`).
 	auto prefix = name.substr(0, 6);
@@ -388,22 +417,35 @@ Optional<AVM1Value> AVM1DisplayObject::resolvePathProp
 	if (!isLevelName)
 		return {};
 
-	return activation.getLevel(parseLevelId(name.substr
+	auto level = act.getLevel(parseLevelId(name.substr
 	(
 		6,
 		tiny_string::npos
-	))).asOpt().transformOr(undefVal, [&](const DisplayObject& obj)
-	{
-		return obj.asAVM1Object();
-	});
+	)));
+	return level != nullptr ? level->toAVM1ValueOrUndef() : undefVal;
 }
 
-AVM1_DISP_GETTER_DECL(getX)
+static Optional<number_t> propToNum
+(
+	AVM1Activation& act,
+	const AVM1Value& val
+)
+{
+	if (val.isNullOrUndefined())
+		return {};
+
+	auto ret = val.toNumber(act);
+	if (!std::isfinite(ret))
+		return {};
+	return ret;
+}
+
+AVM1_DISP_GETTER_DECL(X)
 {
 	return _this.getX().toPx();
 }
 
-AVM1_DISP_SETTER_DECL(setX)
+AVM1_DISP_SETTER_DECL(X)
 {
 	propToNum(act, value).andThen([&](const number_t& x)
 	{
@@ -412,12 +454,12 @@ AVM1_DISP_SETTER_DECL(setX)
 	});
 }
 
-AVM1_DISP_GETTER_DECL(getY)
+AVM1_DISP_GETTER_DECL(Y)
 {
 	return _this.getY().toPx();
 }
 
-AVM1_DISP_SETTER_DECL(setY)
+AVM1_DISP_SETTER_DECL(Y)
 {
 	propToNum(act, value).andThen([&](const number_t& y)
 	{
@@ -426,12 +468,12 @@ AVM1_DISP_SETTER_DECL(setY)
 	});
 }
 
-AVM1_DISP_GETTER_DECL(getXScale)
+AVM1_DISP_GETTER_DECL(XScale)
 {
 	return _this.getScaleX() * 100.0;
 }
 
-AVM1_DISP_SETTER_DECL(setXScale)
+AVM1_DISP_SETTER_DECL(XScale)
 {
 	propToNum(act, value).andThen([&](const number_t& scaleX)
 	{
@@ -440,12 +482,12 @@ AVM1_DISP_SETTER_DECL(setXScale)
 	});
 }
 
-AVM1_DISP_GETTER_DECL(getYScale)
+AVM1_DISP_GETTER_DECL(YScale)
 {
 	return _this.getScaleY() * 100.0;
 }
 
-AVM1_DISP_SETTER_DECL(setYScale)
+AVM1_DISP_SETTER_DECL(YScale)
 {
 	propToNum(act, value).andThen([&](const number_t& scaleY)
 	{
@@ -454,7 +496,7 @@ AVM1_DISP_SETTER_DECL(setYScale)
 	});
 }
 
-AVM1_DISP_GETTER_DECL(getCurrentFrame)
+AVM1_DISP_GETTER_DECL(CurrentFrame)
 {
 	auto clip = _this.as<MovieClip>();
 	if (clip == nullptr)
@@ -462,7 +504,7 @@ AVM1_DISP_GETTER_DECL(getCurrentFrame)
 	return number_t(clip->getCurrentFrame());
 }
 
-AVM1_DISP_GETTER_DECL(getTotalFrames)
+AVM1_DISP_GETTER_DECL(TotalFrames)
 {
 	auto clip = _this.as<MovieClip>();
 	if (clip == nullptr)
@@ -470,12 +512,12 @@ AVM1_DISP_GETTER_DECL(getTotalFrames)
 	return number_t(clip->getTotalFrames());
 }
 
-AVM1_DISP_GETTER_DECL(getAlpha)
+AVM1_DISP_GETTER_DECL(Alpha)
 {
 	return _this.getAlpha() * 100.0;
 }
 
-AVM1_DISP_SETTER_DECL(setAlpha)
+AVM1_DISP_SETTER_DECL(Alpha)
 {
 	propToNum(act, value).andThen([&](const number_t& alpha)
 	{
@@ -484,12 +526,12 @@ AVM1_DISP_SETTER_DECL(setAlpha)
 	});
 }
 
-AVM1_DISP_GETTER_DECL(getVisible)
+AVM1_DISP_GETTER_DECL(Visible)
 {
-	return _this.getVisible();
+	return _this.isVisible();
 }
 
-AVM1_DISP_SETTER_DECL(setVisible)
+AVM1_DISP_SETTER_DECL(Visible)
 {
 	// NOTE: Because this property dates back to SWF 4, it actually gets
 	// converted to an integer.
@@ -501,12 +543,12 @@ AVM1_DISP_SETTER_DECL(setVisible)
 	});
 }
 
-AVM1_DISP_GETTER_DECL(getWidth)
+AVM1_DISP_GETTER_DECL(Width)
 {
 	return _this.getWidth();
 }
 
-AVM1_DISP_SETTER_DECL(setWidth)
+AVM1_DISP_SETTER_DECL(Width)
 {
 	propToNum(act, value).andThen([&](const number_t& width)
 	{
@@ -515,12 +557,12 @@ AVM1_DISP_SETTER_DECL(setWidth)
 	});
 }
 
-AVM1_DISP_GETTER_DECL(getHeight)
+AVM1_DISP_GETTER_DECL(Height)
 {
-	return _this->getHeight();
+	return _this.getHeight();
 }
 
-AVM1_DISP_SETTER_DECL(setHeight)
+AVM1_DISP_SETTER_DECL(Height)
 {
 	propToNum(act, value).andThen([&](const number_t& height)
 	{
@@ -529,12 +571,12 @@ AVM1_DISP_SETTER_DECL(setHeight)
 	});
 }
 
-AVM1_DISP_GETTER_DECL(getRotation)
+AVM1_DISP_GETTER_DECL(Rotation)
 {
 	return _this.getRotation();
 }
 
-AVM1_DISP_SETTER_DECL(setRotation)
+AVM1_DISP_SETTER_DECL(Rotation)
 {
 	propToNum(act, value).andThen([&](number_t degrees)
 	{
@@ -547,12 +589,12 @@ AVM1_DISP_SETTER_DECL(setRotation)
 	});
 }
 
-AVM1_DISP_GETTER_DECL(getTarget)
+AVM1_DISP_GETTER_DECL(Target)
 {
 	return _this.getPath(false);
 }
 
-AVM1_DISP_GETTER_DECL(getFramesLoaded)
+AVM1_DISP_GETTER_DECL(FramesLoaded)
 {
 	auto clip = _this.as<MovieClip>();
 	if (clip == nullptr)
@@ -564,7 +606,7 @@ AVM1_DISP_GETTER_DECL(getFramesLoaded)
 	));
 }
 
-AVM1_DISP_GETTER_DECL(getName)
+AVM1_DISP_GETTER_DECL(Name)
 {
 	#ifdef USE_STRING_ID
 	return _this.getNameId();
@@ -573,7 +615,7 @@ AVM1_DISP_GETTER_DECL(getName)
 	#endif
 }
 
-AVM1_DISP_SETTER_DECL(setName)
+AVM1_DISP_SETTER_DECL(Name)
 {
 	#ifdef USE_STRING_ID
 	auto name = value.toStringId(act);
@@ -583,7 +625,7 @@ AVM1_DISP_SETTER_DECL(setName)
 	_this.setName(name);
 }
 
-AVM1_DISP_GETTER_DECL(getDropTarget)
+AVM1_DISP_GETTER_DECL(DropTarget)
 {
 	auto getErrorVal = [&]() -> AVM1Value
 	{
@@ -602,7 +644,7 @@ AVM1_DISP_GETTER_DECL(getDropTarget)
 	return target->getPath(false);
 }
 
-AVM1_DISP_GETTER_DECL(getURL)
+AVM1_DISP_GETTER_DECL(URL)
 {
 	auto clip = _this.as<MovieClip>();
 	if (clip == nullptr)
@@ -610,7 +652,7 @@ AVM1_DISP_GETTER_DECL(getURL)
 	return clip->getURL();
 }
 
-AVM1_DISP_GETTER_DECL(getHighQuality)
+AVM1_DISP_GETTER_DECL(HighQuality)
 {
 	switch (act.getStage()->getQuality())
 	{
@@ -620,7 +662,7 @@ AVM1_DISP_GETTER_DECL(getHighQuality)
 	}
 }
 
-AVM1_DISP_SETTER_DECL(setHighQuality)
+AVM1_DISP_SETTER_DECL(HighQuality)
 {
 	auto num = value.toNumber(act);
 	if (std::isnan(num))
@@ -634,10 +676,23 @@ AVM1_DISP_SETTER_DECL(setHighQuality)
 		Quality::Low
 	);
 
-	act.getStage()->setQuality(act.getCtx(), quality);
+	act.getStage()->setQuality(quality);
 }
 
-AVM1_DISP_GETTER_DECL(getFocusRect)
+static bool refersToStageFocusRect
+(
+	AVM1Activation& act,
+	const DisplayObject& _this
+)
+{
+	return act.getSwfVersion() <= 5 ||
+	(
+		_this.getParent() != nullptr &&
+		_this.getParent()->is<Stage>()
+	);
+}
+
+AVM1_DISP_GETTER_DECL(FocusRect)
 {
 	if (refersToStageFocusRect(act, _this))
 	{
@@ -649,13 +704,13 @@ AVM1_DISP_GETTER_DECL(getFocusRect)
 
 	const auto& undefVal = AVM1Value::undefinedVal;
 
-	return _this->tryAs<InteractiveObject>().andThen([&](const auto& obj)
+	return _this.tryAs<InteractiveObject>().andThen([&](const auto& obj)
 	{
 		return obj.getFocusRect();
-	}).transformOr(undefVal, [&](bool focusRect) { return focusRect });
+	}).transformOr(undefVal, [&](bool focusRect) { return focusRect; });
 }
 
-AVM1_DISP_SETTER_DECL(setFocusRect)
+AVM1_DISP_SETTER_DECL(FocusRect)
 {
 	if (refersToStageFocusRect(act, _this))
 	{
@@ -665,9 +720,10 @@ AVM1_DISP_SETTER_DECL(setFocusRect)
 
 		act.getStage()->setStageFocusRect
 		(
-			1value.is<AVM1Object>() &&
+			!value.is<AVM1Object>() &&
 			value.toNumber(act) != 0
 		);
+		return;
 	}
 
 	auto obj = _this.as<InteractiveObject>();
@@ -677,15 +733,15 @@ AVM1_DISP_SETTER_DECL(setFocusRect)
 	Optional<bool> focusRect;
 	if (value.isNullOrUndefined())
 		focusRect = value.toBool(act.getSwfVersion());
-	obj.setFocusRect(focusRect);
+	obj->setFocusRect(focusRect);
 }
 
-AVM1_DISP_GETTER_DECL(getSoundBufTime)
+AVM1_DISP_GETTER_DECL(SoundBufTime)
 {
 	return number_t(act.getSys()->static_SoundMixer_bufferTime);
 }
 
-AVM1_DISP_SETTER_DECL(setSoundBufTime)
+AVM1_DISP_SETTER_DECL(SoundBufTime)
 {
 	LOG(LOG_NOT_IMPLEMENTED, "_soundbuftime is currently ignored.");
 	auto num = value.toNumber(act);
@@ -695,7 +751,7 @@ AVM1_DISP_SETTER_DECL(setSoundBufTime)
 	act.getSys()->static_SoundMixer_bufferTime = num;
 }
 
-AVM1_DISP_GETTER_DECL(getQuality)
+AVM1_DISP_GETTER_DECL(Quality)
 {
 	switch (act.getStage()->getQuality())
 	{
@@ -710,7 +766,7 @@ AVM1_DISP_GETTER_DECL(getQuality)
 	}
 }
 
-AVM1_DISP_SETTER_DECL(setQuality)
+AVM1_DISP_SETTER_DECL(Quality)
 {
 	Quality quality;
 	auto str = value.toString(act);
@@ -733,15 +789,15 @@ AVM1_DISP_SETTER_DECL(setQuality)
 	else
 		return;
 
-	act.getStage()->setQuality(act.getCtx(), quality);
+	act.getStage()->setQuality(quality);
 }
 
-AVM1_DISP_GETTER_DECL(getXMouse)
+AVM1_DISP_GETTER_DECL(XMouse)
 {
 	return _this.getLocalMousePos().x.toPx();
 }
 
-AVM1_DISP_SETTER_DECL(getYMouse)
+AVM1_DISP_GETTER_DECL(YMouse)
 {
 	return _this.getLocalMousePos().y.toPx();
 }
@@ -750,30 +806,30 @@ AVM1DisplayPropMap::AVM1DisplayPropMap()
 {
 	// NOTE: The order is important.
 	// It should match the SWF spec for `Action{G,S}etProperty`.
-	#define GETTER_SETTER(name) { get##name, set##name }
-	#define GETTER(name) { get##name, nullptr }
-	propMap.insertProp("_x", GETTER_SETTER(X), false);
-	propMap.insertProp("_y", GETTER_SETTER(Y), false);
-	propMap.insertProp("_xscale", GETTER_SETTER(XScale), false);
-	propMap.insertProp("_yscale", GETTER_SETTER(YScale), false);
+	#define PROP(name) AVM1DisplayProp(get##name, set##name)
+	#define GETTER(name) AVM1DisplayProp(get##name)
+	propMap.insertProp("_x", PROP(X), false);
+	propMap.insertProp("_y", PROP(Y), false);
+	propMap.insertProp("_xscale", PROP(XScale), false);
+	propMap.insertProp("_yscale", PROP(YScale), false);
 	propMap.insertProp("_currentframe", GETTER(CurrentFrame), false);
 	propMap.insertProp("_totalframes", GETTER(TotalFrames), false);
-	propMap.insertProp("_alpha", GETTER_SETTER(Alpha), false);
-	propMap.insertProp("_visible", GETTER_SETTER(Visible), false);
-	propMap.insertProp("_width", GETTER_SETTER(Width), false);
-	propMap.insertProp("_height", GETTER_SETTER(Height), false);
-	propMap.insertProp("_rotation", GETTER_SETTER(Rotation), false);
+	propMap.insertProp("_alpha", PROP(Alpha), false);
+	propMap.insertProp("_visible", PROP(Visible), false);
+	propMap.insertProp("_width", PROP(Width), false);
+	propMap.insertProp("_height", PROP(Height), false);
+	propMap.insertProp("_rotation", PROP(Rotation), false);
 	propMap.insertProp("_target", GETTER(Target), false);
 	propMap.insertProp("_framesloaded", GETTER(FramesLoaded), false);
-	propMap.insertProp("_name", GETTER_SETTER(Name), false);
+	propMap.insertProp("_name", PROP(Name), false);
 	propMap.insertProp("_droptarget", GETTER(DropTarget), false);
 	propMap.insertProp("_url", GETTER(URL), false);
-	propMap.insertProp("_highquality", GETTER_SETTER(HighQuality), false);
-	propMap.insertProp("_focusrect", GETTER_SETTER(FocusRect), false);
-	propMap.insertProp("_soundbuftime", GETTER_SETTER(SoundBufTime), false);
-	propMap.insertProp("_quality", GETTER_SETTER(Quality), false);
+	propMap.insertProp("_highquality", PROP(HighQuality), false);
+	propMap.insertProp("_focusrect", PROP(FocusRect), false);
+	propMap.insertProp("_soundbuftime", PROP(SoundBufTime), false);
+	propMap.insertProp("_quality", PROP(Quality), false);
 	propMap.insertProp("_xmouse", GETTER(XMouse), false);
 	propMap.insertProp("_ymouse", GETTER(YMouse), false);
-	#undef GETTER_SETTER(name)
-	#undef GETTER(name)
+	#undef PROP
+	#undef GETTER
 }

@@ -47,7 +47,7 @@ private:
 
 	Optional<AVM1Value> resolvePathProp
 	(
-		AVM1Activation& activation,
+		AVM1Activation& act,
 		const tiny_string& name
 	) const;
 public:
@@ -117,12 +117,12 @@ public:
 
 	AVM1_FUNCTION_DECL(getDepth);
 	AVM1_PROPERTY_REF_TYPE_DECL(DisplayObject, Filters);
-	AVM1_PROPERTY_REF_TYPE_DECL(InteractiveObject, tabIndex);
+	AVM1_PROPERTY_REF_TYPE_DECL(InteractiveObject, TabIndex);
 
 	static void removeDisplayObject
 	(
 		AVM1Activation& activation,
-		const DisplayObject& _this
+		DisplayObject& _this
 	);
 
 	const DisplayObject& getDispObj() const { return dispObj; }
@@ -135,8 +135,10 @@ public:
 #define AVM1_DISP_SETTER_ARGS AVM1_SETTER_REF_TYPE_ARGS(DisplayObject)
 #define AVM1_DISP_GETTER_FUNC(name) AVM1Value name(AVM1_DISP_GETTER_ARGS)
 #define AVM1_DISP_SETTER_FUNC(name) void name(AVM1_DISP_SETTER_ARGS)
-#define AVM1_DISP_GETTER_DECL(name) static AVM1_DISP_GETTER_FUNC(name)
-#define AVM1_DISP_SETTER_DECL(name) static AVM1_DISP_SETTER_FUNC(name)
+#define AVM1_DISP_GETTER_DECL(name) \
+	AVM1_GETTER_REF_TYPE_DECL(DisplayObject, name)
+#define AVM1_DISP_SETTER_DECL(name) \
+	AVM1_SETTER_REF_TYPE_DECL(DisplayObject, name)
 
 using AVM1DisplayGetter = AVM1Value(*)(AVM1_DISP_GETTER_ARGS);
 using AVM1DisplaySetter = void(*)(AVM1_DISP_SETTER_ARGS);
@@ -153,6 +155,12 @@ private:
 	AVM1DisplayGetter getter;
 	AVM1DisplaySetter setter;
 public:
+	AVM1DisplayProp
+	(
+		AVM1DisplayGetter _getter,
+		AVM1DisplaySetter _setter = nullptr
+	) : getter(_getter), setter(_setter) {}
+
 	AVM1_DISP_GETTER_FUNC(get) const { return getter(act, _this); }
 	AVM1_DISP_SETTER_FUNC(set) const
 	{

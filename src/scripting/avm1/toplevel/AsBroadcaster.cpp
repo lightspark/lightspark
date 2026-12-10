@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -19,15 +19,16 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/object/array.h"
 #include "scripting/avm1/object/object.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/AsBroadcaster.h"
 #include "scripting/avm1/runtime.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 
 using namespace lightspark;
 
@@ -35,9 +36,10 @@ using namespace lightspark;
 
 void initImpl
 (
-	const GcPtr<AsBroadcasterFuncs>& funcs,
-	const GcPtr<AVM1Object>& broadcaster,
-	const GcPtr<AVM1Object>& arrayProto
+	GcContext& ctx,
+	const _GC<AsBroadcasterFuncs>& funcs,
+	const _GC<AVM1Object>& broadcaster,
+	const _GC<AVM1Object>& arrayProto
 );
 
 constexpr auto objFlags =
@@ -46,15 +48,19 @@ constexpr auto objFlags =
 	AVM1PropFlags::DontDelete
 );
 
-using AsBroadcaster;
+#define o(func) AsBroadcaster::func
 
-static constexpr auto objDecls = makeArray
-(
+static constexpr auto objDecls =
+{
 	AVM1_FUNCTION_PROTO(initialize, objFlags),
 	AVM1_FUNCTION_PROTO(addListener, objFlags, false),
 	AVM1_FUNCTION_PROTO(removeListener, objFlags, false),
 	AVM1_FUNCTION_PROTO(broadcastMessage, objFlags, false)
-);
+};
+
+#undef o
+
+using CreateClassType = AsBroadcaster::CreateClassType;
 
 CreateClassType AsBroadcaster::createClass
 (
@@ -69,13 +75,13 @@ CreateClassType AsBroadcaster::createClass
 	auto _class = ctx.makeEmptyClass(superProto);
 	auto& gcCtx = ctx.getGcCtx();
 
-	auto defineAsObj = [&](size_t idx) -> GcPtr<AVM1Object>
+	auto defineAsObj = [&](size_t idx) -> _GC<AVM1Object>
 	{
-		auto obj = objDecls[idx].definePropOn
+		auto obj = objDecls.begin()[idx].definePropOn
 		(
 			gcCtx,
 			_class->ctor,
-			ctx->getFuncProto()
+			ctx.getFuncProto()
 		).as<AVM1Object>();
 
 		if (!obj.isNull())
@@ -108,28 +114,28 @@ void AsBroadcasterFuncs::init
 	const GcPtr<AVM1Object>& arrayProto
 ) const
 {
-	initImpl(ctx, this, broadcaster, arrayProto);
+	initImpl(ctx, _MGC(this), broadcaster, arrayProto);
 }
 
 AVM1_FUNCTION_BODY(AsBroadcaster, addListener)
 {
 	auto listeners = _this->getProp
 	(
-		act, "_listeners"
+		act,
+		"_listeners"
 	).as<AVM1Object>();
 
-	AVM1Value newListener;
-	AVM1_ARG_UNPACK(newListener);
+	AVM1Value listener;
+	AVM1_ARG_UNPACK(listener);
 
 	if (listeners.isNull())
 		return true;
 
-	auto size = listeners->getLength(act);
-
+	size_t size = listeners->getLength(act);
 	bool found = false;
 	for (size_t i = 0; i < size; ++i)
 	{
-		if (listeners->getElement(act, i) == newListener)
+		if (listeners->getElement(act, i).isEqual(listener, act))
 		{
 			found = true;
 			break;
@@ -142,7 +148,7 @@ AVM1_FUNCTION_BODY(AsBroadcaster, addListener)
 		(
 			act,
 			"push",
-			{ newListener },
+			{ listener },
 			AVM1ExecutionReason::FunctionCall
 		);
 	}
@@ -154,26 +160,26 @@ AVM1_FUNCTION_BODY(AsBroadcaster, removeListener)
 {
 	auto listeners = _this->getProp
 	(
-		act, "_listeners"
+		act,
+		"_listeners"
 	).as<AVM1Object>();
 
-	AVM1Value oldListener;
-	AVM1_ARG_UNPACK(oldListener);
+	AVM1Value listener;
+	AVM1_ARG_UNPACK(listener);
 
 	if (listeners.isNull())
 		return false;
 
-	auto size = listeners->getLength(act);
-
+	size_t size = listeners->getLength(act);
 	for (size_t i = 0; i < size; ++i)
 	{
-		if (listeners->getElement(act, i) != oldListener)
+		if (!listeners->getElement(act, i).isEqual(listener, act))
 			continue;
 		listeners->callMethod
 		(
 			act,
 			"splice",
-			{ number_t(i), 1.0 },
+			{ AVM1Value(number_t(i)), AVM1Value(1.0) },
 			AVM1ExecutionReason::FunctionCall
 		);
 		return true;
@@ -205,14 +211,14 @@ AVM1_FUNCTION_BODY
 {
 	auto listeners = _this->getProp
 	(
-		act, "_listeners"
+		act,
+		"_listeners"
 	).as<AVM1Object>();
 
 	if (listeners.isNull())
 		return false;
 
-	auto size = listeners->getLength(act);
-
+	size_t size = listeners->getLength(act);
 	for (size_t i = 0; i < size; ++i)
 	{
 		auto listener = listeners->getElement(act, i);
@@ -249,9 +255,9 @@ AVM1_FUNCTION_BODY(AsBroadcaster, initialize)
 void initImpl
 (
 	GcContext& ctx,
-	const GcPtr<AsBroadcasterFuncs>& funcs,
-	const GcPtr<AVM1Object>& broadcaster,
-	const GcPtr<AVM1Object>& arrayProto
+	const _GC<AsBroadcasterFuncs>& funcs,
+	const _GC<AVM1Object>& broadcaster,
+	const _GC<AVM1Object>& arrayProto
 )
 {
 	broadcaster->defineValue("_listeners", NEW_GC_PTR(ctx, AVM1Array

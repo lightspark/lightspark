@@ -24,6 +24,7 @@
 #include <list>
 #include <utility>
 
+#include "exceptions.h"
 #include "tiny_string.h"
 #include "utils/optional.h"
 #include "utils/span.h"
@@ -33,6 +34,55 @@ namespace lightspark
 {
 
 class IXMLParser;
+
+enum class XMLError
+{
+	// A `CDATA` section wasn't properly terminated.
+	UnterminatedCData,
+
+	// The document's XML declaration wasn't properly terminated.
+	UnterminatedXMLDecl,
+
+	// The `DOCTYPE` declaration wasn't properly terminated.
+	UnterminatedDocType,
+
+	// A comment wasn't properly terminated.
+	UnterminatedComment,
+
+	// An XML element wasn't properly terminated.
+	UnterminatedElem,
+
+	// Out of memory.
+	OutOfMemory,
+
+	// An attribute wasn't properly terminated.
+	UnterminatedAttr,
+
+	// A processing instruction wasn't properly terminated.
+	UnterminatedPI,
+
+	// An entity reference wasn't properly terminated.
+	UnterminatedRef,
+};
+
+class XMLException : public LightsparkException
+{
+private:
+	XMLError error;
+public:
+	XMLException(const XMLError& _error) : XMLException("", error) {}
+	XMLException(const std::string& str, const XMLError& _error) :
+	LightsparkException(str),
+	error(_error) {}
+
+	const char* what() const throw()
+	{
+		return cause.length() ? cause.c_str() : "XML error";
+	}
+
+	const XMLError& getError() const { return error; }
+
+};
 
 using XMLAttr = std::pair<tiny_string, tiny_string>;
 
@@ -45,7 +95,7 @@ public:
 	XMLStartTag
 	(
 		const tiny_string& _name,
-		const std::list<tiny_string>& _attrs
+		const std::list<XMLAttr>& _attrs
 	) : name(_name), attrs(_attrs) {}
 
 	template<typename Iter>
@@ -59,23 +109,36 @@ public:
 	XMLStartTag
 	(
 		const tiny_string& _name,
-		Span<tiny_string> _attrs
+		Span<XMLAttr> _attrs
 	) : XMLStartTag(_name, _attrs.begin(), _attrs.end()) {}
 
-	const tiny_string& getName() { return name; }
-	const std::list<tiny_string>& getAttrs() { return attrs; }
+	const tiny_string& getName() const { return name; }
+	const std::list<XMLAttr>& getAttrs() const { return attrs; }
 };
 
-class XMLEndTag : public tiny_string {};
-class XMLEmptyTag : public XMLStartTag {};
-class XMLText : public tiny_string {};
-class XMLCData : public tiny_string {};
-class XMLComment : public tiny_string {};
-class XMLDecl : public tiny_string {};
-class XMLPI : public tiny_string {};
-class XMLDocType : public tiny_string {};
-class XMLEntityRef : public tiny_string {};
+#define XML_TAG(name, base) class XML##name : public base \
+{ \
+public: \
+	 XML##name(const base& val) : base(val) {} \
+}
+
+#define STR_TAG(name) XML_TAG(name, tiny_string)
+#define START_TAG(name) XML_TAG(name, XMLStartTag)
+
+STR_TAG(EndTag);
+START_TAG(EmptyTag);
+STR_TAG(Text);
+STR_TAG(CData);
+STR_TAG(Comment);
+STR_TAG(Decl);
+STR_TAG(PI);
+STR_TAG(DocType);
+STR_TAG(EntityRef);
 struct XMLEndOfFile {};
+
+#undef START_TAG
+#undef STR_TAG
+#undef XML_TAG
 
 class XMLEvent
 {
@@ -111,6 +174,7 @@ public:
 		Type::StartTag
 	), start(_start) {}
 
+	XMLEvent(const XMLEvent& other);
 	~XMLEvent();
 	bool isStartEvent() const { return is<XMLStartTag>(); }
 	bool isStrEvent() const { return is<tiny_string>(); }
@@ -125,7 +189,7 @@ public:
 	{
 		return visit(makeVisitor
 		(
-			[](const T&) { return true; }
+			[](const T&) { return true; },
 			[](const auto&) { return false; }
 		));
 	}
@@ -149,7 +213,12 @@ private:
 	XMLEvent parseCData(CharIterator it);
 	tiny_string parseNodeWithTerminator(const tiny_string& str);
 	XMLAttr parseAttr();
-	void throwIf(bool flag);
+	void throwIf
+	(
+		bool flag,
+		const XMLError& error = XMLError::UnterminatedElem
+	);
+
 	void throwIfEmptyAfterWhitespace();
 public:
 	XMLParser
@@ -207,6 +276,7 @@ constexpr auto XMLEvent::visit(V&& visitor) const
 		case Type::EntityRef: return visitor(XMLEntityRef(str)); break;
 		case Type::EndOfFile: return visitor(XMLEndOfFile {}); break;
 	}
+	return decltype(visitor(start))();
 }
 
 }

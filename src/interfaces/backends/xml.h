@@ -34,6 +34,8 @@ public:
 	using XMLAttr = std::pair<tiny_string, tiny_string>;
 	using XMLAttrs = std::list<XMLAttr>;
 
+	virtual ~IXMLParser() {}
+
 	// Handler for start tags (`<foo>`).
 	virtual void handleStart
 	(
@@ -71,6 +73,9 @@ public:
 
 	// Handler for entity references (`&foo;`).
 	virtual void handleRef(const tiny_string& str) {}
+
+	// Handler for end of file.
+	virtual void handleEOF();
 };
 
 }

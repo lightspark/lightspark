@@ -17,10 +17,26 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **************************************************************************/
 
+#include <algorithm>
 #include <cassert>
 
 #include "backends/xml.h"
 #include "interfaces/backends/xml.h"
+
+namespace std
+{
+
+template<>
+struct iterator_traits<lightspark::CharIterator>
+{
+	using difference_type = ssize_t;
+	using value_type = uint32_t;
+	using pointer = char*;
+	using reference = uint32_t;
+	using iterator_category = bidirectional_iterator_tag;
+};
+
+};
 
 using namespace lightspark;
 
@@ -33,13 +49,13 @@ XMLEvent::XMLEvent
 	assert(isStrEvent());
 }
 
-XMLEvent::~XMLEvent()
+XMLEvent::XMLEvent(const XMLEvent& other) : type(other.type)
 {
 	switch (type)
 	{
 		case Type::StartTag:
 		case Type::EmptyTag:
-			delete start;
+			start = other.start;
 			break;
 		case Type::EndTag:
 		case Type::Text:
@@ -49,7 +65,30 @@ XMLEvent::~XMLEvent()
 		case Type::PI:
 		case Type::DocType:
 		case Type::EntityRef:
-			delete str;
+			str = other.str;
+			break;
+		default:
+			break;
+	}
+}
+
+XMLEvent::~XMLEvent()
+{
+	switch (type)
+	{
+		case Type::StartTag:
+		case Type::EmptyTag:
+			start.~XMLStartTag();
+			break;
+		case Type::EndTag:
+		case Type::Text:
+		case Type::CData:
+		case Type::Comment:
+		case Type::Decl:
+		case Type::PI:
+		case Type::DocType:
+		case Type::EntityRef:
+			str.~tiny_string();
 			break;
 		default:
 			break;
@@ -96,7 +135,7 @@ XMLEvent XMLParser::parseDocType()
 	) - 1, it = std::next(end))
 	{
 		end = data.findIter('>', it);
-		throwIf(end == data.end());
+		throwIf(end == data.end(), XMLError::UnterminatedDocType);
 	}
 
 	auto str = data.substr(pos, end);
@@ -107,7 +146,7 @@ XMLEvent XMLParser::parseDocType()
 XMLEvent XMLParser::parseXMLDecl()
 {
 	auto str = parseNodeWithTerminator("?>");
-	throwIf(str.empty());
+	throwIf(str.empty(), XMLError::UnterminatedXMLDecl);
 
 	return XMLEvent(XMLEvent::Type::Decl, str);
 }
@@ -115,7 +154,7 @@ XMLEvent XMLParser::parseXMLDecl()
 XMLEvent XMLParser::parsePI()
 {
 	auto str = parseNodeWithTerminator("?>");
-	throwIf(str.empty());
+	throwIf(str.empty(), XMLError::UnterminatedPI);
 
 	return XMLEvent(XMLEvent::Type::PI, str);
 }
@@ -123,7 +162,7 @@ XMLEvent XMLParser::parsePI()
 XMLEvent XMLParser::parseRef()
 {
 	auto str = parseNodeWithTerminator(";");
-	throwIf(str.empty());
+	throwIf(str.empty(), XMLError::UnterminatedRef);
 
 	return XMLEvent(XMLEvent::Type::EntityRef, str);
 }
@@ -132,7 +171,7 @@ XMLEvent XMLParser::parseComment(CharIterator it)
 {
 	pos = it;
 	auto str = parseNodeWithTerminator("-->");
-	throwIf(str.empty());
+	throwIf(str.empty(), XMLError::UnterminatedComment);
 
 	return XMLEvent(XMLEvent::Type::Comment, str);
 }
@@ -141,7 +180,7 @@ XMLEvent XMLParser::parseCData(CharIterator it)
 {
 	pos = it;
 	auto str = parseNodeWithTerminator("]]>");
-	throwIf(str.empty());
+	throwIf(str.empty(), XMLError::UnterminatedCData);
 
 	return XMLEvent(XMLEvent::Type::CData, str);
 }
@@ -178,18 +217,18 @@ XMLAttr XMLParser::parseAttr()
 		end = str.findIter(*pos, ++end)
 	);
 
-	throwIf(end == data.end());
+	throwIf(end == data.end(), XMLError::UnterminatedAttr);
 	auto attrValue = data.substr(++pos, end);
 	pos = ++end;
 	return std::make_pair(attrName, attrValue);
 
 }
 
-void XMLParser::throwIf(bool flag)
+void XMLParser::throwIf(bool flag, const XMLError& error)
 {
 	if (!flag)
 		return;
-	throw XMLException(XMLError::UnterminatedElem);
+	throw XMLException(error);
 }
 
 void XMLParser::throwIfEmptyAfterWhitespace()
@@ -234,7 +273,6 @@ void XMLParser::read()
 XMLEvent XMLParser::readEvent()
 {
 	using EventType = XMLEvent::Type;
-	constexpr auto npos = tiny_string::npos;
 
 	if (pos == data.end())
 		return XMLEvent();
@@ -243,7 +281,6 @@ XMLEvent XMLParser::readEvent()
 		return parseRef();
 	if (*pos != '<')
 	{
-		findFirstInv
 		auto textEnd = data.findIter(pos, '<');
 		if (ignoreWhite)
 			pos = trimWhitespace(textEnd);

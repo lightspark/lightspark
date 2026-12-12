@@ -44,30 +44,28 @@ enum class XMLNodeType : uint8_t
 	Element,
 	Attribute,
 	Text,
-	Cdata_section,
-	Entity_reference,
+	CDataSection,
+	EntityReference,
 	Entity,
-	Processing_instruction,
+	ProcessingInstruction,
 	Comment,
 	Document,
-	Document_type,
-	Document_fragment,
+	DocumentType,
+	DocumentFragment,
 	Notation,
 };
 
 class AVM1XMLNode : public AVM1Object
 {
 private:
-	using AVM1XMLNodePtr = NullableGcPtr<AVM1XMLNode>;
-
 	// The parent of this node.
-	NullableGcPtr<AVM1XMLNode> parent;
+	_NGC<AVM1XMLNode> parent;
 
 	// The previous sibling of this node.
-	NullableGcPtr<AVM1XMLNode> prevSibling;
+	_NGC<AVM1XMLNode> prevSibling;
 
 	// The next sibling of this node.
-	NullableGcPtr<AVM1XMLNode> nextSibling;
+	_NGC<AVM1XMLNode> nextSibling;
 
 	// The type of this node.
 	// NOTE: This is usually either `ELEMENT_NODE`, or `TEXT_NODE`, but
@@ -81,13 +79,13 @@ private:
 	tiny_string value;
 
 	// The attributes of this node.
-	GcPtr<AVM1Object> attributes;
+	_GC<AVM1Object> attributes;
 
 	// The children of this node.
-	std::vector<GcPtr<AVM1XMLNode>> children;
+	std::vector<_GC<AVM1XMLNode>> children;
 
 	// Remove a node from the child list.
-	void orphanChild(GcPtr<AVM1XMLNode> child);
+	void orphanChild(_GC<AVM1XMLNode> child);
 
 	// Write the contents of this node, and it's children to the supplied string.
 	void writeToString(AVM1Activation& act, tiny_string& str) const;
@@ -95,7 +93,7 @@ public:
 	AVM1XMLNode
 	(
 		AVM1Activation& act,
-		GcPtr<AVM1Object> proto,
+		_GC<AVM1Object> proto,
 		const XMLNodeType& nodeType = XMLNodeType::Element,
 		const tiny_string& nodeValue = ""
 	);
@@ -107,30 +105,30 @@ public:
 		const tiny_string& nodeValue = ""
 	);
 
-	static GcPtr<AVM1SystemClass> createClass
+	static _GC<AVM1SystemClass> createClass
 	(
 		AVM1DeclContext& ctx,
-		const GcPtr<AVM1Object>& superProto
+		const _GC<AVM1Object>& superProto
 	);
 
 
 	// Get the parent, if we have one.
-	AVM1XMLNodePtr getParent() const { return parent; }
+	_NGC<AVM1XMLNode> getParent() const { return parent; }
 
 	// Set the node's parent.
-	void setParent(AVM1XMLNodePtr _parent) { parent = _parent; }
+	void setParent(_NGC<AVM1XMLNode> _parent) { parent = _parent; }
 
 	// Get the previous sibling, if we have one.
-	AVM1XMLNodePtr getPrevSibling() const { return prevSibling; }
+	_NGC<AVM1XMLNode> getPrevSibling() const { return prevSibling; }
 
 	// Set the node's previous sibling.
-	void setPrevSibling(AVM1XMLNodePtr node) { prevSibling = node; }
+	void setPrevSibling(_NGC<AVM1XMLNode> node) { prevSibling = node; }
 
 	// Get the next sibling, if we have one.
-	AVM1XMLNodePtr getNextSibling() const { return nextSibling; }
+	_NGC<AVM1XMLNode> getNextSibling() const { return nextSibling; }
 
 	// Set the node's next sibling.
-	void setNextSibling(AVM1XMLNodePtr node) { nextSibling = node; }
+	void setNextSibling(_NGC<AVM1XMLNode> node) { nextSibling = node; }
 
 	// Get the node's type.
 	const XMLNodeType& getType() const { return type; }
@@ -154,27 +152,27 @@ public:
 	//
 	// NOTE: This returns `-1` if the node can't accept children, or the
 	// child node isn't a child of this node.
-	size_t getChildPos(GcPtr<AVM1XMLNode> child) const;
+	size_t getChildPos(_GC<AVM1XMLNode> child) const;
 
 	// Checks if `child` is a direct decendant of this node.
-	bool hasChild(GcPtr<AVM1XMLNode> child) const;
+	bool hasChild(_GC<AVM1XMLNode> child) const;
 
 	// Get a given child, by index.
-	AVM1XMLNodePtr getChild(size_t i) const;
+	_NGC<AVM1XMLNode> getChild(size_t i) const;
 
 	// Get the node's children.
-	const std::vector<GcPtr<AVM1XMLNode>>& getChildren() const
+	const std::vector<_GC<AVM1XMLNode>>& getChildren() const
 	{
 		return children;
 	}
 
 	// Get the node's attributes.
-	GcPtr<AVM1Object> getAttributes() const { return attributes; }
+	_GC<AVM1Object> getAttributes() const { return attributes; }
 
 	// Create a copy of this node.
 	//
 	// NOTE: If `deep` is `true`, the entire node tree will be copied.
-	GcPtr<AVM1XMLNode> duplicate(AVM1Activation& act, bool deep = false) const;
+	_GC<AVM1XMLNode> duplicate(AVM1Activation& act, bool deep = false) const;
 
 	// Inserts `child` into this node's children list.
 	//
@@ -185,10 +183,10 @@ public:
 	//
 	// `pos` is the position of `child` in this node's children list.
 	// This is used to find, and link `child`'s siblings to each other.
-	void insertChild(GcPtr<AVM1XMLNode> child, size_t pos);
+	void insertChild(_GC<AVM1XMLNode> child, size_t pos);
 
 	// Append a child node to the end of the node's child list.
-	void appendChild(GcPtr<AVM1XMLNode> child)
+	void appendChild(_GC<AVM1XMLNode> child)
 	{
 		insertChild(child, children.size());
 	}

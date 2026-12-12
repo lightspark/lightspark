@@ -22,14 +22,16 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
+#include "scripting/avm1/object/array.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/XMLNode.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 #include "utils/optional.h"
 
 using namespace lightspark;
@@ -39,14 +41,14 @@ using namespace lightspark;
 AVM1XMLNode::AVM1XMLNode
 (
 	AVM1Activation& act,
-	GcPtr<AVM1Object> proto,
+	_GC<AVM1Object> proto,
 	const XMLNodeType& nodeType,
 	const tiny_string& nodeValue
 ) :
 AVM1Object(act, proto),
 type(nodeType),
 value(nodeValue),
-attrubutes(NEW_GC_PTR(act.getGcCtx(), AVM1Object(act, NullGc)))
+attributes(NEW_GC_PTR(act.getGcCtx(), AVM1Object(act, NullGc)))
 {
 }
 
@@ -58,18 +60,10 @@ AVM1XMLNode::AVM1XMLNode
 ) : AVM1XMLNode
 (
 	act,
-	act.getPrototypes().xmlNode->proto
+	act.getPrototypes().xmlNode->proto,
 	nodeType,
 	nodeValue
 )
-{
-}
-
-AVM1XML::AVM1XML(AVM1Activation& act) : AVM1XMLNode
-(
-	act,
-	act.getPrototypes().xml->proto
-), status(XMLStatus::NoError)
 {
 }
 
@@ -82,7 +76,8 @@ Optional<const tiny_string&> AVM1XMLNode::getName() const
 
 Optional<tiny_string> AVM1XMLNode::getLocalName() const
 {
-	return getName().transform([](const auto& name)
+	using T = Optional<tiny_string>;
+	return getName().transform([](const auto& name) -> T
 	{
 		auto pos = name.find(":");
 		if (pos == tiny_string::npos || pos + 1 >= name.numChars())
@@ -93,11 +88,12 @@ Optional<tiny_string> AVM1XMLNode::getLocalName() const
 
 Optional<tiny_string> AVM1XMLNode::getPrefix() const
 {
-	return getName().transform([](const auto& name)
+	using T = Optional<tiny_string>;
+	return getName().transform([](const auto& name) -> T
 	{
 		auto pos = name.find(":");
 		if (pos == tiny_string::npos || pos + 1 >= name.numChars())
-			return "";
+			return tiny_string();
 		return name.substr(0, pos);
 	});
 }
@@ -109,7 +105,7 @@ Optional<const tiny_string&> AVM1XMLNode::getValue() const
 	return {};
 }
 
-size_t AVM1XMLNode::getChildPos(GcPtr<AVM1XMLNode> child) const
+size_t AVM1XMLNode::getChildPos(_GC<AVM1XMLNode> child) const
 {
 	auto it = std::find(children.cbegin(), children.cend(), child);
 	return
@@ -120,7 +116,7 @@ size_t AVM1XMLNode::getChildPos(GcPtr<AVM1XMLNode> child) const
 	);
 }
 
-bool AVM1XMLNode::hasChild(GcPtr<AVM1XMLNode> child) const
+bool AVM1XMLNode::hasChild(_GC<AVM1XMLNode> child) const
 {
 	return
 	(
@@ -129,14 +125,14 @@ bool AVM1XMLNode::hasChild(GcPtr<AVM1XMLNode> child) const
 	);
 }
 
-NullableGcPtr<AVM1XMLNode> AVM1XMLNode::getChild(size_t i) const
+_NGC<AVM1XMLNode> AVM1XMLNode::getChild(size_t i) const
 {
 	if (i >= children.size())
 		return NullGc;
 	return children[i];
 }
 
-GcPtr<AVM1XMLNode> AVM1XMLNode::duplicate
+_GC<AVM1XMLNode> AVM1XMLNode::duplicate
 (
 	AVM1Activation& act,
 	bool deep
@@ -157,42 +153,43 @@ GcPtr<AVM1XMLNode> AVM1XMLNode::duplicate
 	return ret;
 }
 
-void AVM1XMLNode::orphanChild(GcPtr<AVM1XMLNode> child)
+void AVM1XMLNode::orphanChild(_GC<AVM1XMLNode> child)
 {
 	auto it = std::find(children.begin(), children.end(), child);
 	if (it != children.end())
 		children.erase(it);
 }
 
-void AVM1XMLNode::insertChild(GcPtr<AVM1XMLNode> child, size_t pos)
+void AVM1XMLNode::insertChild(_GC<AVM1XMLNode> child, size_t pos)
 {
 	// Check if `child` is an ancestor of this node.
-	for (auto node = this; node != nullptr; node = node->getParent())
+	for (auto node = _MNGC(this); !node.isNull(); node = node->getParent())
 	{
 		// Bail, if `node` is `child`.
 		if (node == child)
 			return;
 	}
 
-	if (!child->getParent().isNull() && this != child->getParent())
+	if (!child->getParent().isNull() && child->getParent() != this)
 		child->getParent()->orphanChild(child);
 
-	child->setParent(this);
+	auto th = _MGC(this);
+	child->setParent(th);
 	children.insert(children.cbegin() + pos, child);
 
-	AVM1XMLNodePtr prev;
-	AVM1XMLNodePtr next;
+	_NGC<AVM1XMLNode> prev;
+	_NGC<AVM1XMLNode> next;
 
 	if (pos > 0 && pos - 1 < children.size())
 	{
 		prev = children[pos - 1];
-		prev->nextSibling = this;
+		prev->nextSibling = th;
 	}
 
-	if (pos != -1 && pos + 1 < children.size())
+	if (pos != size_t(-1) && pos + 1 < children.size())
 	{
 		next = children[pos + 1];
-		next->prevSibling = this;
+		next->prevSibling = th;
 	}
 
 	prevSibling = prev;
@@ -227,7 +224,7 @@ Optional<AVM1Value> AVM1XMLNode::lookupNamespaceURI
 	const tiny_string& prefix
 ) const
 {
-	for (auto node = this; node != nullptr; node = node->getParent())
+	for (auto node = _MNGC(this); !node.isNull(); node = node->getParent())
 	{
 		// Iterate through `attributes` in definition order, meaning
 		// the first matching URI is returned.
@@ -302,18 +299,21 @@ void AVM1XMLNode::writeToString
 
 	if (children.empty())
 	{
-		str += (s << " />").str();
+		s << " />";
+		str += s.str();
 		return;
 	}
 
-	str += (s << '>').str();
+	s << '>';
+	str += s.str();
 	for (auto child : children)
 		child->writeToString(act, str);
 	s.str(str);
-	str = (s << "</" << value << ">").str();
+	s << "</" << value << ">";
+	str = s.str();
 }
 
-using AVM1XMLNode;
+#define o(func) AVM1XMLNode::func
 
 static constexpr auto protoDecls =
 {
@@ -339,10 +339,12 @@ static constexpr auto protoDecls =
 	AVM1_GETTER_TYPE_PROTO(AVM1XMLNode, namespaceURI, NamespaceURI)
 };
 
-GcPtr<AVM1SystemClass> AVM1XMLNode::createClass
+#undef o
+
+_GC<AVM1SystemClass> AVM1XMLNode::createClass
 (
 	AVM1DeclContext& ctx,
-	const GcPtr<AVM1Object>& superProto
+	const _GC<AVM1Object>& superProto
 )
 {
 	auto _class = ctx.makeClass(ctor, superProto);
@@ -356,10 +358,16 @@ AVM1_FUNCTION_BODY(AVM1XMLNode, ctor)
 	tiny_string nodeValue;
 	AVM1_ARG_UNPACK(nodeType, XMLNodeType::Text)(nodeValue);
 
-	INPLACE_NEW_GC_PTR(act.getGcCtx(), _this, AVM1XMLNode
+	auto th = _this->as<AVM1XMLNode>();
+	if (th == nullptr)
+		return _this;
+
+	th->type = nodeType;
+	th->value = nodeValue;
+	th->attributes = NEW_GC_PTR(act.getGcCtx(), AVM1Object
 	(
-		nodeType,
-		nodeValue
+		act,
+		NullGc
 	));
 
 	return _this;
@@ -381,24 +389,24 @@ AVM1_FUNCTION_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, removeNode)
 
 AVM1_FUNCTION_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, insertBefore)
 {
-	AVM1XMLNodePtr child;
-	AVM1XMLNodePtr insertPoint;
+	_NGC<AVM1XMLNode> child;
+	_NGC<AVM1XMLNode> insertPoint;
 	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(child)(insertPoint));
 
 	if (_this->hasChild(child))
 		return AVM1Value::undefinedVal;
 
 	auto pos = _this->getChildPos(insertPoint);
-	if (pos == -1)
+	if (pos == size_t(-1))
 		return AVM1Value::undefinedVal;
 
-	_this->insertChild(pos)
+	_this->insertChild(child, pos);
 	return AVM1Value::undefinedVal;
 }
 
 AVM1_FUNCTION_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, appendChild)
 {
-	AVM1XMLNodePtr child;
+	_NGC<AVM1XMLNode> child;
 	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(child));
 
 	if (_this->hasChild(child))
@@ -434,7 +442,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, getPrefixForNamespace)
 	tiny_string uri;
 	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(uri));
 
-	for (auto node = _this; !node.isNull(); node = node->getParent())
+	for (auto node = _MNGC(_this); !node.isNull(); node = node->getParent())
 	{
 		// Iterate through `attributes` in definition order, meaning
 		// the first matching URI is returned.
@@ -480,7 +488,7 @@ AVM1_GETTER_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, NextSibling)
 {
 	if (_this->getNextSibling().isNull())
 		return AVM1Value::nullVal;
-	return _this->getNextSibling();
+	return _MGC(_this->getNextSibling());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, NodeName)
@@ -495,13 +503,13 @@ AVM1_GETTER_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, NodeName)
 // NOTE: `node{Name,Value}`'s setters set the same value.
 AVM1_SETTER_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, NodeName)
 {
-	if (!value.is<UndefValue>())
+	if (!value.isUndefined())
 		_this->setValue(value.toString(act));
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, NodeType)
 {
-	return number_t(_this->getNodeType());
+	return number_t(_this->getType());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, NodeValue)
@@ -516,7 +524,7 @@ AVM1_GETTER_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, NodeValue)
 // NOTE: `node{Name,Value}`'s setters set the same value.
 AVM1_SETTER_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, NodeValue)
 {
-	if (!value.is<UndefValue>())
+	if (!value.isUndefined())
 		_this->setValue(value.toString(act));
 }
 
@@ -524,14 +532,14 @@ AVM1_GETTER_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, ParentNode)
 {
 	if (_this->getParent().isNull())
 		return AVM1Value::nullVal;
-	return _this->getParent();
+	return _MGC(_this->getParent());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, PreviousSibling)
 {
 	if (_this->getPrevSibling().isNull())
 		return AVM1Value::nullVal;
-	return _this->getPrevSibling();
+	return _MGC(_this->getPrevSibling());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, Prefix)
@@ -559,7 +567,10 @@ AVM1_GETTER_TYPE_BODY(AVM1XMLNode, AVM1XMLNode, NamespaceURI)
 		AVM1Value::nullVal,
 		[&](const auto& prefix)
 		{
-			return _this->lookupNamespaceURI(prefix).valueOr("");
+			return _this->lookupNamespaceURI
+			(
+				prefix
+			).valueOr(AVM1Value(""));
 		}
 	);
 }

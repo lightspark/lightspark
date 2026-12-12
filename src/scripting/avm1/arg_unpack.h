@@ -288,6 +288,7 @@ TRY_TO_VALUE_BODY(RequestMethod)
 	AVM1_ARG_CHECK_RET(unpacker, AVM1Value::undefinedVal)
 
 #define AVM1_ARG_UNPACK AVM1ArgUnpacker(act, args)
+#define AVM1_ARG_UNPACK_MULTIPLE AVM1_ARG_UNPACK.unpackArgs
 #define AVM1_ARG_UNPACK_NAMED(unpacker) \
 	AVM1ArgUnpacker unpacker(act, args)
 
@@ -583,6 +584,14 @@ public:
 	{
 		auto tmp = *this;
 		return tmp.withDefinedOnly().unpack<T>(func);
+	}
+
+	template<typename T = AVM1Value>
+	AVM1ArgUnpacker& unpackArgs(T& value) { return (*this)(value); }
+	template<typename T = AVM1Value, typename... Args>
+	AVM1ArgUnpacker& unpackArgs(T& value, Args&&... args)
+	{
+		return (*this)(value).unpackArgs(std::forward<Args>(args)...);
 	}
 
 	template<typename T = AVM1Value>

@@ -53,6 +53,7 @@
 #include "scripting/avm1/avm1display.h"
 #include "scripting/avm1/avm1text.h"
 #include "scripting/avm1/avm1transform.h"
+#include "scripting/avm1/avm1filter.h"
 #include "utils/array.h"
 #include <algorithm>
 #include <array>
@@ -953,28 +954,52 @@ void DisplayObject::setFilters(const FILTERLIST& filterlist)
 			switch(flt->FilterID)
 			{
 				case FILTER::FILTER_DROPSHADOW:
-					f=Class<DropShadowFilter>::getInstanceS(getInstanceWorker(),flt->DropShadowFilter);
+					if (this->needsActionScript3())
+						f=Class<DropShadowFilter>::getInstanceS(getInstanceWorker(),flt->DropShadowFilter);
+					else
+						f=Class<AVM1DropShadowFilter>::getInstanceS(getInstanceWorker(),flt->DropShadowFilter);
 					break;
 				case FILTER::FILTER_BLUR:
-					f=Class<BlurFilter>::getInstanceS(getInstanceWorker(),flt->BlurFilter);
+					if (this->needsActionScript3())
+						f=Class<BlurFilter>::getInstanceS(getInstanceWorker(),flt->BlurFilter);
+					else
+						f=Class<AVM1BlurFilter>::getInstanceS(getInstanceWorker(),flt->BlurFilter);
 					break;
 				case FILTER::FILTER_GLOW:
-					f=Class<GlowFilter>::getInstanceS(getInstanceWorker(),flt->GlowFilter);
+					if (this->needsActionScript3())
+						f=Class<GlowFilter>::getInstanceS(getInstanceWorker(),flt->GlowFilter);
+					else
+						f=Class<AVM1GlowFilter>::getInstanceS(getInstanceWorker(),flt->GlowFilter);
 					break;
 				case FILTER::FILTER_BEVEL:
-					f=Class<BevelFilter>::getInstanceS(getInstanceWorker(),flt->BevelFilter);
+					if (this->needsActionScript3())
+						f=Class<BevelFilter>::getInstanceS(getInstanceWorker(),flt->BevelFilter);
+					else
+						f=Class<AVM1BevelFilter>::getInstanceS(getInstanceWorker(),flt->BevelFilter);
 					break;
 				case FILTER::FILTER_GRADIENTGLOW:
-					f=Class<GradientGlowFilter>::getInstanceS(getInstanceWorker(),flt->GradientGlowFilter);
+					if (this->needsActionScript3())
+						f=Class<GradientGlowFilter>::getInstanceS(getInstanceWorker(),flt->GradientGlowFilter);
+					else
+						f=Class<AVM1GradientGlowFilter>::getInstanceS(getInstanceWorker(),flt->GradientGlowFilter);
 					break;
 				case FILTER::FILTER_CONVOLUTION:
-					f=Class<ConvolutionFilter>::getInstanceS(getInstanceWorker(),flt->ConvolutionFilter);
+					if (this->needsActionScript3())
+						f=Class<ConvolutionFilter>::getInstanceS(getInstanceWorker(),flt->ConvolutionFilter);
+					else
+						f=Class<AVM1ConvolutionFilter>::getInstanceS(getInstanceWorker(),flt->ConvolutionFilter);
 					break;
 				case FILTER::FILTER_COLORMATRIX:
-					f=Class<ColorMatrixFilter>::getInstanceS(getInstanceWorker(),flt->ColorMatrixFilter);
+					if (this->needsActionScript3())
+						f=Class<ColorMatrixFilter>::getInstanceS(getInstanceWorker(),flt->ColorMatrixFilter);
+					else
+						f=Class<AVM1ColorMatrixFilter>::getInstanceS(getInstanceWorker(),flt->ColorMatrixFilter);
 					break;
 				case FILTER::FILTER_GRADIENTBEVEL:
-					f=Class<GradientBevelFilter>::getInstanceS(getInstanceWorker(),flt->GradientBevelFilter);
+					if (this->needsActionScript3())
+						f=Class<GradientBevelFilter>::getInstanceS(getInstanceWorker(),flt->GradientBevelFilter);
+					else
+						f=Class<AVM1GradientBevelFilter>::getInstanceS(getInstanceWorker(),flt->GradientBevelFilter);
 					break;
 				default:
 					LOG(LOG_ERROR,"Unsupported Filter Id " << (int)flt->FilterID);

@@ -140,10 +140,12 @@ void ColorMatrixFilter::getRenderFilterArgs(uint32_t step,float* args) const
 	if (step == 0 && matrix)
 	{
 		args[0]=float(FILTERSTEP_COLORMATRIX);
-		assert_and_throw(matrix->size() >= 20);
-		for (int i=0; i < 20; i++)
+		for (uint32_t i=0; i < 20; i++)
 		{
-			args[i+1] = asAtomHandler::toNumber(matrix->at(i));
+			if (i < matrix->size())
+				args[i+1] = asAtomHandler::toNumber(matrix->at(i));
+			else
+				args[i+1] = 0;
 		}
 	}
 	else
@@ -152,7 +154,7 @@ void ColorMatrixFilter::getRenderFilterArgs(uint32_t step,float* args) const
 
 BitmapFilter* ColorMatrixFilter::cloneImpl() const
 {
-	ColorMatrixFilter *cloned = Class<ColorMatrixFilter>::getInstanceS(getInstanceWorker());
+	ColorMatrixFilter *cloned = Class<ColorMatrixFilter>::getInstanceSNoArgs(getInstanceWorker());
 	if (!matrix.isNull())
 		cloned->matrix = matrix;
 	return cloned;

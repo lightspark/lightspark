@@ -134,15 +134,15 @@ void ABCVm::registerClassesAVM1()
 		flashpackage->setVariableByQName("filters",nsNameAndKind(m_sys,"",PACKAGE_NAMESPACE),flashfilterspackage,CONSTANT_TRAIT);
 
 		flashfilterspackage->setVariableByQName("BitmapFilter","flash.filters",Class<AVM1BitmapFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
-		flashfilterspackage->setVariableByQName("DropShadowFilter","flash.filters",Class<DropShadowFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
-		flashfilterspackage->setVariableByQName("GlowFilter","flash.filters",Class<GlowFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
-		flashfilterspackage->setVariableByQName("GradientGlowFilter","flash.filters",Class<GradientGlowFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
-		flashfilterspackage->setVariableByQName("BevelFilter","flash.filters",Class<BevelFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
-		flashfilterspackage->setVariableByQName("ColorMatrixFilter","flash.filters",Class<ColorMatrixFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
-		flashfilterspackage->setVariableByQName("BlurFilter","flash.filters",Class<BlurFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
-		flashfilterspackage->setVariableByQName("ConvolutionFilter","flash.filters",Class<ConvolutionFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
-		flashfilterspackage->setVariableByQName("DisplacementMapFilter","flash.filters",Class<DisplacementMapFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
-		flashfilterspackage->setVariableByQName("GradientBevelFilter","flash.filters",Class<GradientBevelFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
+		flashfilterspackage->setVariableByQName("DropShadowFilter","flash.filters",Class<AVM1DropShadowFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
+		flashfilterspackage->setVariableByQName("GlowFilter","flash.filters",Class<AVM1GlowFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
+		flashfilterspackage->setVariableByQName("GradientGlowFilter","flash.filters",Class<AVM1GradientGlowFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
+		flashfilterspackage->setVariableByQName("BevelFilter","flash.filters",Class<AVM1BevelFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
+		flashfilterspackage->setVariableByQName("ColorMatrixFilter","flash.filters",Class<AVM1ColorMatrixFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
+		flashfilterspackage->setVariableByQName("BlurFilter","flash.filters",Class<AVM1BlurFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
+		flashfilterspackage->setVariableByQName("ConvolutionFilter","flash.filters",Class<AVM1ConvolutionFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
+		flashfilterspackage->setVariableByQName("DisplacementMapFilter","flash.filters",Class<AVM1DisplacementMapFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
+		flashfilterspackage->setVariableByQName("GradientBevelFilter","flash.filters",Class<AVM1GradientBevelFilter>::getRef(m_sys).getPtr(),CONSTANT_TRAIT);
 
 		ASObject* flashgeompackage = new_asobject(m_sys->worker);
 		flashpackage->setVariableByQName("geom",nsNameAndKind(m_sys,"",PACKAGE_NAMESPACE),flashgeompackage,CONSTANT_TRAIT);

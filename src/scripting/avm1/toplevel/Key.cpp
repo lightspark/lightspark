@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -22,6 +22,7 @@
 #include "backends/input.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/toplevel/AsBroadcaster.h"
@@ -35,7 +36,7 @@ using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::key` crate.
 
-using AVM1Key;
+#define o(func) AVM1Key::func
 
 constexpr auto objFlags =
 (
@@ -72,6 +73,8 @@ static constexpr auto objDecls =
 	AVM1_FUNCTION_PROTO(getAscii, objFlags)
 };
 
+#undef o
+
 AVM1Key::AVM1Key
 (
 	AVM1DeclContext& ctx,
@@ -79,8 +82,9 @@ AVM1Key::AVM1Key
 	const GcPtr<AVM1Object>& arrayProto
 ) : AVM1Object(ctx.getGcCtx(), ctx.getObjectProto())
 {
-	bcastFuncs->init(ctx.getGcCtx(), this, arrayProto);
-	ctx.definePropsOn(this, objDecls);
+	auto _this = _MGC(this);
+	bcastFuncs->init(ctx.getGcCtx(), _this, arrayProto);
+	ctx.definePropsOn(_this, objDecls);
 }
 
 AVM1_FUNCTION_BODY(AVM1Key, isDown)

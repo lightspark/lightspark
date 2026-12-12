@@ -21,14 +21,15 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/XML.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 #include "utils/optional.h"
 
 using namespace lightspark;
@@ -64,7 +65,7 @@ void AVM1XML::load
 
 constexpr auto protoFlags = AVM1PropFlags::ReadOnly;
 
-using AVM1XML;
+#define o(func) AVM1XML::func
 
 static constexpr auto protoDecls =
 {
@@ -83,6 +84,8 @@ static constexpr auto protoDecls =
 	AVM1_GETTER_TYPE_PROTO(AVM1XML, xmlDecl, XMLDecl)
 };
 
+#undef o
+
 GcPtr<AVM1SystemClass> AVM1XML::createClass
 (
 	AVM1DeclContext& ctx,
@@ -96,25 +99,11 @@ GcPtr<AVM1SystemClass> AVM1XML::createClass
 
 AVM1_FUNCTION_BODY(AVM1XML, ctor)
 {
-	auto xml = NEW_GC_PTR(act.getGcCtx(), AVM1XML(act));
-	_this.constCast() = xml;
+	auto xml = _this->as<AVM1XML>();
+	if (xml == nullptr)
+		return _this;
 
-	tiny_string text;
-	AVM1_ARG_CHECK_RET(AVM1_ARG_UNPACK(text), _this);
-
-	try
-	{
-		xml->parse(act, text, _this->getProp
-		(
-			act,
-			"ignoreWhite"
-		).toBool(act.getSwfVersion()));
-	}
-	catch (std::exception& e)
-	{
-		LOG(LOG_ERROR, "Error occured while parsing XML: " << e.what());
-	}
-
+	(void)parseXML(act, _MGC(xml), args);
 	return _this;
 }
 
@@ -134,7 +123,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1XML, AVM1XML, createElement)
 AVM1_FUNCTION_TYPE_BODY(AVM1XML, AVM1XML, createTextNode)
 {
 	tiny_string text;
-	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(name));
+	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(text));
 
 	return NEW_GC_PTR(act.getGcCtx(), AVM1XMLNode
 	(
@@ -267,7 +256,7 @@ AVM1_GETTER_TYPE_BODY(AVM1XML, AVM1XML, DocTypeDecl)
 
 AVM1_GETTER_TYPE_BODY(AVM1XML, AVM1XML, Status)
 {
-	return _this->getStatus();
+	return number_t(_this->getStatus());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1XML, AVM1XML, XMLDecl)

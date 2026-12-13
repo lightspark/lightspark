@@ -2513,7 +2513,7 @@ DefineButtonTag::DefineButtonTag(RECORDHEADER h, std::istream& in, int version, 
 		BUTTONCONDACTION a;
 		a.CondOverDownToOverUp=true; // clicked indicator
 		a.startactionpos=0;
-		a.actions.resize(len+ (datatag ? datatag->numbytes+datatagskipbytes : 0)+1,0);
+		a.actions.resize(uint64_t(len)+ (datatag ? uint64_t(datatag->numbytes)+datatagskipbytes : 0)+1,0);
 		if (datatag)
 		{
 			a.startactionpos=datatag->numbytes+datatagskipbytes;
@@ -2534,7 +2534,7 @@ DefineButtonTag::DefineButtonTag(RECORDHEADER h, std::istream& in, int version, 
 			len -= (((int)in.tellg())-pos);
 			pos = in.tellg();
 			int codesize = (r.CondActionSize ? r.CondActionSize-4 : len);
-			r.actions.resize(codesize+ (datatag ? datatag->numbytes+datatagskipbytes+4 : 0)+1,0);
+			r.actions.resize(uint64_t(codesize)+ (datatag ? uint64_t(datatag->numbytes)+datatagskipbytes+4 : 0)+1,0);
 			r.startactionpos=0;
 			if (datatag)
 			{
@@ -2739,6 +2739,8 @@ DefineSoundTag::DefineSoundTag(RECORDHEADER h, std::istream& in, RootMovieClip* 
 	SoundType=UB(1,bs);
 	uint8_t sndinfo = SoundFormat<<4|SoundRate<<2|SoundSize<<1|SoundType;
 	in >> SoundSampleCount;
+	if (h.getLength() < 7)
+		throw ParseException("Malformed SWF file, DefineSound: tag too short");
 	unsigned int soundDataLength = h.getLength()-7;
 
 	switch (SoundFormat)
@@ -3163,6 +3165,8 @@ DefineBitsTag::DefineBitsTag(RECORDHEADER h, std::istream& in,RootMovieClip* roo
 
 	in >> CharacterId;
 	//Read image data
+	if (Header.getLength() < 2)
+		throw ParseException("Malformed SWF file, DefineBitsJPEG: tag too short");
 	int dataSize=Header.getLength()-2;
 	uint8_t *inData=new(nothrow) uint8_t[dataSize];
 	in.read((char*)inData,dataSize);
@@ -3175,6 +3179,8 @@ DefineBitsJPEG2Tag::DefineBitsJPEG2Tag(RECORDHEADER h, std::istream& in, RootMov
 	LOG(LOG_TRACE,"DefineBitsJPEG2Tag Tag");
 	in >> CharacterId;
 	//Read image data
+	if (Header.getLength() < 2)
+		throw ParseException("Malformed SWF file, DefineBitsJPEG2: tag too short");
 	int dataSize=Header.getLength()-2;
 	uint8_t* inData=new(nothrow) uint8_t[dataSize];
 	in.read((char*)inData,dataSize);
@@ -3362,7 +3368,11 @@ AVM1ActionTag::AVM1ActionTag(RECORDHEADER h, istream &s, RootMovieClip *root, Ad
 		return;
 	}
 	startactionpos=0;
-	actions.resize(Header.getLength()+ (datatag ? datatag->numbytes+Header.getHeaderSize() : 0)+1,0);
+	uint64_t newsize = uint64_t(Header.getLength()) + (datatag ? datatag->numbytes+Header.getHeaderSize() : 0)+1;
+	if (newsize >= UINT32_MAX)
+		throw ParseException("Malformed SWF file, DoAction: tag too short datatag");
+
+	actions.resize(newsize,0);
 	if (datatag)
 	{
 		startactionpos=datatag->numbytes+Header.getHeaderSize();
@@ -3406,8 +3416,14 @@ AVM1InitActionTag::AVM1InitActionTag(RECORDHEADER h, istream &s, RootMovieClip *
 		skip(s);
 		return;
 	}
+	if (Header.getLength() < 2)
+		throw ParseException("Malformed SWF file, DoInitAction: tag too short for SpriteId");
 	startactionpos=0;
-	actions.resize(Header.getLength()+ (datatag ? datatag->numbytes+Header.getHeaderSize()+2 : 0)+1,0);
+	uint64_t newsize = uint64_t(Header.getLength()) + (datatag ? datatag->numbytes+Header.getHeaderSize()+2 : 0)+1;
+	if (newsize >= UINT32_MAX)
+		throw ParseException("Malformed SWF file, DoInitAction: tag too short datatag");
+
+	actions.resize(newsize,0);
 	if (datatag)
 	{
 		startactionpos=datatag->numbytes+Header.getHeaderSize()+2;// 2 bytes for SpriteID
@@ -3452,10 +3468,12 @@ VideoFrameTag::VideoFrameTag(RECORDHEADER h, istream &in, RootMovieClip* root) :
 {
 	in >> StreamID >> FrameNum;
 	framedata=nullptr;
+	if (h.getLength() < 4)
+		throw ParseException("Malformed SWF file, VideoFrameTag: tag too short");
 	numbytes = h.getLength()-4;
 	if (numbytes)
 	{
-		framedata = new uint8_t[numbytes+AV_INPUT_BUFFER_PADDING_SIZE];
+		framedata = new uint8_t[uint64_t(numbytes)+AV_INPUT_BUFFER_PADDING_SIZE];
 		memset(framedata+numbytes,0,AV_INPUT_BUFFER_PADDING_SIZE);
 		in.read((char*)framedata,numbytes);
 

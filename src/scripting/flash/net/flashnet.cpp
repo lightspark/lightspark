@@ -1136,9 +1136,10 @@ void NetConnection::execute()
 	}
 	std::streambuf *sbuf = cache->createReader();
 	istream s(sbuf);
-	_R<ByteArray> message=_MR(Class<ByteArray>::getInstanceS(getInstanceWorker()));
+	_R<ByteArray> message=_MR(Class<ByteArray>::getInstanceSNoArgs(getInstanceWorker()));
 	uint8_t* buf=message->getBuffer(downloader->getLength(), true);
-	s.read((char*)buf,downloader->getLength());
+	if (buf)
+		s.read((char*)buf,downloader->getLength());
 	//Download is done, destroy it
 	delete sbuf;
 	{

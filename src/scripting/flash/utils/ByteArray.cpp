@@ -163,7 +163,7 @@ void ByteArray::sinit(Class_base* c)
 	IDataOutput::linkTraits(c);
 }
 
-uint8_t* ByteArray::getBufferIntern(unsigned int size, bool enableResize)
+uint8_t* ByteArray::getBufferIntern(uint64_t size, bool enableResize)
 {
 	if (size > BA_MAX_SIZE) 
 	{
@@ -305,11 +305,12 @@ ASFUNCTIONBODY_ATOM(ByteArray,_setLength)
 	th->setLength(newLen);
 	th->unlock();
 }
-void ByteArray::setLength(uint32_t newLen)
+bool ByteArray::setLength(uint64_t newLen)
 {
 	if (newLen > 0)
 	{
-		getBuffer(newLen,true);
+		if (!getBuffer(newLen,true))
+			return false;
 	}
 	else
 	{
@@ -326,6 +327,7 @@ void ByteArray::setLength(uint32_t newLen)
 	len = newLen;
 	if (position > len)
 		position = (len > 0 ? len : 0);
+	return true;
 }
 ASFUNCTIONBODY_ATOM(ByteArray,_getLength)
 {
@@ -372,7 +374,7 @@ ASFUNCTIONBODY_ATOM(ByteArray,readBytes)
 	}
 
 	//Error checks
-	if(th->position+length > th->len)
+	if((uint64_t)th->position+length > th->len)
 	{
 		th->unlock();
 		createError<EOFError>(wrk,kEOFError);
@@ -385,7 +387,12 @@ ASFUNCTIONBODY_ATOM(ByteArray,readBytes)
 		return;
 	}
 	
-	uint8_t* buf=out->getBuffer(length+offset,true);
+	uint8_t* buf=out->getBuffer((uint64_t)length+offset,true);
+	if(!buf)
+	{
+		th->unlock();
+		return;
+	}
 	memcpy(buf+offset,th->bytes+th->position,length);
 	th->position+=length;
 	th->unlock();
@@ -396,10 +403,10 @@ bool ByteArray::readUTF(tiny_string& ret)
 	uint16_t stringLen;
 	if(!readShort(stringLen))
 		return false;
-	if(len < (position+stringLen))
+	if(len < ((uint64_t)position+stringLen))
 		return false;
 	// check for BOM
-	if (len > position+3)
+	if (len > (uint64_t)position+3)
 	{
 		if (bytes[position] == 0xef &&
 			bytes[position+1] == 0xbb &&
@@ -440,7 +447,7 @@ ASFUNCTIONBODY_ATOM(ByteArray,readUTFBytes)
 
 	ARG_CHECK(ARG_UNPACK (length));
 	th->lock();
-	if(th->position+length > th->len)
+	if((uint64_t)th->position+length > th->len)
 	{
 		th->unlock();
 		createError<EOFError>(wrk,kEOFError);
@@ -453,8 +460,10 @@ ASFUNCTIONBODY_ATOM(ByteArray,readUTFBytes)
 
 bool ByteArray::readUTFBytes(uint32_t length,tiny_string& ret)
 {
+	if ((uint64_t)position+length > this->len)
+		return false;
 	// check for BOM
-	if (this->len > position+3)
+	if (this->len > (uint64_t)position+3)
 	{
 		if (bytes[position] == 0xef &&
 			bytes[position+1] == 0xbb &&
@@ -476,7 +485,7 @@ bool ByteArray::readUTFBytes(uint32_t length,tiny_string& ret)
 }
 bool ByteArray::readBytes(uint32_t offset, uint32_t length,uint8_t* ret)
 {
-	assert_and_throw(offset+length <= this->len);
+	assert_and_throw((uint64_t)offset+length <= this->len);
 	uint8_t *bufStart=bytes+offset;
 	memcpy(ret,bufStart,(size_t)length);
 	return true;
@@ -517,7 +526,8 @@ ASObject* ByteArray::readSharedObject()
 
 void ByteArray::writeUTF(const tiny_string& str)
 {
-	getBuffer(position+str.numBytes()+2,true);
+	if(!getBuffer((uint64_t)position+str.numBytes()+2,true))
+		return;
 	if(str.numBytes() > 65535)
 	{
 		createError<RangeError>(getInstanceWorker(),kParamRangeError);
@@ -548,7 +558,11 @@ ASFUNCTIONBODY_ATOM(ByteArray,writeUTFBytes)
 	assert_and_throw(asAtomHandler::isString(args[0]));
 	tiny_string str=asAtomHandler::toString(args[0],wrk);
 	th->lock();
-	th->getBuffer(th->position+str.numBytes(),true);
+	if(!th->getBuffer((uint64_t)th->position+str.numBytes(),true))
+	{
+		th->unlock();
+		return;
+	}
 	memcpy(th->bytes+th->position,str.raw_buf(),str.numBytes());
 	th->position+=str.numBytes();
 	th->unlock();
@@ -568,7 +582,11 @@ ASFUNCTIONBODY_ATOM(ByteArray,writeMultiByte)
 		if (v)
 		{
 			uint32_t bytes_written = strlen(v);
-			th->getBuffer(th->position+bytes_written,true);
+			if(!th->getBuffer((uint64_t)th->position+bytes_written,true))
+			{
+				th->unlock();
+				return;
+			}
 			memcpy(th->bytes+th->position,v,bytes_written);
 			th->position+=bytes_written;
 			SDL_free(v);
@@ -578,7 +596,11 @@ ASFUNCTIONBODY_ATOM(ByteArray,writeMultiByte)
 	}
 	else
 	{
-		th->getBuffer(th->position+value.numBytes(),true);
+		if(!th->getBuffer((uint64_t)th->position+value.numBytes(),true))
+		{
+			th->unlock();
+			return;
+		}
 		memcpy(th->bytes+th->position,value.raw_buf(),value.numBytes());
 		th->position+=value.numBytes();
 	}
@@ -654,7 +676,8 @@ ASFUNCTIONBODY_ATOM(ByteArray,writeObject)
 void ByteArray::writeShort(uint16_t val)
 {
 	int16_t value2 = endianIn(val);
-	getBuffer(position+2,true);
+	if(!getBuffer((uint64_t)position+2,true))
+		return;
 	memcpy(bytes+position,&value2,2);
 	position+=2;
 }
@@ -685,7 +708,7 @@ ASFUNCTIONBODY_ATOM(ByteArray,writeBytes)
 		length=asAtomHandler::toUInt(args[2]);
 
 	// We need to clamp offset to the beginning of the bytes array
-	if(offset > out->getLength()-1)
+	if(offset >= out->getLength())
 		offset = 0;
 	// We need to clamp length to the end of the bytes array
 	if(length > out->getLength()-offset)
@@ -694,9 +717,15 @@ ASFUNCTIONBODY_ATOM(ByteArray,writeBytes)
 	//If the length is 0 the whole buffer must be copied
 	if(length == 0)
 		length=(out->getLength()-offset);
-	uint8_t* buf=out->getBuffer(offset+length,false);
+	uint8_t* buf=out->getBuffer((uint64_t)offset+length,false);
+	if(!buf)
+		return;
 	th->lock();
-	th->getBuffer(th->position+length,true);
+	if(!th->getBuffer((uint64_t)th->position+length,true))
+	{
+		th->unlock();
+		return;
+	}
 	memcpy(th->bytes+th->position,buf+offset,length);
 	th->position+=length;
 	th->unlock();
@@ -738,7 +767,11 @@ ASFUNCTIONBODY_ATOM(ByteArray,writeDouble)
 	uint64_t value2=th->endianIn(*intptr);
 
 	th->lock();
-	th->getBuffer(th->position+8,true);
+	if(!th->getBuffer((uint64_t)th->position+8,true))
+	{
+		th->unlock();
+		return;
+	}
 	memcpy(th->bytes+th->position,&value2,8);
 	th->position+=8;
 	th->unlock();
@@ -754,7 +787,11 @@ ASFUNCTIONBODY_ATOM(ByteArray,writeFloat)
 	uint32_t value2=th->endianIn(*intptr);
 
 	th->lock();
-	th->getBuffer(th->position+4,true);
+	if(!th->getBuffer((uint64_t)th->position+4,true))
+	{
+		th->unlock();
+		return;
+	}
 	memcpy(th->bytes+th->position,&value2,4);
 	th->position+=4;
 	th->unlock();
@@ -768,7 +805,11 @@ ASFUNCTIONBODY_ATOM(ByteArray,writeInt)
 	uint32_t value=th->endianIn(static_cast<uint32_t>(asAtomHandler::toInt(args[0])));
 
 	th->lock();
-	th->getBuffer(th->position+4,true);
+	if(!th->getBuffer((uint64_t)th->position+4,true))
+	{
+		th->unlock();
+		return;
+	}
 	memcpy(th->bytes+th->position,&value,4);
 	th->position+=4;
 	th->unlock();
@@ -776,7 +817,8 @@ ASFUNCTIONBODY_ATOM(ByteArray,writeInt)
 
 void ByteArray::writeUnsignedInt(uint32_t val)
 {
-	getBuffer(position+4,true);
+	if(!getBuffer((uint64_t)position+4,true))
+		return;
 	memcpy(bytes+position,&val,4);
 	position+=4;
 }
@@ -794,7 +836,7 @@ ASFUNCTIONBODY_ATOM(ByteArray,writeUnsignedInt)
 
 bool ByteArray::peekByte(uint8_t& b)
 {
-	if (len <= position+1)
+	if (len <= (uint64_t)position+1)
 		return false;
 
 	b=bytes[position+1];
@@ -893,7 +935,7 @@ ASFUNCTIONBODY_ATOM(ByteArray,readInt)
 	assert_and_throw(argslen==0);
 
 	th->lock();
-	if(th->len < th->position+4)
+	if(th->len < (uint64_t)th->position+4)
 	{
 		th->unlock();
 		createError<EOFError>(wrk,kEOFError);
@@ -909,7 +951,7 @@ ASFUNCTIONBODY_ATOM(ByteArray,readInt)
 
 bool ByteArray::readShort(uint16_t& ret)
 {
-	if (len < position+2)
+	if (len < (uint64_t)position+2)
 		return false;
 
 	uint16_t tmp;
@@ -954,7 +996,7 @@ ASFUNCTIONBODY_ATOM(ByteArray,readUnsignedByte)
 
 bool ByteArray::readUnsignedInt(uint32_t& ret)
 {
-	if(len < position+4)
+	if(len < (uint64_t)position+4)
 		return false;
 
 	uint32_t tmp;
@@ -1007,7 +1049,7 @@ ASFUNCTIONBODY_ATOM(ByteArray,readMultiByte)
 	ARG_CHECK(ARG_UNPACK(strlen)(charset));
 
 	th->lock();
-	if(th->len < th->position+strlen)
+	if(th->len < (uint64_t)th->position+strlen)
 	{
 		th->unlock();
 		createError<EOFError>(wrk,kEOFError);
@@ -1284,7 +1326,7 @@ multiname *ByteArray::setVariableByMultiname(multiname& name, asAtom& o, CONST_A
 	unsigned int index=0;
 	if(!Array::isValidMultiname(getInstanceWorker(),name,index))
 		return ASObject::setVariableByMultiname(name,o,allowConst,alreadyset,wrk);
-	if (index > BA_MAX_SIZE) 
+	if (index >= BA_MAX_SIZE)
 	{
 		createError<ASError>(wrk,kOutOfMemoryError);
 		return nullptr;
@@ -1294,7 +1336,12 @@ multiname *ByteArray::setVariableByMultiname(multiname& name, asAtom& o, CONST_A
 	if(index>=len)
 	{
 		uint32_t prevLen = len;
-		getBuffer(index+1, true);
+		if(!getBuffer((uint64_t)index+1, true))
+		{
+			unlock();
+			ASATOM_DECREF(o);
+			return nullptr;
+		}
 		// Fill the gap between the end of the current data and the index with zeros
 		memset(bytes+prevLen, 0, index-prevLen);
 	}
@@ -1317,7 +1364,12 @@ void ByteArray::setVariableByInteger(int index, asAtom &o, CONST_ALLOWED_FLAG al
 	if(uint32_t(index)>=len)
 	{
 		uint32_t prevLen = len;
-		getBuffer(index+1, true);
+		if(!getBuffer((uint64_t)index+1, true))
+		{
+			unlock();
+			ASATOM_DECREF(o);
+			return;
+		}
 		// Fill the gap between the end of the current data and the index with zeros
 		memset(bytes+prevLen, 0, index-prevLen);
 	}
@@ -1413,7 +1465,8 @@ void ByteArray::writeStringVR(map<tiny_string, uint32_t>& stringMap, const tiny_
 		//store the number of bytes of the string
 		writeU29((len<<1) | 1);
 
-		getBuffer(position+len,true);
+		if(!getBuffer((uint64_t)position+len,true))
+			return;
 		memcpy(bytes+position,s.raw_buf(),len);
 		position+=len;
 	}
@@ -1428,7 +1481,8 @@ void ByteArray::writeStringAMF0(const tiny_string& s)
 	}
 	else
 	{
-		getBuffer(position+len+4,true);
+		if(!getBuffer((uint64_t)position+len+4,true))
+			return;
 		uint32_t numBytes=endianIn((uint32_t)len);
 		memcpy(bytes+position,&numBytes,4);
 		memcpy(bytes+position+4,s.raw_buf(),len);
@@ -1462,7 +1516,8 @@ void ByteArray::writeXMLString(std::map<const ASObject*, uint32_t>& objMap,
 		//store the number of bytes of the string
 		writeU29((xmlstr.numBytes()<<1) | 1);
 
-		getBuffer(position+xmlstr.numBytes(),true);
+		if(!getBuffer((uint64_t)position+xmlstr.numBytes(),true))
+			return;
 		memcpy(bytes+position,xmlstr.raw_buf(),xmlstr.numBytes());
 		position+=xmlstr.numBytes();
 	}
@@ -1471,7 +1526,11 @@ void ByteArray::append(streambuf *data, int length)
 {
 	lock();
 	int oldlen = len;
-	getBuffer(len+length,true);
+	if(length < 0 || !getBuffer((uint64_t)len+length,true))
+	{
+		unlock();
+		return;
+	}
 	istream s(data);
 	s.read((char*)bytes+oldlen,length);
 	unlock();
@@ -1480,7 +1539,11 @@ void ByteArray::append(uint8_t* data, int length)
 {
 	lock();
 	int oldlen = len;
-	getBuffer(len+length,true);
+	if(length < 0 || !getBuffer((uint64_t)len+length,true))
+	{
+		unlock();
+		return;
+	}
 	memcpy(bytes+oldlen,data,length);
 	unlock();
 }
@@ -1633,7 +1696,11 @@ void ByteArray::compress_lzma()
 			{
 				uint32_t oldlen = getLength();
 				strm.avail_out=outputlen;
-				setLength(getLength()+outputlen);
+				if(!setLength((uint64_t)getLength()+outputlen))
+				{
+					abort=true;
+					break;
+				}
 				strm.next_out=getBufferNoCheck()+oldlen;
 			}
 		}
@@ -1686,7 +1753,11 @@ void ByteArray::uncompress_lzma()
 			{
 				uint32_t oldlen = getLength();
 				strm.avail_out=outputlen;
-				setLength(getLength()+outputlen);
+				if(!setLength((uint64_t)getLength()+outputlen))
+				{
+					abort=true;
+					break;
+				}
 				strm.next_out=getBufferNoCheck()+oldlen;
 			}
 			if(strm.avail_in==0)
@@ -1788,10 +1859,16 @@ ASFUNCTIONBODY_ATOM(ByteArray,push)
 {
 	ByteArray* th=static_cast<ByteArray*>(asAtomHandler::getObject(obj));
 	th->lock();
+	uint32_t oldlen = th->len;
+	if(!th->getBuffer((uint64_t)oldlen+argslen,true))
+	{
+		th->unlock();
+		return;
+	}
 	th->getBuffer(th->len+argslen,true);
 	for (unsigned int i = 0; i < argslen; i++)
 	{
-		th->bytes[th->len+i] = (uint8_t)asAtomHandler::toInt(args[i]);
+		th->bytes[oldlen+i] = (uint8_t)asAtomHandler::toInt(args[i]);
 	}
 	uint32_t res = th->getLength();
 	th->unlock();
@@ -1804,9 +1881,15 @@ ASFUNCTIONBODY_ATOM(ByteArray,shift)
 	ByteArray* th=asAtomHandler::as<ByteArray>(obj);
 	uint8_t res = 0;
 	th->lock();
+	uint32_t oldlen = th->len;
+	if(!th->getBuffer((uint64_t)oldlen+argslen,true))
+	{
+		th->unlock();
+		return;
+	}
+	memmove((th->bytes+argslen),(th->bytes),oldlen);
 	if (th->readByte(res))
 	{
-		memmove(th->bytes,(th->bytes+1),th->getLength()-1);
 		th->len--;
 	}
 	th->unlock();

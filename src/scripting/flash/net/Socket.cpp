@@ -786,7 +786,7 @@ ASFUNCTIONBODY_ATOM(ASSocket,writeBytes)
 			createError<RangeError>(wrk,kParamRangeError);
 			return;
 		}
-		if (offset+length > data->getLength())
+		if ((uint64_t)offset+length > data->getLength())
 		{
 			createError<RangeError>(wrk,kParamRangeError);
 			return;
@@ -816,6 +816,12 @@ ASFUNCTIONBODY_ATOM(ASSocket,readUTFBytes)
 	if (th->job)
 	{
 		th->job->datareceive->lock();
+		if(!th->job->datareceive->readUTFBytes(length,data))
+		{
+			th->job->datareceive->unlock();
+			createError<EOFError>(wrk,kEOFError);
+			return;
+		}
 		th->job->datareceive->readUTFBytes(length,data);
 		th->job->datareceive->removeFrontBytes(length);
 		th->job->datareceive->unlock();

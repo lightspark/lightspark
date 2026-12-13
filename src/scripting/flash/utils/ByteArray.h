@@ -48,7 +48,7 @@ protected:
 	void compress_lzma();
 	void uncompress_lzma();
 	Mutex mutex;
-	uint8_t* getBufferIntern(unsigned int size, bool enableResize);
+	uint8_t* getBufferIntern(uint64_t size, bool enableResize);
 public:
 	FORCE_INLINE void lock()
 	{
@@ -83,7 +83,7 @@ public:
 	bool readBytes(uint32_t offset, uint32_t length, uint8_t* ret);
 	inline bool readFloat(float& ret, uint32_t pos)
 	{
-		if(len < pos+4)
+		if(len < (uint64_t)pos+4)
 			return false;
 		union
 		{
@@ -97,7 +97,7 @@ public:
 	}
 	inline bool readDouble(number_t& ret, uint32_t pos)
 	{
-		if(len < pos+8)
+		if(len < (uint64_t)pos+8)
 			return false;
 	
 		union
@@ -116,12 +116,14 @@ public:
 	ASObject* readSharedObject();
 	FORCE_INLINE void writeByte(uint8_t b)
 	{
-		getBuffer(position+1,true);
+		if(!getBuffer((uint64_t)position+1,true))
+			return;
 		bytes[position++] = b;
 	}
 	FORCE_INLINE void writeBytes(uint8_t* data, int length)
 	{
-		getBuffer(position+length,true);
+		if(length < 0 || !getBuffer((uint64_t)position+length,true))
+			return;
 		memcpy(bytes+position,data,length);
 		position+=length;
 	}
@@ -137,7 +139,7 @@ public:
 	void writeU29(uint32_t val);
 	void serializeDouble(number_t val);
 
-	void setLength(uint32_t newLen);
+	bool setLength(uint64_t newLen);
 	FORCE_INLINE uint32_t getPosition() const
 	{
 		return position;
@@ -226,7 +228,7 @@ public:
 	*/
 	void acquireBuffer(uint8_t* buf, int bufLen);
 	inline uint8_t* getBufferNoCheck() const { return bytes; }
-	inline uint8_t* getBuffer(unsigned int size, bool enableResize)
+	inline uint8_t* getBuffer(uint64_t size, bool enableResize)
 	{
 		if (size <= real_len && size > 0)
 		{

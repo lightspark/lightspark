@@ -1638,15 +1638,20 @@ std::istream& lightspark::operator>>(std::istream& s, CLIPACTIONRECORD& v)
 	if(v.EventFlags.isNull())
 		return s;
 	s >> v.ActionRecordSize;
-	uint32_t len = v.ActionRecordSize;
+	uint64_t len = v.ActionRecordSize;
 	if (v.EventFlags.ClipEventKeyPress)
 	{
+		if (len == 0)
+			throw ParseException("Malformed SWF file, CLIPACTIONRECORD: ActionRecordSize too small for KeyCode");
 		s >> v.KeyCode;
 		len -= 1;
 	}
 	if (v.datatag)
 	{
-		v.startactionpos=v.datatag->numbytes+v.dataskipbytes+(uint32_t(s.tellg())-startpos);
+		uint64_t actionpos=uint64_t(v.datatag->numbytes)+v.dataskipbytes+(uint32_t(s.tellg())-startpos);
+		if (actionpos > INT32_MAX)
+			throw ParseException("Malformed SWF file, CLIPACTIONRECORD: additional data too large");
+		v.startactionpos=actionpos;
 		v.actions.resize(len+v.startactionpos);
 		memcpy(v.actions.data(),v.datatag->bytes,v.datatag->numbytes);
 	}

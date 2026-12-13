@@ -2178,6 +2178,8 @@ void ParseThread::getSWFByteArray(ByteArray* ba)
 				f2.rdbuf(tmpfilter);
 			}
 			uint8_t* buf = ba->getBuffer(len,true);
+			if (!buf)
+				break;
 			f2.read((char*)buf,len);
 			ba->setPosition(0);
 			if (tmpfilter)
@@ -2185,8 +2187,12 @@ void ParseThread::getSWFByteArray(ByteArray* ba)
 			break;
 		}
 		default:
-			f2.read((char*)ba->getBuffer(len,true),len);
+		{
+			uint8_t* buf = ba->getBuffer(len,true);
+			if (buf)
+				f2.read((char*)buf,len);
 			break;
+		}
 	}
 }
 

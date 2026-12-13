@@ -158,7 +158,10 @@ ASFUNCTIONBODY_ATOM(FileStream,readBytes)
 		return;
 	}
 	length = min(length,th->bytesAvailable);
-	th->stream.read((char*)(bytes->getBuffer(max(bytes->getLength(),length+offset),true)+offset),length);
+	uint8_t* readbuf = bytes->getBuffer(max((uint64_t)bytes->getLength(),(uint64_t)length+offset),true);
+	if (!readbuf)
+		return;
+	th->stream.read((char*)(readbuf+offset),length);
 	th->position+= length;
 	th->bytesAvailable = th->filesize-th->position;
 }
@@ -356,8 +359,10 @@ ASFUNCTIONBODY_ATOM(FileStream,writeBytes)
 		return;
 	}
 	uint8_t* buf = bytes->getBuffer(bytes->getLength(),false);
+	if (!buf || offset > bytes->getLength())
+		return;
 	uint32_t len = length;
-	if (length == UINT32_MAX || offset+length > bytes->getLength())
+	if (length == UINT32_MAX || (uint64_t)offset+length > bytes->getLength())
 		len = bytes->getLength()-offset;
 	th->stream.write((char*)buf+offset,len);
 }

@@ -83,6 +83,14 @@ private:
 
 	// The last parse error encountered, if any.
 	XMLStatus status;
+
+	static void handleTextOrCData
+	(
+		AVM1Activation& act,
+		const tiny_string& text,
+		bool ignoreWhite,
+		_GC<AVM1XMLNode> child
+	);
 public:
 	AVM1XML(AVM1Activation& act);
 
@@ -100,6 +108,9 @@ public:
 
 	// Get the document's last parse error.
 	const XMLStatus& getStatus() const { return status; }
+
+	// Get the `Object` of the document's `idMap` property.
+	_NGC<AVM1Object> getIDMap(AVM1Activation& act);
 
 	// Parse a string into the document, replacing the previous content.
 	void parse

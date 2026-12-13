@@ -18,7 +18,9 @@
 **************************************************************************/
 
 #include <initializer_list>
+#include <sstream>
 
+#include "backends/xml.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/arg_unpack.h"
@@ -31,10 +33,61 @@
 #include "scripting/avm1/toplevel/XML.h"
 #include "tiny_string.h"
 #include "utils/optional.h"
+#include "utils/visitor.h"
+
+namespace std
+{
+
+template<>
+struct iterator_traits<lightspark::CharIterator>
+{
+	using difference_type = ssize_t;
+	using value_type = uint32_t;
+	using pointer = char*;
+	using reference = uint32_t;
+	using iterator_category = bidirectional_iterator_tag;
+};
+
+};
 
 using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::xml` crate.
+
+void AVM1XML::handleTextOrCData
+(
+	AVM1Activation& act,
+	const tiny_string& text,
+	bool ignoreWhite,
+	_GC<AVM1XMLNode> child
+)
+{
+	bool isWhitespaceOnly = std::all_of
+	(
+		text.begin(),
+		text.end(),
+		[](auto ch)
+		{
+			return
+			(
+				ch == '\t' ||
+				ch == '\n' ||
+				ch == '\r' ||
+				ch == ' '
+			);
+		}
+	);
+
+	if (text.empty() || (ignoreWhite && isWhitespaceOnly))
+		return;
+
+	child->appendChild(NEW_GC_PTR(act.getGcCtx(), AVM1XMLNode
+	(
+		act,
+		XMLNodeType::Text,
+		text
+	)));
+}
 
 AVM1XML::AVM1XML(AVM1Activation& act) : AVM1XMLNode
 (
@@ -44,13 +97,119 @@ AVM1XML::AVM1XML(AVM1Activation& act) : AVM1XMLNode
 {
 }
 
+_NGC<AVM1Object> AVM1XML::getIDMap(AVM1Activation& act)
+{
+	auto prop = tryGetProp(act, "idMap");
+	if (prop.hasValue())
+		return prop->as<AVM1Object>();
+
+	auto ret = NEW_GC_PTR(act.getGcCtx(), AVM1Object
+	(
+		act.getGcCtx(),
+		NullGc
+	));
+
+	setProp(act, "idMap", ret);
+	return ret;
+}
+
 void AVM1XML::parse
 (
 	AVM1Activation& act,
 	const tiny_string& str,
 	bool ignoreWhite
-)
+) try
 {
+	XMLParser parser(str, ignoreWhite, false);
+	std::vector<_GC<AVM1XMLNode>> openTags
+	{
+		_MGC(this).cast<AVM1XMLNode>()
+	};
+
+	auto visitor = makeVisitor
+	(
+		[&](const XMLStartTag& start)
+		{
+			auto child = NEW_GC_PTR(act.getGcCtx(), AVM1XMLNode
+			(
+				act,
+				start,
+				getIDMap(act)
+			));
+			openTags.back()->appendChild(child);
+			openTags.push_back(child);
+		},
+		[&](const XMLEmptyTag& empty)
+		{
+			auto child = NEW_GC_PTR(act.getGcCtx(), AVM1XMLNode
+			(
+				act,
+				empty,
+				getIDMap(act)
+			));
+			openTags.back()->appendChild(child);
+		},
+		[&](const XMLDocType& _docType)	
+		{
+			std::stringstream s;
+			s << '<' << _docType << '>';
+			docType = tiny_string(s.str());
+		},
+		[&](const XMLEndTag&) { openTags.pop_back(); },
+		[&](const XMLText& text)
+		{
+			handleTextOrCData
+			(
+				act,
+				XMLParser::unescapeFlash(text),
+				ignoreWhite,
+				openTags.back()
+			);
+		},
+		[&](const XMLCData& cdata)
+		{
+			// NOTE: `CDATA` strings are already unescaped.
+			handleTextOrCData
+			(
+				act,
+				cdata,
+				ignoreWhite,
+				openTags.back()
+			);
+		},
+		[&](const XMLDecl& decl)
+		{
+			std::stringstream s;
+			s << '<' << decl << "?>";
+			xmlDecl = tiny_string(s.str());
+		},
+		[](const auto&) {}
+	);
+
+	status = XMLStatus::NoError;
+
+	for (auto ev = parser.readEvent(); !ev.isEOF(); ev = parser.readEvent())
+	{
+		ev.visit(visitor);
+		if (status != XMLStatus::NoError)
+			break;
+	}
+}
+catch (XMLException& e)
+{
+	#define ERROR_CASE(error, _status) \
+		case XMLError::error: status = XMLStatus::_status; break
+	switch (e.getError())
+	{
+		ERROR_CASE(UnterminatedCData, CDATANotTerminated);
+		ERROR_CASE(UnterminatedXMLDecl, XMLDeclNotTerminated);
+		ERROR_CASE(UnterminatedDocType, DOCTYPENotTerminated);
+		ERROR_CASE(UnterminatedComment, CommentNotTerminated);
+		ERROR_CASE(UnterminatedElem, ElementMalformed);
+		ERROR_CASE(OutOfMemory, OutOfMemory);
+		default: break;
+	}
+	#undef ERROR_CASE
 }
 
 void AVM1XML::load

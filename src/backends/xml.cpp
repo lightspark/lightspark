@@ -95,6 +95,30 @@ XMLEvent::~XMLEvent()
 	}
 }
 
+XMLEvent& XMLEvent::operator=(const XMLEvent& other)
+{
+	switch (type = other.type)
+	{
+		case Type::StartTag:
+		case Type::EmptyTag:
+			start = other.start;
+			break;
+		case Type::EndTag:
+		case Type::Text:
+		case Type::CData:
+		case Type::Comment:
+		case Type::Decl:
+		case Type::PI:
+		case Type::DocType:
+		case Type::EntityRef:
+			str = other.str;
+			break;
+		default:
+			break;
+	}
+	return *this;
+}
+
 Optional<const XMLStartTag&> XMLEvent::getStart() const
 {
 	if (isStartEvent())
@@ -214,7 +238,7 @@ XMLAttr XMLParser::parseAttr()
 	(
 		end = pos;
 		end != data.end() && *std::prev(end) != '\\';
-		end = str.findIter(*pos, ++end)
+		end = data.findIter(*pos, ++end)
 	);
 
 	throwIf(end == data.end(), XMLError::UnterminatedAttr);
@@ -234,6 +258,46 @@ void XMLParser::throwIf(bool flag, const XMLError& error)
 void XMLParser::throwIfEmptyAfterWhitespace()
 {
 	throwIf(trimWhitespace(data.end()) != data.end());
+}
+
+// Based on Ruffle's `xml::custom_unescape()`.
+tiny_string XMLParser::unescapeFlash(const tiny_string& str)
+{
+	auto getEntChar = [&](CharIterator& it)
+	{
+		auto begin = it;
+		it = str.findIter(';', it);
+		if (it == str.end())
+			return str.substr(begin, it);
+
+		++it;
+		auto _it = std::next(begin);
+		if (str.startsWith("amp", _it))
+			return "&";
+		else if (str.startsWith("quot", _it))
+			return "\"";
+		else if (str.startsWith("lt", _it))
+			return "<";
+		else if (str.startsWith("gt", _it))
+			return ">";
+		else if (str.startsWith("apos", _it))
+			return "'";
+		return str.substr(begin, it);
+	};
+
+	auto end = str.findIter('&');
+	if (end == str.end())
+		return str;
+
+	tiny_string ret;
+	// Find all entities, and try to unescape them.
+	for (auto it = str.begin(); it != str.end(); it = end)
+	{
+		end = str.findIter('&', it);
+		ret += str.substr(it, end) + getEntChar(end);
+	}
+
+	return ret;
 }
 
 void XMLParser::read()
@@ -265,6 +329,7 @@ void XMLParser::read()
 		[&](const XMLDecl& decl) { parser->handleDecl(decl); },
 		[&](const XMLPI& pi) { parser->handlePI(pi); },
 		[&](const XMLEntityRef& ref) { parser->handleRef(ref); },
+		[](const auto&) {}
 	));
 
 	parser->handleEOF();

@@ -20,6 +20,7 @@
 #include <initializer_list>
 #include <sstream>
 
+#include "backends/xml.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/arg_unpack.h"
@@ -65,6 +66,33 @@ AVM1XMLNode::AVM1XMLNode
 	nodeValue
 )
 {
+}
+
+AVM1XMLNode::AVM1XMLNode
+(
+	AVM1Activation& act,
+	const XMLStartTag& start,
+	_NGC<AVM1Object> idMap
+) : AVM1XMLNode(act, XMLNodeType::Element, start.getName())
+{
+	const auto& attrs = start.getAttrs();
+
+	// Iterate through the attributes in reverse, to maintain insertion
+	// order.
+	for (auto it = attrs.rbegin(); it != attrs.rend(); ++it)
+	{
+		const auto& key = it->first;
+		const auto& value = it->second;
+		attributes->defineValue
+		(
+			key,
+			XMLParser::unescapeFlash(value)
+		);
+
+		// Update the ID map.
+		if (!idMap.isNull() && key == "id")
+			idMap->defineValue(value, _MGC(this));
+	}
 }
 
 Optional<const tiny_string&> AVM1XMLNode::getName() const

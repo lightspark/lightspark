@@ -176,6 +176,7 @@ public:
 
 	XMLEvent(const XMLEvent& other);
 	~XMLEvent();
+	XMLEvent& operator=(const XMLEvent& other);
 	bool isStartEvent() const { return is<XMLStartTag>(); }
 	bool isStrEvent() const { return is<tiny_string>(); }
 	bool isEOF() const { return type == Type::EndOfFile; }
@@ -245,6 +246,7 @@ public:
 	bool getIgnoreCase() const { return ignoreCase; }
 	void setIgnoreCase(bool flag) { ignoreCase = flag; }
 
+	static tiny_string unescapeFlash(const tiny_string& str);
 	void read();
 	template<typename V>
 	void read(V&& visitor);

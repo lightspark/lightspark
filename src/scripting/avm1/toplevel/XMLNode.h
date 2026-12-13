@@ -37,6 +37,7 @@ class AVM1DeclContext;
 class AVM1SystemClass;
 class AVM1Value;
 class SystemState;
+class XMLStartTag;
 
 enum class XMLNodeType : uint8_t
 {
@@ -103,6 +104,18 @@ public:
 		AVM1Activation& act,
 		const XMLNodeType& nodeType = XMLNodeType::Element,
 		const tiny_string& nodeValue = ""
+	);
+
+	// Construct an XML element node from an `XMLStartTag`.
+	//
+	// NOTE: The constructed node will always be an `Element`, and must
+	// contain only valid UTF-8 data.
+	// TODO: Support other encodings.
+	AVM1XMLNode
+	(
+		AVM1Activation& act,
+		const XMLStartTag& start,
+		_NGC<AVM1Object> idMap
 	);
 
 	static _GC<AVM1SystemClass> createClass

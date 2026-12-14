@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -18,14 +18,18 @@
 **************************************************************************/
 
 #include <initializer_list>
+#include <numeric>
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/clamp.h"
 #include "scripting/avm1/function.h"
+#include "scripting/avm1/object/array.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/ConvolutionFilter.h"
 #include "swftypes.h"
 #include "utils/span.h"
@@ -64,9 +68,51 @@ FILTER AVM1ConvolutionFilter::toFilterImpl() const
 	filter.PreserveAlpha = preserveAlpha;
 
 	FILTER ret;
-	ret.FilterID = FILTER_CONVOLUTION;
+	ret.FilterID = FILTER::FILTER_CONVOLUTION;
 	ret.ConvolutionFilter = filter;
 	return ret;
+}
+
+void AVM1ConvolutionFilter::init(AVM1Activation& act, const Span<AVM1Value>& args)
+{
+	AVM1_ARG_UNPACK_NAMED(unpacker);
+
+	int32_t matrixX;
+	int32_t matrixY;
+	unpacker(matrixX, 0)(matrixY, 0);
+
+	setMatrixSize
+	(
+		iclamp(matrixX, 0, 15),
+		iclamp(matrixY, 0, 15)
+	);
+
+	setMatrix(act, unpacker.tryPeek());
+	unpacker.next(1);
+	divisor = unpacker.tryUnpack<float>().orElseIf(!args.empty(), [&]
+	{
+		return std::accumulate
+		(
+			matrix.begin(),
+			matrix.end(),
+			0.0
+		);
+	}).valueOr(1);
+
+	unpacker(bias, 0)(preserveAlpha, true)(clamp, true);
+	color = unpacker.tryUnpack
+	<
+		uint32_t
+	>().transformOr(RGBA(0, 0), [&](uint32_t val)
+	{
+		// NOTE: If the `color` argument is supplied in the AVM1 ctor,
+		// then `alpha` is set to `1`, despite the AS1/2 docs stating
+		// otherwise.
+		// This doesn't happen in AVM2.
+		return RGBA(val, 255);
+	});
+
+	setAlpha(act, unpacker.tryPeek());
 }
 
 void AVM1ConvolutionFilter::setMatrix
@@ -85,7 +131,7 @@ void AVM1ConvolutionFilter::setMatrix
 	auto obj = value->toObject(act);
 	size_t size = imax(obj->getLength(act), 0);
 
-	matrix = std::vector<number_t>(0, size);
+	matrix.assign(size, 0);
 
 	for (size_t i = 0; i < size; ++i)
 		matrix[i] = obj->getElement(act, i).toNumber(act);
@@ -111,7 +157,7 @@ void AVM1ConvolutionFilter::setAlpha
 
 AVM1ConvolutionFilter::AVM1ConvolutionFilter
 (
-	AVM1Activationt& act
+	AVM1Activation& act
 ) : AVM1BitmapFilter
 (
 	act.getGcCtx(),
@@ -119,61 +165,16 @@ AVM1ConvolutionFilter::AVM1ConvolutionFilter
 ),
 divisor(1),
 bias(0),
-matrixSize(0, 0),
 color(0, 0),
+matrixSize(0, 0),
 clamp(true),
 preserveAlpha(true)
 {
 }
 
-AVM1ConvolutionFilter::AVM1ConvolutionFilter
-(
-	AVM1Activationt& act,
-	const Span<AVM1Value>& args
-) : AVM1ConvolutionFilter(act)
-{
-	AVM1_ARG_UNPACK_NAMED(unpacker);
-
-	int32_t matrixX;
-	int32_t matrixY;
-	unpacker(matrixX, 0)(matrixY, 0);
-
-	_this->setMatrixSize
-	(
-		iclamp(matrixX, 0, 15),
-		iclamp(matrixY, 0, 15)
-	);
-
-	setMatrix(unpacker.tryUnpack());
-	divisor = unpacker.tryUnpack<float>().orElseIf(!args.empty(), [&]
-	{
-		return std::accumulate
-		(
-			matrix.begin(),
-			matrix.end(),
-			0.0
-		);
-	}).valueOr(1);
-
-	unpacker(bias, 0)(preserveAlpha, true)(clamp, true);
-	color = unpacker.tryUnpack
-	<
-		uint32_t
-	>().transformOr(RGBA(0, 0), [&](uint32_t val)
-	{
-		// NOTE: If the `color` argument is supplied in the AVM1 ctor,
-		// then `alpha` is set to `1`, despite the AS1/2 docs stating
-		// otherwise.
-		// This doesn't happen in AVM2.
-		return RGBA(val, 255);
-	});
-	
-	setAlpha(act, unpacker.tryUnpack());
-}
-
-using AVM1ConvolutionFilter;
-
 constexpr auto protoFlags = AVM1PropFlags::Version8;
+
+#define o(func) AVM1ConvolutionFilter::func
 
 static constexpr auto protoDecls =
 {
@@ -186,6 +187,8 @@ static constexpr auto protoDecls =
 	AVM1_PROPERTY_TYPE_PROTO(AVM1ConvolutionFilter, color, Color, protoFlags),
 	AVM1_PROPERTY_TYPE_PROTO(AVM1ConvolutionFilter, alpha, Alpha, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1ConvolutionFilter::createClass
 (
@@ -200,7 +203,9 @@ GcPtr<AVM1SystemClass> AVM1ConvolutionFilter::createClass
 
 AVM1_FUNCTION_BODY(AVM1ConvolutionFilter, ctor)
 {
-	new (_this.getPtr()) AVM1ConvolutionFilter(act, args);
+	auto th = _this->as<AVM1ConvolutionFilter>();
+	if (th != nullptr)
+		th->init(act, args);
 	return _this;
 }
 
@@ -234,7 +239,11 @@ AVM1_SETTER_TYPE_BODY(AVM1ConvolutionFilter, AVM1ConvolutionFilter, MatrixY)
 
 AVM1_GETTER_TYPE_BODY(AVM1ConvolutionFilter, AVM1ConvolutionFilter, Matrix)
 {
-	return NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, _this->matrix));
+	std::vector<AVM1Value> array;
+	array.reserve(_this->matrix.size());
+	for (size_t i = 0; i < array.size(); ++i)
+		array.emplace_back(_this->matrix[i]);
+	return NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, array));
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1ConvolutionFilter, AVM1ConvolutionFilter, Matrix)
@@ -269,7 +278,7 @@ AVM1_GETTER_TYPE_BODY(AVM1ConvolutionFilter, AVM1ConvolutionFilter, PreserveAlph
 
 AVM1_SETTER_TYPE_BODY(AVM1ConvolutionFilter, AVM1ConvolutionFilter, PreserveAlpha)
 {
-	_this->preserveAlpha = value.toBool(act);
+	_this->preserveAlpha = value.toBool(act.getSwfVersion());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1ConvolutionFilter, AVM1ConvolutionFilter, Clamp)
@@ -279,7 +288,7 @@ AVM1_GETTER_TYPE_BODY(AVM1ConvolutionFilter, AVM1ConvolutionFilter, Clamp)
 
 AVM1_SETTER_TYPE_BODY(AVM1ConvolutionFilter, AVM1ConvolutionFilter, Clamp)
 {
-	_this->clamp = value.toBool(act);
+	_this->clamp = value.toBool(act.getSwfVersion());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1ConvolutionFilter, AVM1ConvolutionFilter, Color)

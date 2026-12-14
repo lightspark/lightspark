@@ -48,6 +48,7 @@ class AVM1ConvolutionFilter : public AVM1BitmapFilter
 private:
 	GcPtr<AVM1BitmapFilter> cloneImpl(AVM1Activation& act) const override;
 	FILTER toFilterImpl() const override;
+	void init(AVM1Activation& act, const Span<AVM1Value>& args);
 
 	float divisor;
 	float bias;
@@ -92,7 +93,7 @@ public:
 	(
 		AVM1Activation& act,
 		const Span<AVM1Value>& args
-	);
+	) : AVM1ConvolutionFilter(act) { init(act, args); }
 
 	static GcPtr<AVM1SystemClass> createClass
 	(

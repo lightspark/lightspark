@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -21,10 +21,12 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/GlowFilter.h"
 #include "swftypes.h"
 #include "utils/span.h"
@@ -55,35 +57,17 @@ FILTER AVM1GlowFilter::toFilterImpl() const
 	filter.InnerGlow = inner;
 	filter.Knockout = knockout;
 	filter.CompositeSource = true;
-	filter.passes = iclamp(quality, 0, 15);
+	filter.Passes = iclamp(quality, 0, 15);
 
 	FILTER ret;
-	ret.FilterID = FILTER_GLOW;
+	ret.FilterID = FILTER::FILTER_GLOW;
 	ret.GlowFilter = filter;
 	return ret;
 }
 
-AVM1GlowFilter::AVM1GlowFilter(AVM1Activationt& act) : AVM1BitmapFilter
-(
-	act.getGcCtx(),
-	act.getPrototypes().glowFilter->proto
-),
-color(0xff0000, 255),
-blur(6, 6),
-strength(2),
-inner(false)
-knockout(false),
-quality(1)
+void AVM1GlowFilter::init(AVM1Activation& act, const Span<AVM1Value>& args)
 {
-}
-
-AVM1GlowFilter::AVM1GlowFilter
-(
-	AVM1Activationt& act,
-	const Span<AVM1Value>& args
-) : AVM1GlowFilter(act)
-{
-	AVM1_ARG_UNPACK(color, RGBA(0xff0000, 255)(blur.x, 6)(blur.y, 6)
+	AVM1_ARG_UNPACK(color, RGBA(0xff0000, 255))(blur.x, 6)(blur.y, 6)
 	(
 		strength,
 		2
@@ -94,9 +78,23 @@ AVM1GlowFilter::AVM1GlowFilter
 	quality = iclamp(quality, 0, 15);
 }
 
-using AVM1GlowFilter;
+AVM1GlowFilter::AVM1GlowFilter(AVM1Activation& act) : AVM1BitmapFilter
+(
+	act.getGcCtx(),
+	act.getPrototypes().glowFilter->proto
+),
+color(0xff0000, 255),
+blur(6, 6),
+strength(2),
+inner(false),
+knockout(false),
+quality(1)
+{
+}
 
 constexpr auto protoFlags = AVM1PropFlags::Version8;
+
+#define o(func) AVM1GlowFilter::func
 
 static constexpr auto protoDecls =
 {
@@ -109,6 +107,8 @@ static constexpr auto protoDecls =
 	AVM1_PROPERTY_TYPE_PROTO(AVM1GlowFilter, blurY, BlurY, protoFlags),
 	AVM1_PROPERTY_TYPE_PROTO(AVM1GlowFilter, strength, Strength, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1GlowFilter::createClass
 (
@@ -123,7 +123,9 @@ GcPtr<AVM1SystemClass> AVM1GlowFilter::createClass
 
 AVM1_FUNCTION_BODY(AVM1GlowFilter, ctor)
 {
-	new (_this.getPtr()) AVM1GlowFilter(act, args);
+	auto th = _this->as<AVM1GlowFilter>();
+	if (th != nullptr)
+		th->init(act, args);
 	return _this;
 }
 
@@ -178,7 +180,7 @@ AVM1_GETTER_TYPE_BODY(AVM1GlowFilter, AVM1GlowFilter, Inner)
 
 AVM1_SETTER_TYPE_BODY(AVM1GlowFilter, AVM1GlowFilter, Inner)
 {
-	_this->inner = value.toBool(act);
+	_this->inner = value.toBool(act.getSwfVersion());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1GlowFilter, AVM1GlowFilter, Knockout)
@@ -188,7 +190,7 @@ AVM1_GETTER_TYPE_BODY(AVM1GlowFilter, AVM1GlowFilter, Knockout)
 
 AVM1_SETTER_TYPE_BODY(AVM1GlowFilter, AVM1GlowFilter, Knockout)
 {
-	_this->knockout = value.toBool(act);
+	_this->knockout = value.toBool(act.getSwfVersion());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1GlowFilter, AVM1GlowFilter, BlurX)

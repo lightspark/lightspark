@@ -44,6 +44,7 @@ class AVM1GlowFilter : public AVM1BitmapFilter
 private:
 	GcPtr<AVM1BitmapFilter> cloneImpl(AVM1Activation& act) const override;
 	FILTER toFilterImpl() const override;
+	void init(AVM1Activation& act, const Span<AVM1Value>& args);
 
 	RGBA color;
 	Vector2f blur;
@@ -57,7 +58,7 @@ public:
 	(
 		AVM1Activation& act,
 		const Span<AVM1Value>& args
-	);
+	) : AVM1GlowFilter(act) { init(act, args); }
 
 	static GcPtr<AVM1SystemClass> createClass
 	(
@@ -68,6 +69,7 @@ public:
 	AVM1_FUNCTION_DECL(ctor);
 
 	AVM1_PROPERTY_TYPE_DECL(AVM1GlowFilter, Color);
+	AVM1_PROPERTY_TYPE_DECL(AVM1GlowFilter, Alpha);
 	AVM1_PROPERTY_TYPE_DECL(AVM1GlowFilter, Quality);
 	AVM1_PROPERTY_TYPE_DECL(AVM1GlowFilter, Strength);
 	AVM1_PROPERTY_TYPE_DECL(AVM1GlowFilter, Inner);

@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -32,12 +32,14 @@ using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::bitmap_filter` crate.
 
-using AVM1BitmapFilter;
+#define o(func) AVM1BitmapFilter::func
 
 static constexpr auto protoDecls =
 {
 	AVM1_FUNCTION_TYPE_PROTO(AVM1BitmapFilter, clone)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1BitmapFilter::createClass
 (

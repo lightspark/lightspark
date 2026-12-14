@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -21,10 +21,13 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
+#include "scripting/avm1/object/array.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/ColorMatrixFilter.h"
 #include "swftypes.h"
 #include "utils/span.h"
@@ -44,18 +47,18 @@ GcPtr<AVM1BitmapFilter> AVM1ColorMatrixFilter::cloneImpl(AVM1Activation& act) co
 FILTER AVM1ColorMatrixFilter::toFilterImpl() const
 {
 	COLORMATRIXFILTER filter;
-	for (size_t i = = i < matrix.size(); ++i)
+	for (size_t i = 0; i < matrix.size(); ++i)
 		filter.Matrix[i] = matrix[i];
 
 	FILTER ret;
-	ret.FilterID = FILTER_COLORMATRIX;
+	ret.FilterID = FILTER::FILTER_COLORMATRIX;
 	ret.ColorMatrixFilter = filter;
 	return ret;
 }
 
 AVM1ColorMatrixFilter::AVM1ColorMatrixFilter
 (
-	AVM1Activationt& act
+	AVM1Activation& act
 ) : AVM1BitmapFilter
 (
 	act.getGcCtx(),
@@ -72,7 +75,7 @@ AVM1ColorMatrixFilter::AVM1ColorMatrixFilter
 
 AVM1ColorMatrixFilter::AVM1ColorMatrixFilter
 (
-	AVM1Activationt& act,
+	AVM1Activation& act,
 	const Span<AVM1Value>& args
 ) : AVM1ColorMatrixFilter(act)
 {
@@ -100,7 +103,7 @@ void AVM1ColorMatrixFilter::setMatrix
 	if (!value.hasValue() || value->isNullOrUndefined())
 		return;
 
-	matrix.fill(std::numeric_limits<float>::quiet_NaN);
+	matrix.fill(std::numeric_limits<float>::quiet_NaN());
 
 	auto obj = value->as<AVM1Object>();
 	if (obj.isNull())
@@ -111,14 +114,16 @@ void AVM1ColorMatrixFilter::setMatrix
 		matrix[i] = obj->getElement(act, i).toNumber(act);
 }
 
-using AVM1ColorMatrixFilter;
-
 constexpr auto protoFlags = AVM1PropFlags::Version8;
+
+#define o(func) AVM1ColorMatrixFilter::func
 
 static constexpr auto protoDecls =
 {
 	AVM1_PROPERTY_TYPE_PROTO(AVM1ColorMatrixFilter, matrix, Matrix, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1ColorMatrixFilter::createClass
 (
@@ -133,13 +138,20 @@ GcPtr<AVM1SystemClass> AVM1ColorMatrixFilter::createClass
 
 AVM1_FUNCTION_BODY(AVM1ColorMatrixFilter, ctor)
 {
-	new (_this.getPtr()) AVM1ColorMatrixFilter(act, args);
+	auto th = _this->as<AVM1ColorMatrixFilter>();
+	if (th != nullptr)
+		th->setMatrix(act, AVM1_ARG_UNPACK[0]);
 	return _this;
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1ColorMatrixFilter, AVM1ColorMatrixFilter, Matrix)
 {
-	return NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, _this->matrix));
+	std::vector<AVM1Value> array;
+	array.reserve(_this->matrix.size());
+	for (size_t i = 0; i < array.size(); ++i)
+		array.emplace_back(_this->matrix[i]);
+
+	return NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, array));
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1ColorMatrixFilter, AVM1ColorMatrixFilter, Matrix)

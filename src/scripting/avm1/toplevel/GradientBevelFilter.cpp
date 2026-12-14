@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -21,11 +21,14 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/clamp.h"
 #include "scripting/avm1/function.h"
+#include "scripting/avm1/object/array.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/GradientBevelFilter.h"
 #include "swftypes.h"
 #include "utils/span.h"
@@ -73,12 +76,34 @@ FILTER AVM1GradientBevelFilter::toFilterImpl() const
 	filter.Knockout = knockout;
 	filter.CompositeSource = true;
 	filter.OnTop = type == Type::Full;
-	filter.passes = iclamp(quality, 0, 15);
+	filter.Passes = iclamp(quality, 0, 15);
 
 	FILTER ret;
-	ret.FilterID = FILTER_GRADIENTBEVEL;
+	ret.FilterID = FILTER::FILTER_GRADIENTBEVEL;
 	ret.GradientBevelFilter = filter;
 	return ret;
+}
+
+void AVM1GradientBevelFilter::init(AVM1Activation& act, const Span<AVM1Value>& args)
+{
+	AVM1_ARG_UNPACK_NAMED(unpacker);
+	unpacker(distance, 4)(angle, 45);
+
+	setColors(act, unpacker.tryPeek());
+	setAlphas(act, unpacker.next(1).tryPeek());
+	setRatios(act, unpacker.next(1).tryPeek());
+
+	unpacker(blur.x, 4)(blur.y, 4)(strength, 1)(quality, 1)
+	(
+		type,
+		Type::Inner
+	)(knockout, false);
+
+	angle = std::fmod(angle, 360);
+	blur.x = clampNaN(blur.x, 0.0, 255.0);
+	blur.y = clampNaN(blur.y, 0.0, 255.0);
+	strength = dclamp(strength, 0, 255);
+	quality = iclamp(quality, 0, 15);
 }
 
 void AVM1GradientBevelFilter::setColors
@@ -168,7 +193,7 @@ void AVM1GradientBevelFilter::setRatios
 	}
 }
 
-AVM1GradientBevelFilter::AVM1GradientBevelFilter(AVM1Activationt& act) : AVM1BitmapFilter
+AVM1GradientBevelFilter::AVM1GradientBevelFilter(AVM1Activation& act) : AVM1BitmapFilter
 (
 	act.getGcCtx(),
 	act.getPrototypes().gradientBevelFilter->proto
@@ -183,35 +208,9 @@ type(Type::Inner)
 {
 }
 
-AVM1GradientBevelFilter::AVM1GradientBevelFilter
-(
-	AVM1Activationt& act,
-	const Span<AVM1Value>& args
-) : AVM1GradientBevelFilter(act)
-{
-	AVM1_ARG_UNPACK_NAMED(unpacker);
-	unpacker(distance, 4)(angle, 45);
-
-	setColors(act, unpacker.tryUnpack());
-	setAlphas(act, unpacker.tryUnpack());
-	setRatios(act, unpacker.tryUnpack());
-
-	unpacker(blur.x, 4)(blur.y, 4)(strength, 1)(quality, 1)
-	(
-		type,
-		Type::Inner
-	)(knockout, false);
-
-	angle = std::fmod(angle, 360);
-	blur.x = clampNaN(blur.x, 0, 255);
-	blur.y = clampNaN(blur.y, 0, 255);
-	strength = dclamp(strength, 0, 255);
-	quality = iclamp(quality, 0, 15);
-}
-
-using AVM1GradientBevelFilter;
-
 constexpr auto protoFlags = AVM1PropFlags::Version8;
+
+#define o(func) AVM1GradientBevelFilter::func
 
 static constexpr auto protoDecls =
 {
@@ -241,7 +240,9 @@ GcPtr<AVM1SystemClass> AVM1GradientBevelFilter::createClass
 
 AVM1_FUNCTION_BODY(AVM1GradientBevelFilter, ctor)
 {
-	new (_this.getPtr()) AVM1GradientBevelFilter(act, args);
+	auto th = _this->as<AVM1GradientBevelFilter>();
+	if (th != nullptr)
+		th->init(act, args);
 	return _this;
 }
 
@@ -268,7 +269,7 @@ AVM1_SETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, Angle)
 AVM1_GETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, Colors)
 {
 	std::vector<AVM1Value> colors;
-	ratios.reserve(_this->records.size());
+	colors.reserve(_this->records.size());
 
 	for (const auto& record : _this->records)
 		colors.emplace_back(number_t(record.Color.toRGB().toUInt()));
@@ -284,7 +285,7 @@ AVM1_SETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, Colors)
 AVM1_GETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, Alphas)
 {
 	std::vector<AVM1Value> alphas;
-	ratios.reserve(_this->records.size());
+	alphas.reserve(_this->records.size());
 
 	for (const auto& record : _this->records)
 		alphas.emplace_back(number_t(record.Color.Alpha) / 255);
@@ -320,7 +321,7 @@ AVM1_GETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, BlurX)
 
 AVM1_SETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, BlurX)
 {
-	_this->blur.x = clampNaN(value.toNumber(act), 0, 255);
+	_this->blur.x = clampNaN(value.toNumber(act), 0.0, 255.0);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, BlurY)
@@ -330,7 +331,7 @@ AVM1_GETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, BlurY)
 
 AVM1_SETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, BlurY)
 {
-	_this->blur.y = clampNaN(value.toNumber(act), 0, 255);
+	_this->blur.y = clampNaN(value.toNumber(act), 0.0, 255.0);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, Quality)
@@ -360,7 +361,7 @@ AVM1_GETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, Knockout
 
 AVM1_SETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, Knockout)
 {
-	_this->knockout = value.toBool(act);
+	_this->knockout = value.toBool(act.getSwfVersion());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, Type)
@@ -372,6 +373,7 @@ AVM1_GETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, Type)
 		case Type::Full: return "full"; break;
 		default: assert(false); break;
 	}
+	return "";
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1GradientBevelFilter, AVM1GradientBevelFilter, Type)

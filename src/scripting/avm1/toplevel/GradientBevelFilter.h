@@ -51,6 +51,7 @@ public:
 private:
 	GcPtr<AVM1BitmapFilter> cloneImpl(AVM1Activation& act) const override;
 	FILTER toFilterImpl() const override;
+	void init(AVM1Activation& act, const Span<AVM1Value>& args);
 
 	std::vector<GRADRECORD> records;
 	Vector2f blur;
@@ -84,7 +85,7 @@ public:
 	(
 		AVM1Activation& act,
 		const Span<AVM1Value>& args
-	);
+	) : AVM1GradientBevelFilter(act) { init(act, args); }
 
 	static GcPtr<AVM1SystemClass> createClass
 	(

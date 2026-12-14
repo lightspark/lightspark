@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -21,10 +21,12 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/DropShadowFilter.h"
 #include "swftypes.h"
 #include "utils/span.h"
@@ -60,36 +62,15 @@ FILTER AVM1DropShadowFilter::toFilterImpl() const
 	filter.InnerShadow = inner;
 	filter.Knockout = knockout;
 	filter.CompositeSource = !hideObject;
-	filter.passes = iclamp(quality, 0, 15);
+	filter.Passes = iclamp(quality, 0, 15);
 
 	FILTER ret;
-	ret.FilterID = FILTER_DROPSHADOW;
+	ret.FilterID = FILTER::FILTER_DROPSHADOW;
 	ret.DropShadowFilter = filter;
 	return ret;
 }
 
-AVM1DropShadowFilter::AVM1DropShadowFilter(AVM1Activationt& act) : AVM1BitmapFilter
-(
-	act.getGcCtx(),
-	act.getPrototypes().dropShadowFilter->proto
-),
-color(0, 255),
-blur(4, 4),
-angle(45),
-distance(4),
-strength(1),
-inner(false)
-knockout(false),
-quality(1),
-hideObject(false)
-{
-}
-
-AVM1DropShadowFilter::AVM1DropShadowFilter
-(
-	AVM1Activationt& act,
-	const Span<AVM1Value>& args
-) : AVM1DropShadowFilter(act)
+void AVM1DropShadowFilter::init(AVM1Activation& act, const Span<AVM1Value>& args)
 {
 	AVM1_ARG_UNPACK(distance, 4)(angle, 45)
 	(
@@ -109,9 +90,26 @@ AVM1DropShadowFilter::AVM1DropShadowFilter
 	quality = iclamp(quality, 0, 15);
 }
 
-using AVM1DropShadowFilter;
+AVM1DropShadowFilter::AVM1DropShadowFilter(AVM1Activation& act) : AVM1BitmapFilter
+(
+	act.getGcCtx(),
+	act.getPrototypes().dropShadowFilter->proto
+),
+color(0, 255),
+blur(4, 4),
+angle(45),
+distance(4),
+strength(1),
+inner(false),
+knockout(false),
+quality(1),
+hideObject(false)
+{
+}
 
 constexpr auto protoFlags = AVM1PropFlags::Version8;
+
+#define o(func) AVM1DropShadowFilter::func
 
 static constexpr auto protoDecls =
 {
@@ -128,6 +126,8 @@ static constexpr auto protoDecls =
 	AVM1_PROPERTY_TYPE_PROTO(AVM1DropShadowFilter, blurY, BlurY, protoFlags),
 };
 
+#undef o
+
 GcPtr<AVM1SystemClass> AVM1DropShadowFilter::createClass
 (
 	AVM1DeclContext& ctx,
@@ -141,7 +141,9 @@ GcPtr<AVM1SystemClass> AVM1DropShadowFilter::createClass
 
 AVM1_FUNCTION_BODY(AVM1DropShadowFilter, ctor)
 {
-	new (_this.getPtr()) AVM1DropShadowFilter(act, args);
+	auto th = _this->as<AVM1DropShadowFilter>();
+	if (th != nullptr)
+		th->init(act, args);
 	return _this;
 }
 
@@ -216,7 +218,7 @@ AVM1_GETTER_TYPE_BODY(AVM1DropShadowFilter, AVM1DropShadowFilter, Inner)
 
 AVM1_SETTER_TYPE_BODY(AVM1DropShadowFilter, AVM1DropShadowFilter, Inner)
 {
-	_this->inner = value.toBool(act);
+	_this->inner = value.toBool(act.getSwfVersion());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1DropShadowFilter, AVM1DropShadowFilter, Knockout)
@@ -226,7 +228,7 @@ AVM1_GETTER_TYPE_BODY(AVM1DropShadowFilter, AVM1DropShadowFilter, Knockout)
 
 AVM1_SETTER_TYPE_BODY(AVM1DropShadowFilter, AVM1DropShadowFilter, Knockout)
 {
-	_this->knockout = value.toBool(act);
+	_this->knockout = value.toBool(act.getSwfVersion());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1DropShadowFilter, AVM1DropShadowFilter, HideObject)
@@ -236,7 +238,7 @@ AVM1_GETTER_TYPE_BODY(AVM1DropShadowFilter, AVM1DropShadowFilter, HideObject)
 
 AVM1_SETTER_TYPE_BODY(AVM1DropShadowFilter, AVM1DropShadowFilter, HideObject)
 {
-	_this->hideObject = value.toBool(act);
+	_this->hideObject = value.toBool(act.getSwfVersion());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1DropShadowFilter, AVM1DropShadowFilter, BlurX)

@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -21,10 +21,12 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/BevelFilter.h"
 #include "swftypes.h"
 #include "utils/span.h"
@@ -62,15 +64,39 @@ FILTER AVM1BevelFilter::toFilterImpl() const
 	filter.Knockout = knockout;
 	filter.CompositeSource = true;
 	filter.OnTop = type == Type::Full;
-	filter.passes = iclamp(quality, 0, 15);
+	filter.Passes = iclamp(quality, 0, 15);
 
 	FILTER ret;
-	ret.FilterID = FILTER_BEVEL;
+	ret.FilterID = FILTER::FILTER_BEVEL;
 	ret.BevelFilter = filter;
 	return ret;
 }
 
-AVM1BevelFilter::AVM1BevelFilter(AVM1Activationt& act) : AVM1BitmapFilter
+void AVM1BevelFilter::init(AVM1Activation& act, const Span<AVM1Value>& args)
+{
+	#define white RGBA(0xffffff, 255)
+	#define black RGBA(0, 255)
+	AVM1_ARG_UNPACK(distance, 4)(angle, 45)(highlight, white)
+	(
+		shadow,
+		black
+	)(blur.x, 4)(blur.y, 4)(strength, 1)(quality, 1)
+	(
+		type,
+		Type::Inner
+	)(knockout, false);
+
+	angle = std::fmod(angle, 360);
+	blur.x = dclamp(blur.x, 0, 255);
+	blur.y = dclamp(blur.y, 0, 255);
+	strength = dclamp(strength, 0, 255);
+	quality = iclamp(quality, 0, 15);
+
+	#undef black
+	#undef white
+}
+
+AVM1BevelFilter::AVM1BevelFilter(AVM1Activation& act) : AVM1BitmapFilter
 (
 	act.getGcCtx(),
 	act.getPrototypes().bevelFilter->proto
@@ -87,34 +113,9 @@ type(Type::Inner)
 {
 }
 
-AVM1BevelFilter::AVM1BevelFilter
-(
-	AVM1Activationt& act,
-	const Span<AVM1Value>& args
-) : AVM1BevelFilter(act)
-{
-	constexpr auto white = RGBA(0xffffff, 255);
-	constexpr auto black = RGBA(0, 255);
-	AVM1_ARG_UNPACK(distance, 4)(angle, 45)(highlight, white)
-	(
-		shadow,
-		black
-	)(blur.x, 4)(blur.y, 4)(strength, 1)(quality, 1)
-	(
-		type,
-		Type::Inner
-	)(knockout, false);
-
-	angle = std::fmod(angle, 360);
-	blur.x = dclamp(blur.x, 0, 255);
-	blur.y = dclamp(blur.y, 0, 255);
-	strength = dclamp(strength, 0, 255);
-	quality = iclamp(quality, 0, 15);
-}
-
-using AVM1BevelFilter;
-
 constexpr auto protoFlags = AVM1PropFlags::Version8;
+
+#define o(func) AVM1BevelFilter::func
 
 static constexpr auto protoDecls =
 {
@@ -132,6 +133,8 @@ static constexpr auto protoDecls =
 	AVM1_PROPERTY_TYPE_PROTO(AVM1BevelFilter, type, Type, protoFlags)
 };
 
+#undef o
+
 GcPtr<AVM1SystemClass> AVM1BevelFilter::createClass
 (
 	AVM1DeclContext& ctx,
@@ -145,7 +148,9 @@ GcPtr<AVM1SystemClass> AVM1BevelFilter::createClass
 
 AVM1_FUNCTION_BODY(AVM1BevelFilter, ctor)
 {
-	new (_this.getPtr()) AVM1BevelFilter(act, args);
+	auto th = _this->as<AVM1BevelFilter>();
+	if (th != nullptr)
+		th->init(act, args);
 	return _this;
 }
 
@@ -244,7 +249,7 @@ AVM1_GETTER_TYPE_BODY(AVM1BevelFilter, AVM1BevelFilter, Knockout)
 
 AVM1_SETTER_TYPE_BODY(AVM1BevelFilter, AVM1BevelFilter, Knockout)
 {
-	_this->knockout = value.toBool(act);
+	_this->knockout = value.toBool(act.getSwfVersion());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1BevelFilter, AVM1BevelFilter, BlurX)
@@ -276,6 +281,7 @@ AVM1_GETTER_TYPE_BODY(AVM1BevelFilter, AVM1BevelFilter, Type)
 		case Type::Full: return "full"; break;
 		default: assert(false); break;
 	}
+	return "";
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1BevelFilter, AVM1BevelFilter, Type)

@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -21,10 +21,12 @@
 
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/BlurFilter.h"
 #include "swftypes.h"
 #include "utils/span.h"
@@ -49,24 +51,12 @@ FILTER AVM1BlurFilter::toFilterImpl() const
 	filter.Passes = iclamp(quality, 0, 15);
 
 	FILTER ret;
-	ret.FilterID = FILTER_BLUR;
+	ret.FilterID = FILTER::FILTER_BLUR;
 	ret.BlurFilter = filter;
 	return ret;
 }
 
-AVM1BlurFilter::AVM1BlurFilter(AVM1Activationt& act) : AVM1BitmapFilter
-(
-	act.getGcCtx(),
-	act.getPrototypes().blurFilter->proto
-), blur(4, 4), quality(1)
-{
-}
-
-AVM1BlurFilter::AVM1BlurFilter
-(
-	AVM1Activationt& act,
-	const Span<AVM1Value>& args
-) : AVM1BlurFilter(act)
+void AVM1BlurFilter::init(AVM1Activation& act, const Span<AVM1Value>& args)
 {
 	AVM1_ARG_UNPACK(blur.x, 4)(blur.y, 4)(quality, 1);
 	blur.x = dclamp(blur.x, 0, 255);
@@ -74,9 +64,17 @@ AVM1BlurFilter::AVM1BlurFilter
 	quality = iclamp(quality, 0, 15);
 }
 
-using AVM1BlurFilter;
+AVM1BlurFilter::AVM1BlurFilter(AVM1Activation& act) : AVM1BitmapFilter
+(
+	act.getGcCtx(),
+	act.getPrototypes().blurFilter->proto
+), blur(4, 4), quality(1)
+{
+}
 
 constexpr auto protoFlags = AVM1PropFlags::Version8;
+
+#define o(func) AVM1BlurFilter::func
 
 static constexpr auto protoDecls =
 {
@@ -84,6 +82,8 @@ static constexpr auto protoDecls =
 	AVM1_PROPERTY_TYPE_PROTO(AVM1BlurFilter, blurY, BlurY, protoFlags),
 	AVM1_PROPERTY_TYPE_PROTO(AVM1BlurFilter, quality, Quality, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1BlurFilter::createClass
 (
@@ -98,7 +98,9 @@ GcPtr<AVM1SystemClass> AVM1BlurFilter::createClass
 
 AVM1_FUNCTION_BODY(AVM1BlurFilter, ctor)
 {
-	new (_this.getPtr()) AVM1BlurFilter(act, args);
+	auto th = _this->as<AVM1BlurFilter>();
+	if (th != nullptr)
+		th->init(act, args);
 	return _this;
 }
 

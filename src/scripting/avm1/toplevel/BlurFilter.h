@@ -44,6 +44,7 @@ class AVM1BlurFilter : public AVM1BitmapFilter
 private:
 	GcPtr<AVM1BitmapFilter> cloneImpl(AVM1Activation& act) const override;
 	FILTER toFilterImpl() const override;
+	void init(AVM1Activation& act, const Span<AVM1Value>& args);
 
 	Vector2f blur;
 	int32_t quality;
@@ -53,7 +54,7 @@ public:
 	(
 		AVM1Activation& act,
 		const Span<AVM1Value>& args
-	);
+	) : AVM1BlurFilter(act) { init(act, args); }
 
 	static GcPtr<AVM1SystemClass> createClass
 	(

@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -20,17 +20,19 @@
 #include <initializer_list>
 #include <sstream>
 
+#include "backends/request.h"
 #include "gc/context.h"
-#include "request.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
+#include "scripting/avm1/object/array.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/LoadVars.h"
 #include "swf.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 #include "utils/optional.h"
 
 using namespace lightspark;
@@ -43,7 +45,7 @@ constexpr auto protoFlags =
 	AVM1PropFlags::DontDelete
 );
 
-using AVM1LoadVars;
+#define o(func) AVM1LoadVars::func
 
 static constexpr auto protoDecls =
 {
@@ -59,6 +61,8 @@ static constexpr auto protoDecls =
 	AVM1_FUNCTION_PROTO(onData, protoFlags),
 	AVM1_FUNCTION_PROTO(addRequestHeader, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1LoadVars::createClass
 (
@@ -106,13 +110,16 @@ AVM1_FUNCTION_BODY(AVM1LoadVars, sendAndLoad)
 	AVM1_ARG_UNPACK_NAMED(unpacker);
 
 	tiny_string url;
-	GcPtr<AVM1Object> target;
+	_NGC<AVM1Object> target;
 	Optional<RequestMethod> method;
 
 	unpacker(url);
-	AVM1_ARG_CHECK_RET(unpacker(target)(method, {}), false);
+	AVM1_ARG_CHECK_RET(unpacker(target, [](const auto& val)
+	{
+		return val.template is<AVM1Object>();
+	})(method), false);
 
-	loadImpl(act, target, url, _this, method);
+	loadImpl(act, _MGC(target), url, _this, method);
 	return true;
 }
 
@@ -182,7 +189,7 @@ AVM1_FUNCTION_BODY(AVM1LoadVars, toString)
 		);
 		first = false;
 	}
-	return s.str();
+	return tiny_string(s.str());
 }
 
 AVM1_FUNCTION_BODY(AVM1LoadVars, onLoad)
@@ -224,10 +231,10 @@ AVM1_FUNCTION_BODY(AVM1LoadVars, onData)
 	return AVM1Value::undefinedVal;
 }
 
-static NullableGcPtr<AVM1Object> getCustomHeaders
+static _NGC<AVM1Object> getCustomHeaders
 (
 	AVM1Activation& act,
-	const GcPtr<AVM1Object>& loaderObj,
+	const _GC<AVM1Object>& loaderObj,
 	bool& isValid
 )
 {
@@ -236,14 +243,15 @@ static NullableGcPtr<AVM1Object> getCustomHeaders
 		return NullGc;
 
 	auto val = loaderObj->getProp(act, "_customHeaders");
-	isValid = !val.isNullOrUndefined();
-	return isValid ? val.toObject(act) : NullGc;
+	if (!(isValid = !val.isNullOrUndefined()))
+		return NullGc;
+	return val.toObject(act);
 }
 
-static NullableGcPtr<AVM1Object> getCustomHeaders
+static _NGC<AVM1Object> getCustomHeaders
 (
 	AVM1Activation& act,
-	const GcPtr<AVM1Object>& loaderObj
+	const _GC<AVM1Object>& loaderObj
 )
 {
 	bool dummy;
@@ -271,7 +279,7 @@ AVM1_FUNCTION_BODY(AVM1LoadVars, addRequestHeader)
 
 		// NOTE: `_customHeaders` is always defined on the first call to
 		// `addRequestHeaders()`.
-		_this->setProp(act, "_customHeaders", customHeaders);
+		_this->setProp(act, "_customHeaders", _MGC(customHeaders));
 	}
 
 	if (args.empty())
@@ -338,9 +346,9 @@ AVM1_FUNCTION_BODY(AVM1LoadVars, addRequestHeader)
 void AVM1LoadVars::loadImpl
 (
 	AVM1Activation& act,
-	const GcPtr<AVM1Object>& loaderObj,
+	const _GC<AVM1Object>& loaderObj,
 	const tiny_string& url,
-	const NullableGcPtr<AVM1Object>& sendObj,
+	const _NGC<AVM1Object>& sendObj,
 	const Optional<RequestMethod>& method
 )
 {
@@ -358,15 +366,16 @@ void AVM1LoadVars::loadImpl
 
 	auto request = sendObj.asOpt().andThen([&](const auto& obj)
 	{
+		auto _this = _MGC(sendObj);
 		// Send `sendObj`'s properties.
-		auto contentType = _this->getProp
+		auto contentType = obj.getProp
 		(
 			act,
 			"contentType"
 		).toString(act);
 		auto request = act.objectToRequest
 		(
-			obj,
+			_this,
 			url,
 			method.valueOr(RequestMethod::Post),
 			// NOTE: For some reason, Flash Player ignores `contentType`,
@@ -390,13 +399,22 @@ void AVM1LoadVars::loadImpl
 		size_t size = customHeaders->getLength(act) & ~1;
 		for (size_t i = 0; i < size; i += 2)
 		{
-			auto key = customHeaders->getElement(act, i);
-			auto value = customHeaders->getElement(act, i + 1);
+			auto key = customHeaders->getElement
+			(
+				act,
+				i
+			).tryAs<tiny_string>();
+
+			auto value = customHeaders->getElement
+			(
+				act,
+				i + 1
+			).tryAs<tiny_string>();
 			// NOTE: Both elements **MUST** be `String`s, otherwise, we
 			// move on to the next pair.
-			if (!key.is<tiny_string>() || !value.is<tiny_string>())
+			if (!key.hasValue() || !value.hasValue())
 				continue;
-			request.addHeader(key, value);
+			request.addHeader(*key, *value);
 		}
 
 		return makeOptional(request);

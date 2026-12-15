@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -34,7 +34,7 @@ namespace lightspark
 class AVM1Activation;
 class AVM1DeclContext;
 class AVM1Object;
-enum RequestMethod;
+enum class RequestMethod;
 
 class AVM1LoadVars
 {
@@ -50,17 +50,18 @@ public:
 	AVM1_FUNCTION_DECL(sendAndLoad);
 	AVM1_FUNCTION_DECL(decode);
 	AVM1_FUNCTION_DECL(getBytesLoaded);
+	AVM1_FUNCTION_DECL(getBytesTotal);
 	AVM1_FUNCTION_DECL(toString);
 	AVM1_FUNCTION_DECL(onLoad);
 	AVM1_FUNCTION_DECL(onData);
 	AVM1_FUNCTION_DECL(addRequestHeader);
 
-	void loadImpl
+	static void loadImpl
 	(
 		AVM1Activation& act,
-		const GcPtr<AVM1Object>& loaderObj,
+		const _GC<AVM1Object>& loaderObj,
 		const tiny_string& url,
-		const NullableGcPtr<AVM1Object>& sendObj = NullGc,
+		const _NGC<AVM1Object>& sendObj = NullGc,
 		const Optional<RequestMethod>& method = {}
 	);
 };

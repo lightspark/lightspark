@@ -47,22 +47,23 @@ public:
 	static MATRIX fromGradientObject
 	(
 		AVM1Activation& act,
-		GcPtr<AVM1Object> obj
+		_GC<AVM1Object> obj
 	);
 
 	static MATRIX fromObject
 	(
 		AVM1Activation& act,
-		GcPtr<AVM1Object> obj
+		_GC<AVM1Object> obj
 	);
 
 	static MATRIX fromObjectOrIdent
 	(
 		AVM1Activation& act,
-		GcPtr<AVM1Object> obj
+		_GC<AVM1Object> obj
 	);
 
-	static AVM1Value toValue
+	static AVM1Value toValue(AVM1Activation& act, const MATRIX& mtx);
+	static _GC<AVM1Object> toObject
 	(
 		AVM1Activation& act,
 		const MATRIX& mtx
@@ -71,7 +72,7 @@ public:
 	static void applyToObject
 	(
 		AVM1Activation& act,
-		GcPtr<AVM1Object> obj,
+		_GC<AVM1Object> obj,
 		const MATRIX& mtx
 	);
 
@@ -82,10 +83,46 @@ public:
 		const Vector2f& offset
 	);
 
-	static GcPtr<AVM1SystemClass> createClass
+	static MATRIX gradObjToMatrix
+	(
+		AVM1Activation& act,
+		_GC<AVM1Object> obj
+	)
+	{
+		return fromGradientObject(act, obj);
+	}
+
+	static MATRIX objToMatrix
+	(
+		AVM1Activation& act,
+		_GC<AVM1Object> obj
+	)
+	{
+		return fromObject(act, obj);
+	}
+
+	static MATRIX objToMatrixOrIdent
+	(
+		AVM1Activation& act,
+		_GC<AVM1Object> obj
+	)
+	{
+		return fromObjectOrIdent(act, obj);
+	}
+
+	static AVM1Value fromMATRIX
+	(
+		AVM1Activation& act,
+		const MATRIX& mtx
+	)
+	{
+		return toValue(act, mtx);
+	}
+
+	static _GC<AVM1SystemClass> createClass
 	(
 		AVM1DeclContext& ctx,
-		GcPtr<AVM1Object> superProto
+		const _GC<AVM1Object>& superProto
 	);
 
 	AVM1_FUNCTION_DECL(ctor);

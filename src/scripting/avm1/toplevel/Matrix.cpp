@@ -23,9 +23,11 @@
 #include "backends/graphics.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/Matrix.h"
 #include "scripting/avm1/toplevel/Number.h"
 #include "scripting/avm1/toplevel/Point.h"
@@ -62,10 +64,10 @@ MATRIX AVM1Matrix::fromValue
 	);
 }
 
-static MATRIX fromGradientObject
+MATRIX AVM1Matrix::fromGradientObject
 (
 	AVM1Activation& act,
-	GcPtr<AVM1Object> obj
+	_GC<AVM1Object> obj
 )
 {
 	auto type = obj->getProp(act, "matrixType").toString(act);
@@ -93,7 +95,7 @@ static MATRIX fromGradientObject
 MATRIX AVM1Matrix::fromObject
 (
 	AVM1Activation& act,
-	GcPtr<AVM1Object> obj
+	_GC<AVM1Object> obj
 )
 {
 	auto a = obj->getProp(act, "a").toNumber(act);
@@ -117,17 +119,17 @@ MATRIX AVM1Matrix::fromObject
 MATRIX AVM1Matrix::fromObjectOrIdent
 (
 	AVM1Activation& act,
-	GcPtr<AVM1Object> obj
+	_GC<AVM1Object> obj
 )
 {
 	// NOTE: These lookups don't search the prototype chain, and ignore
 	// virtual properties.
-	auto _a = obj->getLocalProp(act, "a");
-	auto _b = obj->getLocalProp(act, "b");
-	auto _c = obj->getLocalProp(act, "c");
-	auto _d = obj->getLocalProp(act, "d");
-	auto _tx = obj->getLocalProp(act, "tx");
-	auto _ty = obj->getLocalProp(act, "ty");
+	auto _a = obj->getLocalProp(act, "a", false);
+	auto _b = obj->getLocalProp(act, "b", false);
+	auto _c = obj->getLocalProp(act, "c", false);
+	auto _d = obj->getLocalProp(act, "d", false);
+	auto _tx = obj->getLocalProp(act, "tx", false);
+	auto _ty = obj->getLocalProp(act, "ty", false);
 
 	bool hasProps =
 	(
@@ -160,11 +162,7 @@ MATRIX AVM1Matrix::fromObjectOrIdent
 	);
 }
 
-AVM1Value AVM1Matrix::toValue
-(
-	AVM1Activation& act,
-	const MATRIX& mtx
-)
+AVM1Value AVM1Matrix::toValue(AVM1Activation& act, const MATRIX& mtx)
 {
 	auto ctor = act.getPrototypes().matrix->ctor;
 	return ctor->construct(act,
@@ -178,10 +176,19 @@ AVM1Value AVM1Matrix::toValue
 	});
 }
 
+_GC<AVM1Object> AVM1Matrix::toObject
+(
+	AVM1Activation& act,
+	const MATRIX& mtx
+)
+{
+	return toValue(act, mtx).toObject(act);
+}
+
 void AVM1Matrix::applyToObject
 (
 	AVM1Activation& act,
-	GcPtr<AVM1Object> obj,
+	_GC<AVM1Object> obj,
 	const MATRIX& mtx
 )
 {
@@ -207,7 +214,7 @@ MATRIX AVM1Matrix::createBox
 	return mtx;
 }
 
-using AVM1Matrix;
+#define o(func) AVM1Matrix::func
 
 static constexpr auto protoDecls =
 {
@@ -225,10 +232,12 @@ static constexpr auto protoDecls =
 	AVM1_FUNCTION_PROTO(toString)
 };
 
-GcPtr<AVM1SystemClass> AVM1Matrix::createClass
+#undef o
+
+_GC<AVM1SystemClass> AVM1Matrix::createClass
 (
 	AVM1DeclContext& ctx,
-	const GcPtr<AVM1Object>& superProto
+	const _GC<AVM1Object>& superProto
 )
 {
 	auto _class = ctx.makeClass(ctor, superProto);
@@ -244,12 +253,12 @@ AVM1_FUNCTION_BODY(AVM1Matrix, ctor)
 		return identity(act, _this, args);
 
 	AVM1_ARG_UNPACK_NAMED(unpacker);
-	_this->setProp(act, "a", unpacker.unpack<AVM1Value>());
-	_this->setProp(act, "b", unpacker.unpack<AVM1Value>());
-	_this->setProp(act, "c", unpacker.unpack<AVM1Value>());
-	_this->setProp(act, "d", unpacker.unpack<AVM1Value>());
-	_this->setProp(act, "tx", unpacker.unpack<AVM1Value>());
-	_this->setProp(act, "ty", unpacker.unpack<AVM1Value>());
+	_this->setProp(act, "a", unpacker.unpack());
+	_this->setProp(act, "b", unpacker.unpack());
+	_this->setProp(act, "c", unpacker.unpack());
+	_this->setProp(act, "d", unpacker.unpack());
+	_this->setProp(act, "tx", unpacker.unpack());
+	_this->setProp(act, "ty", unpacker.unpack());
 	return AVM1Value::undefinedVal;
 }
 
@@ -335,12 +344,12 @@ AVM1_FUNCTION_BODY(AVM1Matrix, identity)
 	// NOTE: The assignment order looks weird here because the
 	// `playerglobal` assigns them like this: `foo = bar = 0;`. Which
 	// in this case, means `bar` gets assigned first, then `foo`.
-	_this->setProp(act, "d", 1);
-	_this->setProp(act, "a", 1);
-	_this->setProp(act, "c", 0);
-	_this->setProp(act, "b", 0);
-	_this->setProp(act, "ty", 0);
-	_this->setProp(act, "tx", 0);
+	_this->setProp(act, "d", 1.0);
+	_this->setProp(act, "a", 1.0);
+	_this->setProp(act, "c", 0.0);
+	_this->setProp(act, "b", 0.0);
+	_this->setProp(act, "ty", 0.0);
+	_this->setProp(act, "tx", 0.0);
 	return AVM1Value::undefinedVal;
 }
 
@@ -411,14 +420,12 @@ AVM1_FUNCTION_BODY(AVM1Matrix, transformPoint)
 
 AVM1_FUNCTION_BODY(AVM1Matrix, toString)
 {
-	return
-	(
-		std::ostringstream("(a=", std::ios::ate) <<
-		_this->getProp(act, "a").toString(act) << ", b=" <<
-		_this->getProp(act, "b").toString(act) << ", c=" <<
-		_this->getProp(act, "c").toString(act) << ", d=" <<
-		_this->getProp(act, "d").toString(act) << ", tx=" <<
-		_this->getProp(act, "tx").toString(act) << ", ty=" <<
-		_this->getProp(act, "ty").toString(act) << ')'
-	).str();
+	std::ostringstream s("(a=", std::ios::ate);
+	s << _this->getProp(act, "a").toString(act) << ", b=" <<
+	_this->getProp(act, "b").toString(act) << ", c=" <<
+	_this->getProp(act, "c").toString(act) << ", d=" <<
+	_this->getProp(act, "d").toString(act) << ", tx=" <<
+	_this->getProp(act, "tx").toString(act) << ", ty=" <<
+	_this->getProp(act, "ty").toString(act) << ')';
+	return tiny_string(s.str());
 }

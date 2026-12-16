@@ -26,6 +26,7 @@
 #include <cstdlib>
 #include <functional>
 #include <tsl/ordered_set.h>
+#include <unordered_map>
 #include <vector>
 
 #include "compat.h"
@@ -35,11 +36,26 @@
 #include "tiny_string.h"
 #include "utils/span.h"
 
+namespace std
+{
+
+template<typename T>
+struct hash<lightspark::_R<T>>
+{
+	size_t operator()(const lightspark::_R<T>& ptr) const
+	{
+		return hash<T*>{}(ptr.getPtr());
+	}
+};
+
+}
+
 namespace lightspark
 {
 
-enum AMF3TypeMarker;
 class AMF3Value;
+class LSO;
+class IExternalEncoder;
 
 class Amf3Deserializer
 {
@@ -125,16 +141,18 @@ class ElemVec
 private:
 	VecType elems;
 public:
-	using value_type = VecType::value_type;
-	using size_type = VecType::size_type;
-	using difference_type = VecType::difference_type;
-	using iterator = VecType::iterator;
-	using const_iterator = VecType::iterator;
+	using value_type = typename VecType::value_type;
+	using size_type = typename VecType::size_type;
+	using difference_type = typename VecType::difference_type;
+	using iterator = typename VecType::iterator;
+	using const_iterator = typename VecType::iterator;
 
-	using Iter = VecType::iterator;
-	using ConstIter = VecType::const_iterator;
+	using Iter = typename VecType::iterator;
+	using ConstIter = typename VecType::const_iterator;
 	using SizePair = std::pair<bool, size_t>;
 
+	ElemVec() {}
+	~ElemVec() {}
 	bool hasElem(const T& val) const { return elems.contains(val); }
 	void addElem(const T& val) { elems.insert(val); }
 	template<typename... Args>
@@ -168,22 +186,23 @@ public:
 	}
 
 	Iter begin() { return elems.begin(); }
-	ConstIter begin() { return elems.begin(); }
-	ConstIter cbegin() { return elems.begin(); }
+	ConstIter begin() const { return elems.begin(); }
+	ConstIter cbegin() const { return elems.begin(); }
 	Iter end() { return elems.end(); }
-	ConstIter end() { return elems.end(); }
-	ConstIter cend() { return elems.end(); }
+	ConstIter end() const { return elems.end(); }
+	ConstIter cend() const { return elems.end(); }
 };
 
 class Amf3Serializer
 {
 	using RefPair = std::pair<AMF3TypeMarker, size_t>;
 	using DictPair = std::pair<_R<AMF3Value>, _R<AMF3Value>>;
+	using ExtEncoder = std::reference_wrapper<IExternalEncoder>;
 private:
 	ElemVec<tiny_string> stringMap;
-	ElemVec<AMF3Value> objMap;
+	ElemVec<_R<AMF3Value>> objMap;
 	std::vector<TraitsRef> traitsMap;
-	std::unordered_map<tiny_string, IExternalEncoder> extEncoders;
+	std::unordered_map<tiny_string, ExtEncoder> extEncoders;
 	std::unordered_map<size_t, RefPair> refMap;
 
 	void writeUInt29(IAMFWriter& writer, uint32_t val);
@@ -223,7 +242,7 @@ private:
 
 	std::pair<bool, size_t> addRef
 	(
-		const AMF3Value& val
+		const AMF3Value& val,
 		const AMF3TypeMarker& type,
 		size_t id,
 		size_t size

@@ -41,26 +41,6 @@ namespace lightspark
 enum AMF3TypeMarker;
 class AMF3Value;
 
-struct TraitsRef
-{
-	tiny_string name;
-	std::vector<tiny_string> staticProps;
-	bool external;
-	bool dynamic;
-
-	TraitsRef
-	(
-		const tiny_string& _name = "",
-		const std::vector<tiny_string>& _staticProps = {},
-		bool _external = false,
-		bool _dynamic = false
-	) :
-	name(_name),
-	staticProps(_staticProps),
-	external(_external),
-	dynamic(_dynamic) {}
-};
-
 class Amf3Deserializer
 {
 public:

@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -32,12 +32,12 @@
 namespace lightspark
 {
 
-class Amf0Serializer;
+class Amf0SerializerBase;
 class AMFValue;
 class AVM1Activation;
 class AVM1Array;
 class AVM1DeclContext;
-class LocalSharedObject;
+class LSO;
 class LSOReader;
 
 class AVM1SharedObject : public AVM1Object
@@ -51,7 +51,7 @@ private:
 		AVM1Activation& act,
 		const tiny_string& name,
 		const AVM1Value& value,
-		Amf0Serializer& serializer
+		Amf0SerializerBase& serializer
 	);
 
 	// Serializes an `Object`, and it's children into an AMF0 object.
@@ -59,7 +59,7 @@ private:
 	(
 		AVM1Activation& act,
 		const GcPtr<AVM1Object>& obj,
-		Amf0Serializer& serializer
+		Amf0SerializerBase& serializer
 	);
 
 	// Deserializes an `AMFValue` into a `Value`.
@@ -80,7 +80,7 @@ private:
 		const LSOReader& reader
 	);
 
-	static LocalSharedObject makeLSO
+	static LSO makeLSO
 	(
 		AVM1Activation& act,
 		const tiny_string& name,

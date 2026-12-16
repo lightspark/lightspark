@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -23,13 +23,20 @@
 #include "gc/context.h"
 #include "parsing/amf0_generator.h"
 #include "parsing/lso.h"
+#include "platforms/engineutils.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
+#include "scripting/avm1/object/array.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
+#include "scripting/avm1/toplevel/Date.h"
 #include "scripting/avm1/toplevel/SharedObject.h"
+#include "scripting/avm1/toplevel/XML.h"
+#include "scripting/avm1/toplevel/XMLNode.h"
 #include "swf.h"
 #include "tiny_string.h"
-#include "utils/array.h"
+#include "utils/path.h"
 
 using namespace lightspark;
 
@@ -46,57 +53,58 @@ void AVM1SharedObject::serializeValue
 	AVM1Activation& act,
 	const tiny_string& name,
 	const AVM1Value& value,
-	Amf0Serializer& serializer
+	Amf0SerializerBase& serializer
 )
 {
+	class AVM1DisplayObject;
 	auto objVisitor = makeVisitor
 	(
-		[&](const GcPtr<AVM1FunctionObject>&) {},
-		[&](const GcPtr<DisplayObject>&)
+		[&](const _GC<AVM1FunctionObject>&) {},
+		[&](const _GC<AVM1DisplayObject>&)
 		{
 			serializer.writeUndefined(name);
 		},
-		[&](const GcPtr<AVM1Array>& array)
+		[&](const _GC<AVM1Array>& array)
 		{
-			auto ref = serializer.tryGetRef(array.getPtr());
-			if (ref.hasValue())
-			{
-				serializer.writeRef(name, *ref);
-				return;
-			}
-
-			Amf0ArraySerializer writer
+			auto pair = serializer.writeArray
 			(
-				serializer,
+				name,
 				array.getPtr()
 			);
 
-			serialize(act, array, writer);
-			writer.commit(name, array->getLength(act));
-		},
-		[&](const GcPtr<AVM1XMLNode>& node)
-		{
-			serializer.writeXML(name, node->toString(act));
-		},
-		[&](const GcPtr<AVM1Date>& date)
-		{
-			serializer.writeDate(name, date->getTime());
-		},
-		[&](const GcPtr<AVM1Object>& obj)
-		{
-			auto ref = serializer.tryGetRef(obj.getPtr());
-			if (ref.hasValue())
+			if (!pair.first.hasValue())
 			{
-				serializer.writeRef(name, *ref);
+				serializer.writeRef(name, pair.second);
 				return;
 			}
 
-			Amf0ObjectSerializer writer
+			auto& writer = *pair.first;
+			serialize(act, array, writer);
+			writer.commit(name, array->getLength(act));
+		},
+		[&](const _GC<AVM1XMLNode>& node)
+		{
+			serializer.writeXML(name, node->toString(act));
+		},
+		[&](const _GC<AVM1Date>& date)
+		{
+			serializer.writeDate(name, date->getTime().toMs());
+		},
+		[&](const _GC<AVM1Object>& obj)
+		{
+			auto pair = serializer.writeObject
 			(
-				serializer,
+				name,
 				obj.getPtr()
 			);
 
+			if (!pair.first.hasValue())
+			{
+				serializer.writeRef(name, pair.second);
+				return;
+			}
+
+			auto& writer = *pair.first;
 			serialize(act, obj, writer);
 			writer.commit(name);
 		}
@@ -114,15 +122,15 @@ void AVM1SharedObject::serializeValue
 		[&](const tiny_string& str)
 		{
 		#endif
-			serializer.writeStr(name, str);
+			serializer.writeString(name, str);
 		},
-		[&](const GcPtr<AVM1MovieClipRef>&)
+		[&](const _GC<AVM1MovieClipRef>&)
 		{
 			serializer.writeUndefined(name);
 		},
 		[&](const UndefinedVal&) { serializer.writeUndefined(name); },
 		[&](const NullVal&) { serializer.writeNull(name); },
-		[&](const GcPtr<AVM1Object>& obj) { obj->visit(objVisitor); }
+		[&](const _GC<AVM1Object>& obj) { obj->visit(objVisitor); }
 	));
 }
 
@@ -130,7 +138,7 @@ void AVM1SharedObject::serialize
 (
 	AVM1Activation& act,
 	const GcPtr<AVM1Object>& obj,
-	Amf0Serializer& serializer
+	Amf0SerializerBase& serializer
 )
 {
 	auto keys = obj->getKeys(act, false);
@@ -154,42 +162,60 @@ AVM1Value AVM1SharedObject::deserializeValue
 	std::vector<GcPtr<AVM1Object>>& refMap
 )
 {
-	auto addRef = [&](const GcPtr<AVM1Object>& obj)
+	auto addRef = [&](const _GC<AVM1Object>& obj)
 	{
-		// NOTE: This **SHOULD** always be valid, but check anyways, just
-		// to be sure.
-		if (!reader.hasRef(value))
-			return;
 		refMap.push_back(obj);
+	};
+
+	auto handleObj = [&](Span<const AMF0Element> elems)
+	{
+		auto obj = NEW_GC_PTR(act.getGcCtx(), AVM1Object
+		(
+			act.getGcCtx(),
+			act.getPrototypes().object->proto
+		));
+
+		addRef(obj);
+
+		for (const auto& elem : elems)
+		{
+			obj->defineValue
+			(
+				elem.first,
+				deserializeValue(act, reader, elem.second, refMap)
+			);
+		}
+		return obj;
 	};
 
 	return value.visit(makeVisitor
 	(
-		[&](const AMFUndefinedVal&) { return AVM1Value::undefinedVal; },
-		[&](const AMFNullVal&) { return AVM1Value::nullVal; },
-		[&](const tiny_string& str) { return AVM1Value(str); }
+		[&](const AMF0Undefined&) { return AVM1Value::undefinedVal; },
+		[&](const AMF0Null&) { return AVM1Value::nullVal; },
+		[&](const tiny_string& str) { return AVM1Value(str); },
 		[&](bool flag) { return AVM1Value(flag); },
 		[&](number_t num) { return AVM1Value(num); },
-		[&](const AMFECMAArray& amfArray)
+		[&](const AMF0ECMAArray& amfArray)
 		{
 			auto array = NEW_GC_PTR(act.getGcCtx(), AVM1Array
 			(
 				act,
-				amfArray.getSize()
+				amfArray.size
 			));
 
 			addRef(array);
 
-			for (const auto& elem : amfArray.getElems())
+			for (const auto& elem : amfArray.elems)
 			{
 				auto val = deserializeValue
 				(
 					act,
 					reader,
-					elem.getValue()
+					elem.second,
+					refMap
 				);
 
-				(void)elem.getKey().tryToNumber
+				(void)elem.first.tryToNumber
 				<
 					int32_t
 				>().andThen([&](int32_t i)
@@ -198,60 +224,48 @@ AVM1Value AVM1SharedObject::deserializeValue
 					return makeOptional(i);
 				}).orElse([&]
 				{
-					array->defineValue(elem.getKey(), val);
-					return {};
+					array->defineValue(elem.first, val);
+					return nullOpt;
 				});
 			}
 			return array;
 		},
-		[&](const AMFObject& amfObj)
+		[&](Span<const AMF0Element> obj)
 		{
-			auto obj = NEW_GC_PTR(act.getGcCtx(), AVM1Object
-			(
-				act.getGcCtx(),
-				act.getPrototypes()->object->proto
-			));
-
-			addRef(obj);
-
-			for (const auto& elem : amfObj.getElems())
-			{
-				obj->defineValue
-				(
-					elem.getKey(),
-					deserializeValue(act, reader, elem.getValue(), refMap)
-				);
-			}
-			return obj;
+			return handleObj(obj);
 		},
-		[&](const AMFDate& date)
+		[&](const AMF0TypedObject& obj)
+		{
+			return handleObj(makeSpan(obj.elems));
+		},
+		[&](const AMF0Date& date)
 		{
 			return NEW_GC_PTR(act.getGcCtx(), AVM1Date
 			(
 				act,
-				date.getTime().toFloat()
+				TimeSpec::fromMs(date.date)
 			));
 		},
-		[&](const AMFXML& xml)
+		[&](const AMF0XML& xml)
 		{
 			return NEW_GC_PTR(act.getGcCtx(), AVM1XML
 			(
 				act,
-				xml.getContent()
+				xml.data
 			));
 		},
-		[&](const AMFReference& ref)
+		[&](uint16_t ref)
 		{
 			// NOTE: This **SHOULD** always be a valid reference, but a
 			// "bad" file could lead to an invalid one being created. In
 			// that case, just treat it as `undefined`.
 			return
 			(
-				ref.getIndex() < refMap.size() ?
-				refMap[ref.getIndex()] :
+				ref < refMap.size() ?
+				refMap[ref] :
 				AVM1Value::undefinedVal
 			);
-		}.
+		},
 		[&](const auto&) { return AVM1Value::undefinedVal; }
 	));
 }
@@ -265,7 +279,7 @@ GcPtr<AVM1Object> AVM1SharedObject::deserializeLSO
 	auto obj = NEW_GC_PTR(act.getGcCtx(), AVM1Object
 	(
 		act.getGcCtx(),
-		act.getPrototypes()->object->proto
+		act.getPrototypes().object->proto
 	));
 
 	auto lso = reader.tryParse();
@@ -279,15 +293,15 @@ GcPtr<AVM1Object> AVM1SharedObject::deserializeLSO
 	{
 		obj->defineValue
 		(
-			elem.getKey(),
-			deserializeValue(act, reader, elem.getValue(), refMap)
+			elem.first,
+			deserializeValue(act, reader, elem.second, refMap)
 		);
 	}
 
 	return obj;
 }
 
-LocalSharedObject AVM1SharedObject::makeLSO
+LSO AVM1SharedObject::makeLSO
 (
 	AVM1Activation& act,
 	const tiny_string& name,
@@ -323,7 +337,7 @@ bool AVM1SharedObject::flushData(AVM1Activation& act) const
 			data
 		);
 	}
-	catch (AmfException& e)
+	catch (AMFException& e)
 	{
 		LOG
 		(
@@ -364,7 +378,7 @@ constexpr auto protoFlags =
 template<>
 constexpr auto protoFlags<false> = AVM1PropFlags::DontEnum;
 
-using AVM1SharedObject;
+#define o(func) AVM1SharedObject::func
 
 static constexpr auto protoDecls =
 {
@@ -387,6 +401,8 @@ static constexpr auto objDecls =
 	AVM1_FUNCTION_PROTO(getRemote)
 };
 
+#undef o
+
 GcPtr<AVM1SystemClass> AVM1SharedObject::createClass
 (
 	AVM1DeclContext& ctx,
@@ -402,7 +418,6 @@ GcPtr<AVM1SystemClass> AVM1SharedObject::createClass
 
 AVM1_FUNCTION_BODY(AVM1SharedObject, ctor)
 {
-	new (_this.getPtr()) AVM1SharedObject(act);
 	return AVM1Value::undefinedVal;
 }
 
@@ -415,7 +430,7 @@ AVM1_FUNCTION_BODY(AVM1SharedObject, clear)
 		data->deleteProp(act, key);
 
 	auto sharedObj = _this->as<AVM1SharedObject>();
-	if (!sharedObj.isNull())
+	if (sharedObj != nullptr)
 		sys->getEngineData()->removeSharedObject(sharedObj->name);
 	return AVM1Value::undefinedVal;
 }
@@ -467,12 +482,12 @@ AVM1_FUNCTION_TYPE_BODY(AVM1SharedObject, AVM1SharedObject, getSize)
 		LSOWriter(makeLSO
 		(
 			act,
-			name,
+			_this->name,
 			_this->getProp(act, "data").toObject(act)
 		), data, false);
 		return number_t(data.size());
 	}
-	catch (AmfException& e)
+	catch (AMFException& e)
 	{
 		LOG
 		(
@@ -581,7 +596,7 @@ AVM1_FUNCTION_BODY(AVM1SharedObject, getLocal)
 		return AVM1Value::nullVal;
 	}
 
-	URLInfo movieURL(act.getBaseClip()->getMovie()->getURL());
+	URLInfo movieURL(act.getBaseClip().getMovie().getURL());
 	if (!movieURL.isValid())
 	{
 		LOG
@@ -633,7 +648,7 @@ AVM1_FUNCTION_BODY(AVM1SharedObject, getLocal)
 	{
 		// An empty `localPath` always fails.
 		if (_localPath.empty())
-			return "";
+			return tiny_string();
 
 		// Remove any leading/trailing `/`s.
 		auto localPath = _localPath.stripPrefix('/').stripSuffix('/');
@@ -655,7 +670,7 @@ AVM1_FUNCTION_BODY(AVM1SharedObject, getLocal)
 			"SharedObject.getLocal(): `localPath` doesn't match the SWF "
 			"path."
 		);
-		return "";
+		return tiny_string();
 	});
 
 	if (localPath.empty())
@@ -664,14 +679,14 @@ AVM1_FUNCTION_BODY(AVM1SharedObject, getLocal)
 	// Create the final path: `foo.com/dir/movie.swf/name`.
 	// NOTE: In Flash Player, if `name` is a path containing `/`s, then
 	// it's prefixed with a `#`.
-	tiny_string prefix = path.contains('/') ? "#" : "";
+	tiny_string prefix = name.contains('/') ? "#" : "";
 	auto fullPath = Path(moviePath) / localPath / prefix + name;
 
 	// Don't allow paths with `..` in them, to prevent an SWF from
 	// traversing the file system.
 	bool hasParentDir = std::any_of
 	(
-		fullPath.begin()
+		fullPath.begin(),
 		fullPath.end(),
 		[&](const auto& path) { return path == ".."; }
 	);
@@ -690,7 +705,7 @@ AVM1_FUNCTION_BODY(AVM1SharedObject, getLocal)
 	// `.` files/directories, so, disallow them entirely.
 	bool hasDotPath = std::any_of
 	(
-		fullPath.begin()
+		fullPath.begin(),
 		fullPath.end(),
 		[&](const auto& path) { return path.getStr().startsWith('.'); }
 	);
@@ -715,7 +730,7 @@ AVM1_FUNCTION_BODY(AVM1SharedObject, getLocal)
 
 	// NOTE: `data` should only exist for `SharedObject`s created by
 	// `get{Local,Remote}()`.
-	auto ctor = act.getPrototypes()->sharedObject->ctor;
+	auto ctor = act.getPrototypes().sharedObject->ctor;
 	sharedObj = ctor->construct
 	(
 		act,
@@ -738,7 +753,7 @@ AVM1_FUNCTION_BODY(AVM1SharedObject, getLocal)
 		return NEW_GC_PTR(act.getGcCtx(), AVM1Object
 		(
 			act.getGcCtx(),
-			act.getPrototypes()->object->proto
+			act.getPrototypes().object->proto
 		));
 	}), AVM1PropFlags::DontDelete);
 

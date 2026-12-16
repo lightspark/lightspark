@@ -106,12 +106,10 @@ protected:
 	(
 		const tiny_string& name,
 		number_t val,
-		uint16_t timeZone
+		uint16_t timeZone = 0
 	);
 
 	void writeXML(const tiny_string& name, const tiny_string& str);
-public:
-	virtual ~Amf0SerializerBase() {}
 };
 
 class Amf0Serializer : public Amf0SerializerBase
@@ -170,7 +168,7 @@ private:
 		const tiny_string& name,
 		const AMF0Value& val
 	);
-protected:
+public:
 	uint16_t makeRef() override { return curRef++; }
 	Optional<uint16_t> tryGetRef(void* ptr) const override;
 	void addRef(void* ptr, uint16_t ref) override;
@@ -180,7 +178,7 @@ protected:
 		const AMF0Value& val,
 		bool incRef = true
 	) override;
-public:
+
 	static void writeValue(IAMFWriter& writer, const AMF0Value& val);
 	LSO makeLSO(const tiny_string& name);
 };
@@ -191,7 +189,7 @@ class Amf0ObjectSerializer : public Amf0SerializerBase
 private:
 	std::vector<AMF0Element> elems;
 	Base& parent;
-protected:
+public:
 	uint16_t makeRef() override { return parent.makeRef(); }
 	Optional<uint16_t> tryGetRef(void* ptr) const override
 	{
@@ -209,7 +207,7 @@ protected:
 		const AMF0Value& val,
 		bool incRef = true
 	) override;
-public:
+
 	Amf0ObjectSerializer(Base& _parent) : parent(_parent) {}
 	void commit(const tiny_string& name);
 };
@@ -220,7 +218,7 @@ class Amf0ArraySerializer : public Amf0SerializerBase
 private:
 	std::vector<AMF0Element> elems;
 	Base& parent;
-protected:
+public:
 	uint16_t makeRef() override { return parent.makeRef(); }
 	Optional<uint16_t> tryGetRef(void* ptr) const override
 	{
@@ -238,7 +236,7 @@ protected:
 		const AMF0Value& val,
 		bool incRef = true
 	) override;
-public:
+
 	Amf0ArraySerializer(Base& _parent) : parent(_parent) {}
 	void commit(const tiny_string& name, size_t size);
 };

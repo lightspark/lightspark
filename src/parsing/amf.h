@@ -502,14 +502,14 @@ public:
 	AMF3Value
 	(
 		size_t id,
-		const TraitRef& traits,
+		const TraitsRef& traits,
 		Span<AMF3Element> props
 	);
 
 	AMF3Value
 	(
 		size_t id,
-		const TraitRef& traits,
+		const TraitsRef& traits,
 		Span<AMF3Element> props,
 		Span<AMF3Element> customProps
 	);
@@ -622,7 +622,7 @@ denseArr(id, elems)
 AMF3Value::AMF3Value
 (
 	size_t id,
-	const TraitRef& traits,
+	const TraitsRef& traits,
 	Span<AMF3Element> props
 ) : type(Type::Object), obj(id, traits, props)
 {
@@ -631,7 +631,7 @@ AMF3Value::AMF3Value
 AMF3Value::AMF3Value
 (
 	size_t id,
-	const TraitRef& traits,
+	const TraitsRef& traits,
 	Span<AMF3Element> props,
 	Span<AMF3Element> customProps
 ) : type(Type::CustomObj), customObj(id, traits, props, customProps)

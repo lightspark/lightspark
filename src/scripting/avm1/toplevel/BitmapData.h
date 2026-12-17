@@ -28,9 +28,9 @@
 // Based on Ruffle's `avm1::globals::bitmap_data` crate.
 
 #define BITMAP_DATA_GETTER_DECL(name) \
-	AVM1_GETTER_TYPE_DECL(AVM1BitmapData, name)
+	AVM1_FUNCTION_TYPE_DECL(AVM1BitmapData, get##name)
 #define BITMAP_DATA_GETTER_BODY(name) \
-	AVM1_GETTER_TYPE_BODY(AVM1BitmapData, AVM1BitmapData, name)
+	AVM1_FUNCTION_TYPE_BODY(AVM1BitmapData, AVM1BitmapData, get##name)
 
 #define BITMAP_DATA_FUNCTION_DECL(name) \
 	AVM1_FUNCTION_TYPE_DECL(AVM1BitmapData, name)
@@ -82,12 +82,12 @@ public:
 	BITMAP_DATA_FUNCTION_DECL(getPixel32);
 	BITMAP_DATA_FUNCTION_DECL(setPixel);
 	BITMAP_DATA_FUNCTION_DECL(setPixel32);
-	AVM1_FUNCTION_DECL(copyChannel);
-	AVM1_FUNCTION_DECL(fillRect);
+	BITMAP_DATA_FUNCTION_DECL(copyChannel);
+	BITMAP_DATA_FUNCTION_DECL(fillRect);
 	BITMAP_DATA_FUNCTION_DECL(clone);
 	BITMAP_DATA_FUNCTION_DECL(dispose);
 	BITMAP_DATA_FUNCTION_DECL(floodFill);
-	AVM1_FUNCTION_DECL(noise);
+	BITMAP_DATA_FUNCTION_DECL(noise);
 	BITMAP_DATA_FUNCTION_DECL(colorTransform);
 	BITMAP_DATA_FUNCTION_DECL(getColorBoundsRect);
 	BITMAP_DATA_FUNCTION_DECL(perlinNoise);
@@ -102,7 +102,7 @@ public:
 	BITMAP_DATA_FUNCTION_DECL(scroll);
 	BITMAP_DATA_FUNCTION_DECL(threshold);
 	AVM1_FUNCTION_DECL(compare);
-	BITMAP_DATA_FUNCTION_DECL(loadBitmap);
+	AVM1_FUNCTION_DECL(loadBitmap);
 };
 
 }

@@ -21,22 +21,28 @@
 
 #include "3rdparty/perlinnoise/PerlinNoise.hpp"
 #include "backends/graphics.h"
+#include "backends/bitmap/bitmap_container.h"
 #include "backends/bitmap/bitmap_data.h"
+#include "display_object/Bitmap.h"
 #include "display_object/DisplayObject.h"
 #include "display_object/MovieClip.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/array.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/BitmapData.h"
 #include "scripting/avm1/toplevel/Matrix.h"
+#include "swf.h"
+#include "swf_movie.h"
 #include "swftypes.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 #include "utils/optional.h"
+#include "utils/type_traits.h"
 
 using namespace lightspark;
 
@@ -58,7 +64,7 @@ _R<BitmapData> AVM1BitmapData::getData() const
 
 _NR<BitmapContainer> AVM1BitmapData::getContainer() const
 {
-	return data->getContainer();
+	return data->getBitmapContainer();
 }
 
 bool AVM1BitmapData::isDisposed() const
@@ -71,9 +77,9 @@ bool AVM1BitmapData::isDisposed() const
 #define BITMAP_DATA_FUNC(func) CONSTEXPR_LAMBDA((AVM1_FUNCTION_ARGS) \
 { \
 	auto bitmapData = _this->as<AVM1BitmapData>(); \
-	if (bitmapData.isNull() || bitmapData->isDisposed()) \
+	if (bitmapData == nullptr || bitmapData->isDisposed()) \
 		return AVM1Value(-1.0); \
-	return o(func)(act, bitmapData, args); \
+	return o(func)(act, _MGC(bitmapData), args); \
 })
 
 #define BITMAP_DATA_GETTER_PROTO(name, funcName, ...) \
@@ -94,12 +100,12 @@ static constexpr auto protoDecls =
 	BITMAP_DATA_FUNCTION_PROTO(getPixel32),
 	BITMAP_DATA_FUNCTION_PROTO(setPixel),
 	BITMAP_DATA_FUNCTION_PROTO(setPixel32),
-	AVM1_FUNCTION_PROTO(copyChannel),
-	AVM1_FUNCTION_PROTO(fillRect),
+	BITMAP_DATA_FUNCTION_PROTO(copyChannel),
+	BITMAP_DATA_FUNCTION_PROTO(fillRect),
 	BITMAP_DATA_FUNCTION_PROTO(clone),
 	BITMAP_DATA_FUNCTION_PROTO(dispose),
 	BITMAP_DATA_FUNCTION_PROTO(floodFill),
-	AVM1_FUNCTION_PROTO(noise),
+	BITMAP_DATA_FUNCTION_PROTO(noise),
 	BITMAP_DATA_FUNCTION_PROTO(colorTransform),
 	BITMAP_DATA_FUNCTION_PROTO(getColorBoundsRect),
 	BITMAP_DATA_FUNCTION_PROTO(perlinNoise),
@@ -118,7 +124,7 @@ static constexpr auto protoDecls =
 
 static constexpr auto objDecls =
 {
-	AVM1_FUNCTION_PROTO(loadBitmap);
+	AVM1_FUNCTION_PROTO(loadBitmap)
 };
 
 #undef o
@@ -141,16 +147,18 @@ GcPtr<AVM1SystemClass> AVM1BitmapData::createClass
 
 AVM1_FUNCTION_BODY(AVM1BitmapData, ctor)
 {
-	std::pair<uint32_t, uint32_t> _size;
+	auto th = _this->as<AVM1BitmapData>();
+	if (th == nullptr)
+		return AVM1Value::undefinedVal;
+
+	Vector2u size;
 	bool transparency;
 	uint32_t fillColor;
-	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(_size)
+	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(size.x)(size.y)
 	(
 		transparency,
 		true
 	)(fillColor, UINT32_MAX));
-
-	Vector2u size(_size.first, _size.second);
 
 	if (!isSizeValid(act.getSwfVersion(), size))
 	{
@@ -164,9 +172,9 @@ AVM1_FUNCTION_BODY(AVM1BitmapData, ctor)
 		return AVM1Value::undefinedVal;
 	}
 
-	data = NEW_GC_PTR(act.getGcCtx(), BitmapData
+	th->data = _MR(new BitmapData
 	(
-		act.getGcCtx(),
+		act.getSys(),
 		size,
 		transparency,
 		fillColor
@@ -181,7 +189,7 @@ BITMAP_DATA_GETTER_BODY(Height)
 
 BITMAP_DATA_GETTER_BODY(Width)
 {
-	return number_t(_this->data->getHeight());
+	return number_t(_this->data->getWidth());
 }
 
 BITMAP_DATA_GETTER_BODY(Transparent)
@@ -192,13 +200,13 @@ BITMAP_DATA_GETTER_BODY(Transparent)
 BITMAP_DATA_GETTER_BODY(Rectangle)
 {
 	auto ctor = act.getPrototypes().rectangle->ctor;
-	return ctor->construct(act,
-	{
+	return ctor->construct(act, makeSpan(InitList<AVM1Value>
+	(
 		0.0,
 		0.0,
-		_this->data->getWidth(),
-		_this->data->getHeight()
-	});
+		number_t(_this->data->getWidth()),
+		number_t(_this->data->getHeight())
+	)));
 }
 
 BITMAP_DATA_FUNCTION_BODY(getPixel)
@@ -207,7 +215,7 @@ BITMAP_DATA_FUNCTION_BODY(getPixel)
 	AVM1_ARG_CHECK_RET(AVM1_ARG_UNPACK(pos.x)(pos.y), -1.0);
 	auto container = _this->getContainer();
 	container->flushRenderCalls(act.getSys()->getRenderThread());
-	int32_t ret = container->getPixel(pos, false, false);
+	int32_t ret = container->getPixel(pos, false).toRGB().toUInt();
 	return number_t(ret);
 }
 
@@ -217,7 +225,7 @@ BITMAP_DATA_FUNCTION_BODY(getPixel32)
 	AVM1_ARG_CHECK_RET(AVM1_ARG_UNPACK(pos.x)(pos.y), -1.0);
 	auto container = _this->getContainer();
 	container->flushRenderCalls(act.getSys()->getRenderThread());
-	int32_t ret = container->getPixel(pos, true, false);
+	int32_t ret = container->getPixel(pos, false).toUInt();
 	return number_t(ret);
 }
 
@@ -244,76 +252,150 @@ BITMAP_DATA_FUNCTION_BODY(setPixel32)
 	return AVM1Value::undefinedVal;
 }
 
-AVM1_FUNCTION_BODY(AVM1BitmapData, copyChannel)
+template<typename T, EnableIf<IsFloat<T>::value, bool> = false>
+static Vector2Tmpl<T> getPoint
+(
+	AVM1Activation& act,
+	const _GC<AVM1Object>& obj
+)
 {
-	NullableGcPtr<AVM1Object> rectObj;
-	NullableGcPtr<AVM1BitmapData> source;
-	NullableGcPtr<AVM1Object> sourceRectObj;
-	NullableGcPtr<AVM1Object> destPointObj;
-	int32_t sourceChannel;
-	int32_t destChannel;
-	AVM1_ARG_UNPACK(source).unpack<GcPtr<AVM1Object>>
+	return Vector2Tmpl<T>
 	(
-		sourceRectObj
-	).unpack<GcPtr<AVM1Object>>
-	(
-		destPointObj
-	)(sourceChannel)(destChannel);
+		obj->getProp(act, "x").toNumber(act),
+		obj->getProp(act, "y").toNumber(act)
+	);
+}
 
-	auto data = _this->as<BitmapData>();
-	if (data.isNull())
+template<typename T, EnableIf<IsInt<T>::value, bool> = false>
+static Vector2Tmpl<T> getPoint
+(
+	AVM1Activation& act,
+	const _GC<AVM1Object>& obj
+)
+{
+	return Vector2Tmpl<T>
+	(
+		obj->getProp(act, "x").toInt<T>(act),
+		obj->getProp(act, "y").toInt<T>(act)
+	);
+}
+
+template<typename T, EnableIf<IsFloat<T>::value, bool> = false>
+static Rect<T> getRect(AVM1Activation& act, const _GC<AVM1Object>& obj)
+{
+	return Rect<T>
+	(
+		obj->getProp(act, "x").toNumber(act),
+		obj->getProp(act, "y").toNumber(act),
+		obj->getProp(act, "width").toNumber(act),
+		obj->getProp(act, "height").toNumber(act)
+	);
+}
+
+template<typename T, EnableIf<IsInt<T>::value, bool> = false>
+static Rect<T> getRect(AVM1Activation& act, const _GC<AVM1Object>& obj)
+{
+	return Rect<T>
+	(
+		obj->getProp(act, "x").toInt<T>(act),
+		obj->getProp(act, "y").toInt<T>(act),
+		obj->getProp(act, "width").toInt<T>(act),
+		obj->getProp(act, "height").toInt<T>(act)
+	);
+}
+
+template<typename T = number_t>
+static Optional<Vector2Tmpl<T>> tryGetPoint
+(
+	AVM1Activation& act,
+	const _GC<AVM1Object>& obj
+)
+{
+	if (!obj->hasProp(act, "x") || !obj->hasProp(act, "y"))
+		return {};
+	return getPoint<T>(act, obj);
+}
+
+template<typename T = int32_t>
+static Optional<Rect<T>> tryGetRect
+(
+	AVM1Activation& act,
+	const _GC<AVM1Object>& obj
+)
+{
+	if
+	(
+		!obj->hasProp(act, "x") ||
+		!obj->hasProp(act, "y") ||
+		!obj->hasProp(act, "width") ||
+		!obj->hasProp(act, "height")
+	)
+		return {};
+	return getRect<T>(act, obj);
+}
+
+#define SOURCE_BITMAP(name) \
+	_NGC<AVM1BitmapData> name; \
+	AVM1_ARG_CHECK_RET(unpacker(name), -2.0); \
+	if (name.isNull()) \
+		return -2.0; \
+	if (name->data->isDisposed()) \
+		return -3.0
+
+#define RECT_ARG(name, errorVal) \
+	auto name = tryGetRect<> \
+	( \
+		act, \
+		unpacker.unpack<_GC<AVM1Object>>() \
+	); \
+	if (!name.hasValue()) \
+		return errorVal
+#define POINT_ARG(name, T) \
+	auto name = getPoint<T>(act, unpacker.unpack<_GC<AVM1Object>>())
+
+#define RECT_POINT(pointType, errorVal) \
+	RECT_ARG(sourceRect, errorVal); \
+	POINT_ARG(destPoint, pointType)
+
+#define SOURCE_RECT_POINT(pointType, errorVal) \
+	SOURCE_BITMAP(source); \
+	RECT_POINT(pointType, errorVal)
+
+BITMAP_DATA_FUNCTION_BODY(copyChannel)
+{
+	if (args.size() < 5)
 		return -1.0;
 
-	if (data->isDisposed() || source.isNull())
-		return AVM1Value::undefinedVal;
+	AVM1_ARG_UNPACK_NAMED(unpacker);
+	SOURCE_RECT_POINT(int32_t, -4.0);
+	int32_t sourceChannel;
+	int32_t destChannel;
+	unpacker(sourceChannel)(destChannel);
 
 	// TODO: What happens, if `source` is disposed?
-	Vector2 destPoint
+	_this->data->copyChannel
 	(
-		destPointObj->getProp(act, "x").toInt32(act),
-		destPointObj->getProp(act, "y").toInt32(act)
-	);
-
-	RECT sourceRect
-	(
-		sourceRectObj->getProp(act, "x").toInt32(act),
-		sourceRectObj->getProp(act, "y").toInt32(act),
-		sourceRectObj->getProp(act, "width").toInt32(act),
-		sourceRectObj->getProp(act, "height").toInt32(act)
-	);
-
-	data->copyChannel
-	(
-		sourceBitmap->getData(),
+		source->data,
 		destPoint,
-		sourceRect,
+		*sourceRect,
 		sourceChannel,
 		destChannel
 	);
-	return AVM1Value::undefinedVal;
+	return -1.0;
 }
 
-AVM1_FUNCTION_BODY(AVM1BitmapData, fillRect)
+BITMAP_DATA_FUNCTION_BODY(fillRect)
 {
-	AVM1_ARG_UNPACK_NAMED(unpacker);
-	auto rectObj = unpacker.unpack<GcPtr<AVM1Object>>();
-
-	auto data = _this->as<BitmapData>()
-	if (data.isNull() || data->isDisposed())
+	if (args.size() < 2)
 		return -1.0;
 
+	AVM1_ARG_UNPACK_NAMED(unpacker);
+	RECT_ARG(rect, -1.0);
+
 	uint32_t color;
-	AVM1_ARG_CHECK(unpacker(color));
+	unpacker(color);
 
-	RECT rect
-	(
-		rectObj->getProp(act, "x").toInt32(act),
-		rectObj->getProp(act, "y").toInt32(act),
-		rectObj->getProp(act, "width").toInt32(act),
-		rectObj->getProp(act, "height").toInt32(act)
-	);
-
-	data->fillRect(rect, color);
+	_this->data->fillRect(*rect, color);
 	return AVM1Value::undefinedVal;
 }
 
@@ -321,8 +403,9 @@ BITMAP_DATA_FUNCTION_BODY(clone)
 {
 	return NEW_GC_PTR(act.getGcCtx(), AVM1BitmapData
 	(
+		act.getGcCtx(),
 		_this->getLocalProp(act, "__proto__", false),
-		NEW_GC_PTR(act.getGcCtx(), BitmapData(*_this->data))
+		_MR(new BitmapData(*_this->data))
 	));
 }
 
@@ -334,40 +417,39 @@ BITMAP_DATA_FUNCTION_BODY(dispose)
 
 BITMAP_DATA_FUNCTION_BODY(floodFill)
 {
-	std::pair<int32_t, int32_t> pos;
+	Vector2 pos;
 	uint32_t color;
-	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(pos)(color));
-
-	_this->data->floodFill
-	(
-		Vector2(pos.first, pos.second),
-		color
-	);
+	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(pos.x)(pos.y)(color));
+	_this->data->floodFill(pos, color);
 	return AVM1Value::undefinedVal;
 }
 
-AVM1_FUNCTION_BODY(AVM1BitmapData, noise)
+BITMAP_DATA_FUNCTION_BODY(noise)
 {	
-	AVM1Value seedVal;
-	uint32_t low;
-	uint32_t high;
+	if (args.empty())
+		return -1.0;
+
+	int32_t seed;
+	int32_t low;
+	int32_t high;
 	BitmapChannelOpts channelOpts;
 	bool grayScale;
-	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(seedVal)(low, 0)(high, 0xff)
+	AVM1_ARG_UNPACK(seed)(low, 0)(high, 0xff)
 	(
 		channelOpts,
 		BitmapChannelOpts::RGB
-	)(grayScale, false));
+	)(grayScale, false);
 
+	high = iclamp(high, 0, 0xff);
 	_this->data->noise
 	(
-		seedVal.toInt32(act),
-		low,
+		seed,
+		iclamp(low, 0, 0xff),
 		std::max<uint8_t>(high, low),
 		channelOpts,
 		grayScale
 	);
-	return AVM1Value::undefinedVal;
+	return 0.0;
 }
 
 BITMAP_DATA_FUNCTION_BODY(draw)
@@ -388,13 +470,12 @@ BITMAP_DATA_FUNCTION_BODY(draw)
 	auto sourceObj = sourceVal.toObject(act);
 	auto source = sourceObj->as<DisplayObject>();
 	bool needsCopy = false;
-	if (source.isNull() && sourceObj->is<AVM1BitmapData>())
+	if (source == nullptr && sourceObj->is<AVM1BitmapData>())
 	{
 		auto bitmapData = sourceObj->as<AVM1BitmapData>();
-		// Fast path: Use a temporary `Bitmap` to render the `BitmapData`
-		// (the `Bitmap` will be destroyed in the render thread).
-		source = NEW_GC_PTR(act.getGcCtx(), Bitmap());
-		source->as<Bitmap>()->setupTemporaryBitmap(bitmapData->data);
+		if (bitmapData->data->isDisposed())
+			return -3.0;
+		source = bitmapData->data->getRenderCallBitmap();
 		needsCopy = bitmapData->getContainer() == _this->getContainer();
 	}
 	else
@@ -406,7 +487,7 @@ BITMAP_DATA_FUNCTION_BODY(draw)
 			sourceObj->toDebugString() << ", value; " << sourceVal
 		);
 		_this->data->notifyUsers();
-		return AVM1Value::undefinedVal;
+		return -2.0;
 	}
 
 	_this->data->drawDisplayObject
@@ -417,7 +498,7 @@ BITMAP_DATA_FUNCTION_BODY(draw)
 		blendMode,
 		cxform,
 		clipRect,
-		needscopy
+		needsCopy
 	);
 
 	if (_this->data->hasUsers())
@@ -435,32 +516,26 @@ BITMAP_DATA_FUNCTION_BODY(draw)
 BITMAP_DATA_FUNCTION_BODY(applyFilter)
 {
 	AVM1_ARG_UNPACK_NAMED(unpacker);
-	auto sourceObj = unpacker.unpack<GcPtr<AVM1Object>>();
-	auto source = sourceObj->as<AVM1BitmapData>();
+	SOURCE_BITMAP(source);
 
-	if (source.isNull())
-	{
-		LOG
-		(
-			LOG_ERROR,
-			"BitmapData.applyFilter(): "
-			"Invalid `BitmapData` source: " << sourceObj->toDebugString()
-		);
-		return -1.0;
-	}
+	auto sourceRect = getRect<uint32_t>
+	(
+		act,
+		unpacker.unpack<_GC<AVM1Object>>()
+	);
 
-	RectF sourceRect;
-	Vector2f destPoint;
+	POINT_ARG(destPoint, uint32_t);
+
 	Impl<Filter> filter;
-	unpacker(sourceRect)(destPoint)(filter);
+	unpacker(filter);
 	if (!filter.hasValue())
 		return -1.0;
 
 	_this->data->applyFilter
 	(
 		source->data,
-		sourceRect,
 		destPoint,
+		sourceRect,
 		filter
 	);
 	return 0.0;
@@ -481,37 +556,36 @@ BITMAP_DATA_FUNCTION_BODY(colorTransform)
 	if (args.size() < 2)
 		return -1.0;
 
-	RectF rect;
-	CXFORMWITHALPHA cxform;
-	AVM1_ARG_CHECK_RET(AVM1_ARG_UNPACK.unpackOrThrow(rect)(cxform), -3.0);
+	AVM1_ARG_UNPACK_NAMED(unpacker);
+	RECT_ARG(rect, -2.0);
 
-	_this->data->colorTransform(rect, cxform);
+	CXFORMWITHALPHA cxform;
+	AVM1_ARG_CHECK_RET(unpacker(cxform), -3.0);
+
+	_this->data->colorTransform(*rect, cxform);
 	return -1.0;
 }
 
 BITMAP_DATA_FUNCTION_BODY(getColorBoundsRect)
 {
-	AVM1_ARG_UNPACK_NAMED(unpacker);
-
-	bool findColor;
 	uint32_t mask;
 	uint32_t color;
-	AVM1_ARG_CHECK_RET(AVM1_ARG_UNPACK.unpackAt
+	bool findColor;
+	AVM1_ARG_CHECK_RET(AVM1_ARG_UNPACK(mask)(color)
 	(
-		2,
 		findColor,
 		true
-	)(mask)(color), -1.0);
+	), -1.0);
 
 	auto rect = _this->data->getColorBoundsRect(findColor, mask, color);
 
 	auto proto = act.getPrototypes().rectangle->ctor;
 	return proto->construct(act,
 	{
-		rect.min.x,
-		rect.min.y,
-		rect.max.x,
-		rect.max.y
+		AVM1Value(number_t(rect.min.x)),
+		AVM1Value(number_t(rect.min.y)),
+		AVM1Value(number_t(rect.max.x)),
+		AVM1Value(number_t(rect.max.y))
 	});
 }
 
@@ -541,7 +615,7 @@ BITMAP_DATA_FUNCTION_BODY(perlinNoise)
 
 	for (size_t i = 0; i < numOctaves; ++i)
 	{
-		auto elem = offsets->getElement(act, i).as<AVM1Object>();
+		auto elem = offsetsObj->getElement(act, i).as<AVM1Object>();
 		if (elem.isNull())
 		{
 			offsets.emplace_back(0, 0);
@@ -573,7 +647,7 @@ BITMAP_DATA_FUNCTION_BODY(hitTest)
 {
 	auto getPoint = [&]
 	(
-		const GcPtr<AVM1Object>& obj
+		const _GC<AVM1Object>& obj
 	) -> Optional<Vector2>
 	{
 		auto x = obj->getLocalProp(act, "x", false);
@@ -581,7 +655,7 @@ BITMAP_DATA_FUNCTION_BODY(hitTest)
 		if (!x.hasValue() || !y.hasValue())
 			return {};
 		return Vector2(x->toInt32(act), y->toInt32(act));
-	}
+	};
 
 	using RectType = std::pair
 	<
@@ -595,13 +669,13 @@ BITMAP_DATA_FUNCTION_BODY(hitTest)
 		auto height = obj->getLocalProp(act, "height", false);
 
 		if (!width.hasValue() || !height.hasValue())
-			return std::make_pair(pair, {});
-		return std::make_pair(pair, Vector2
+			return RectType(point, {});
+		return RectType(point, Vector2
 		(
 			width->toInt32(act),
 			height->toInt32(act)
 		));
-	}
+	};
 
 	AVM1_ARG_UNPACK_NAMED(unpacker);
 	auto firstPoint = getPoint(unpacker.unpack<GcPtr<AVM1Object>>());
@@ -646,8 +720,8 @@ BITMAP_DATA_FUNCTION_BODY(hitTest)
 		(
 			*firstPoint,
 			firstThreshold,
-			bitmapData,
-			*secondPoint
+			bitmapData->data,
+			*secondPoint,
 			iclamp(secondAlphaThreshold, 0, 0xff)
 		);
 	}
@@ -676,96 +750,71 @@ BITMAP_DATA_FUNCTION_BODY(hitTest)
 
 BITMAP_DATA_FUNCTION_BODY(copyPixels)
 {
+	if (args.size() < 3)
+		return -1.0;
+
 	AVM1_ARG_UNPACK_NAMED(unpacker);
+	SOURCE_RECT_POINT(int32_t, -4.0);
+	bool mergeAlpha = unpacker.unpackAt<bool>(5, false);
+	_NGC<AVM1BitmapData> alphaBitmapData;
 
-	NullableGcPtr<AVM1BitmapData> source
-	RectF sourceRect;
-	Vector2f destPoint;
-	unpacker(source)(sourceRect)(destPoint);
-
-	if (source.isNull() || source->data->isDisposed())
-		return AVM1Value::undefinedVal;
-
-	bool mergeAlpha;
-	NullableGcPtr<AVM1BitmapData> alphaBitmapData;
-
-	unpacker.unpackAt(5, mergeAlpha, false)(alphaBitmapData);
+	unpacker(alphaBitmapData);
 	if (alphaBitmapData.isNull())
 	{
 		_this->data->copyPixels
 		(
 			source,
-			sourceRect,
+			*sourceRect,
 			destPoint,
 			mergeAlpha
 		);
-		return AVM1Value::undefinedVal;
+		return 0.0;
 	}
 
-	if (source->data->isDisposed())
-		return AVM1Value::undefinedVal;
-
-	Vector2f alphaPoint;
-	unpacker(alphaPoint);
-
+	POINT_ARG(alphaPoint, int32_t);
 	_this->data->copyPixels
 	(
 		source->data,
-		sourceRect,
+		*sourceRect,
 		destPoint,
 		alphaBitmapData->data,
 		alphaPoint,
 		mergeAlpha
 	);
-	return AVM1Value::undefinedVal;
+	return 0.0;
 }
 
 BITMAP_DATA_FUNCTION_BODY(merge)
 {
-	NullableGcPtr<AVM1BitmapData> source
-	RectF sourceRect;
-	Vector2f destPoint;
+	AVM1_ARG_UNPACK_NAMED(unpacker);
+	SOURCE_RECT_POINT(int32_t, -4.0);
 	int32_t redMult;
 	int32_t greenMult;
 	int32_t blueMult;
 	int32_t alphaMult;
 
-	AVM1_ARG_UNPACK_MULTIPLE
+	unpacker.unpackArgs
 	(
-		source,
-		sourceRect,
-		destPoint,
 		redMult,
 		greenMult,
 		blueMult,
 		alphaMult
 	);
 
-	if (source.isNull() || source->data->isDisposed())
-		return AVM1Value::undefinedVal;
-
-	_this->data->merge
+	_this->data->merge(source->data, destPoint, *sourceRect, RGBA
 	(
-		source->data,
-		sourceRect,
-		destPoint,
 		iclamp(redMult, 0, 255),
 		iclamp(greenMult, 0, 255),
 		iclamp(blueMult, 0, 255),
 		iclamp(alphaMult, 0, 255)
-	);
-	return AVM1Value::undefinedVal;
+	));
+	return -1.0;
 }
 
 BITMAP_DATA_FUNCTION_BODY(paletteMap)
 {
 	AVM1_ARG_UNPACK_NAMED(unpacker);
-
-	NullableGcPtr<AVM1BitmapData> source
-	RectF sourceRect;
-	Vector2f destPoint;
-
-	unpacker(source)(sourceRect)(destPoint);
+	SOURCE_RECT_POINT(int32_t, -4.0);
 
 	auto getChannel = [&](size_t shift)
 	{
@@ -774,7 +823,7 @@ BITMAP_DATA_FUNCTION_BODY(paletteMap)
 		auto obj = arg.as<AVM1Object>();
 
 		std::array<uint32_t, 256> ret = { 0 };
-		for (size_t i < 0; i < ret.size(); ++i)
+		for (size_t i = 0; i < ret.size(); ++i)
 		{
 			ret[i] = !obj.isNull() ? obj->getElement
 			(
@@ -788,13 +837,10 @@ BITMAP_DATA_FUNCTION_BODY(paletteMap)
 		return ret;
 	};
 
-	if (source.isNull() || source->data->isDisposed())
-		return AVM1Value::undefinedVal;
-
 	_this->data->paletteMap
 	(
 		source->data,
-		sourceRect,
+		*sourceRect,
 		destPoint,
 		// `redArray`.
 		getChannel(16),
@@ -805,35 +851,17 @@ BITMAP_DATA_FUNCTION_BODY(paletteMap)
 		// `alphaArray`.
 		getChannel(24)
 	);
-	return AVM1Value::undefinedVal;
+	return -1.0;
 }
 
 BITMAP_DATA_FUNCTION_BODY(pixelDissolve)
 {
 	AVM1_ARG_UNPACK_NAMED(unpacker);
-
-	NullableGcPtr<AVM1BitmapData> source
-	auto sourceRect = AVM1MovieClip::objToRect
-	(
-		act,
-		unpacker(source).unpack<GcPtr<AVM1Object>>()
-	);
-
-	if (!sourceRect.hasValue())
-	{
-		// Invalid `sourceRect`.
-		return -4.0;
-	}
-
-	if (source.isNull() || source->data->isDisposed())
-		return -1.0;
-
-	Vector2f destPoint;
+	SOURCE_RECT_POINT(int32_t, -4.0);
 	int32_t randomSeed;
 	int32_t numPixels;
 	uint32_t fillColor;
-	unpack.unpackNoError(destPoint);
-	AVM1_ARG_CHECK_RET(unpack.unpackNoError(destPoint)
+	AVM1_ARG_CHECK_RET(unpacker
 	(
 		randomSeed,
 		0
@@ -842,15 +870,15 @@ BITMAP_DATA_FUNCTION_BODY(pixelDissolve)
 	// returns `0`.
 	)(numPixels)(fillColor, 0), 0.0);
 
-	return _this->data->pixelDissolve
+	return number_t(_this->data->pixelDissolve
 	(
 		source->data,
-		sourceRect,
+		*sourceRect,
 		destPoint,
 		randomSeed,
 		numPixels,
 		fillColor
-	);
+	));
 }
 
 BITMAP_DATA_FUNCTION_BODY(scroll)
@@ -866,14 +894,12 @@ BITMAP_DATA_FUNCTION_BODY(threshold)
 {
 	AVM1_ARG_UNPACK_NAMED(unpacker);
 
-	NullableGcPtr<AVM1BitmapData> source
-	RectF sourceRect;
-	Vector2f destPoint;
+	SOURCE_RECT_POINT(int32_t, -4.0);
 	ThresholdOp operation;
 	AVM1_ARG_CHECK_RET(unpacker.unpackArgsNoError
 	(
 		source,
-		sourceRect,
+		*sourceRect,
 		destPoint
 	// Bail early, if `operation` isn't a valid string.
 	)(operation), 0.0);
@@ -884,13 +910,10 @@ BITMAP_DATA_FUNCTION_BODY(threshold)
 	bool copySource;
 	unpacker(threshold)(color, 0)(mask, UINT32_MAX)(copySource, false);
 
-	if (source.isNull() || source->data->isDisposed())
-		return AVM1Value::undefinedVal;
-
 	return number_t(_this->data->getThreshold
 	(
 		source->data,
-		sourceRect,
+		*sourceRect,
 		destPoint,
 		operation,
 		threshold,
@@ -912,7 +935,7 @@ AVM1_FUNCTION_BODY(AVM1BitmapData, compare)
 	};
 
 	auto bitmapData = _this->as<AVM1BitmapData>();
-	if (bitmapData.isNull())
+	if (bitmapData == nullptr)
 		return number_t(CompareErrors::NonBitmap);
 
 	if (bitmapData->data->isDisposed())
@@ -922,7 +945,7 @@ AVM1_FUNCTION_BODY(AVM1BitmapData, compare)
 		return number_t(CompareErrors::NonBitmap);
 	}
 
-	NullableGcPtr<AVM1BitmapData> source;
+	_NGC<AVM1BitmapData> source;
 	// NOTE: Despite the AS1/2 docs stating that `-1` should be returned
 	// here, Flash Player actually returns `-2` instead.
 	AVM1_ARG_CHECK_RET
@@ -946,6 +969,7 @@ AVM1_FUNCTION_BODY(AVM1BitmapData, compare)
 
 	return NEW_GC_PTR(act.getGcCtx(), AVM1BitmapData
 	(
+		act.getGcCtx(),
 		_this->getLocalProp(act, "__proto__", false),
 		bitmapData->data
 	));
@@ -955,11 +979,10 @@ AVM1_FUNCTION_BODY(AVM1BitmapData, loadBitmap)
 {
 	tiny_string name;
 	AVM1_ARG_UNPACK(name);
-
-	auto movie = act.getTargetOrRootClip()->getMovie();
+	auto& movie = act.getTargetOrRootClip().getMovie();
 	auto tag = dynamic_cast<BitmapTag*>
 	(
-		movie->dictionaryLookupByName(name)
+		movie.dictionaryLookupByName(name)
 	);
 
 	if (tag == nullptr)

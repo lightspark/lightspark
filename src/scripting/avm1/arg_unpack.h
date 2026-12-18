@@ -311,6 +311,7 @@ private:
 	bool valid;
 	bool isStrict;
 	bool definedOnly;
+	bool canError;
 
 	bool isValidArg(size_t i) const
 	{
@@ -337,7 +338,8 @@ public:
 	pos(0),
 	valid(true),
 	isStrict(false),
-	definedOnly(false) {}
+	definedOnly(false),
+	canError(true) {}
 
 	bool isValid() const { return valid; }
 	Span<const AVM1Value> getArgs() const { return args; }
@@ -386,6 +388,18 @@ public:
 	AVM1ArgUnpacker& withoutDefinedOnly()
 	{
 		definedOnly = false;
+		return *this;
+	}
+
+	AVM1ArgUnpacker& withError()
+	{
+		canError = true;
+		return *this;
+	}
+
+	AVM1ArgUnpacker& withoutError()
+	{
+		canError = false;
 		return *this;
 	}
 
@@ -451,7 +465,7 @@ public:
 	{
 		if (!isValidArg(i))
 		{
-			valid = false;
+			valid = !canError;
 			return T(defaultVal);
 		}
 
@@ -467,7 +481,7 @@ public:
 	{
 		if (!isValidArg(i))
 		{
-			valid = false;
+			valid = !canError;
 			return func();
 		}
 
@@ -529,7 +543,7 @@ public:
 	{
 		if (!isValidArg(i, func))
 		{
-			valid = false;
+			valid = !canError;
 			return T(defaultVal);
 		}
 
@@ -546,7 +560,7 @@ public:
 	{
 		if (!isValidArg(i, func))
 		{
-			valid = false;
+			valid = !canError;
 			return func2();
 		}
 
@@ -587,11 +601,25 @@ public:
 	}
 
 	template<typename T = AVM1Value>
+	T unpackNoError()
+	{
+		auto tmp = *this;
+		return tmp.withoutError().unpack<T>();
+	}
+
+	template<typename T = AVM1Value>
 	AVM1ArgUnpacker& unpackArgs(T& value) { return (*this)(value); }
 	template<typename T = AVM1Value, typename... Args>
 	AVM1ArgUnpacker& unpackArgs(T& value, Args&&... args)
 	{
 		return (*this)(value).unpackArgs(std::forward<Args>(args)...);
+	}
+
+	template<typename... Args>
+	AVM1ArgUnpacker& unpackArgsNoError(Args&&... args)
+	{
+		auto tmp = *this;
+		return tmp.withoutError().unpackArgs(std::forward<Args>(args)...);
 	}
 
 	template<typename T = AVM1Value>

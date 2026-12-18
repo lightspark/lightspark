@@ -39,6 +39,10 @@ class AVM1Value;
 class AVM1ColorTransform : public AVM1Object, public ColorTransformBase
 {
 public:
+	using ColorTransformBase::operator=;
+	using ColorTransformBase::getRGB;
+	using ColorTransformBase::setfromRGB;
+
 	AVM1ColorTransform
 	(
 		AVM1Activation& act,

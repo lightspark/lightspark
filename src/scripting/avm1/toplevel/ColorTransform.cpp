@@ -24,15 +24,16 @@
 #include "display_object/DisplayObject.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/array.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/ColorTransform.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 #include "utils/optional.h"
 
 using namespace lightspark;
@@ -49,7 +50,7 @@ AVM1ColorTransform::AVM1ColorTransform
 	act.getPrototypes().colorTransform->proto
 ), ColorTransformBase(ct) {}
 
-using AVM1ColorTransform;
+#define o(func) AVM1ColorTransform::func
 
 static constexpr auto protoDecls =
 {
@@ -65,6 +66,8 @@ static constexpr auto protoDecls =
 	AVM1_FUNCTION_TYPE_PROTO(AVM1ColorTransform, concat),
 	AVM1_FUNCTION_PROTO(toString),
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1ColorTransform::createClass
 (
@@ -82,11 +85,10 @@ AVM1_FUNCTION_BODY(AVM1ColorTransform, ctor)
 	ColorTransformBase ct;
 	AVM1_ARG_UNPACK(ct);
 
-	return _this.constCast() = NEW_GC_PTR(act.getGcCtx(), AVM1ColorTransform
-	(
-		act,
-		ct
-	));
+	auto th = _this->as<AVM1ColorTransform>();
+	if (th != nullptr)
+		*th = ct;
+	return _this;
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1ColorTransform, AVM1ColorTransform, RedMultiplier)
@@ -206,16 +208,14 @@ AVM1_FUNCTION_BODY(AVM1ColorTransform, toString)
 		return _this->getProp(act, str).toString(act);
 	};
 
-	std::stringstring s;
-	return
-	(
-		s << "(redMultiplier=" << getPropStr("redMultiplier") <<
-		", greenMultiplier=" << getPropStr("greenMultiplier") <<
-		", blueMultiplier=" << getPropStr("blueMultiplier") <<
-		", alphaMultiplier=" << getPropStr("alphaMultiplier") <<
-		", redOffset=" << getPropStr("redOffset") <<
-		", greenOffset=" << getPropStr("greenOffset") <<
-		", blueOffset=" << getPropStr("blueOffset") <<
-		", alphaOffset=" << getPropStr("alphaOffset") << ')'
-	).str();
+	std::stringstream s;
+	s << "(redMultiplier=" << getPropStr("redMultiplier") <<
+	", greenMultiplier=" << getPropStr("greenMultiplier") <<
+	", blueMultiplier=" << getPropStr("blueMultiplier") <<
+	", alphaMultiplier=" << getPropStr("alphaMultiplier") <<
+	", redOffset=" << getPropStr("redOffset") <<
+	", greenOffset=" << getPropStr("greenOffset") <<
+	", blueOffset=" << getPropStr("blueOffset") <<
+	", alphaOffset=" << getPropStr("alphaOffset") << ')';
+	return tiny_string(s.str());
 }

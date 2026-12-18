@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -22,13 +22,15 @@
 #include "display_object/DisplayObject.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/Color.h"
+#include "swf.h"
 #include "swftypes.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 
 using namespace lightspark;
 
@@ -41,11 +43,11 @@ constexpr auto protoFlags =
 	AVM1PropFlags::ReadOnly
 );
 
-using AVM1Color;
-
 #define AVM1_PROPERTY_FUNC_PROTO(name, ...) \
-	AVM1Decl("get"#name, AVM1_GETTER_FUNC(name), ##__VA_ARGS__), \
-	AVM1Decl("set"#name, AVM1_SETTER_FUNC(name), ##__VA_ARGS__)
+	AVM1Decl("get"#name, AVM1_GETTER(name), ##__VA_ARGS__), \
+	AVM1Decl("set"#name, AVM1_SETTER(name), ##__VA_ARGS__)
+
+#define o(func) AVM1Color::func
 
 static constexpr auto protoDecls =
 {
@@ -53,7 +55,8 @@ static constexpr auto protoDecls =
 	AVM1_PROPERTY_FUNC_PROTO(Transform, protoFlags)
 };
 
-#undef AVM1_PROP_FUNC_PROTO
+#undef o
+#undef AVM1_PROPERTY_FUNC_PROTO
 
 GcPtr<AVM1SystemClass> AVM1Color::createClass
 (
@@ -80,29 +83,26 @@ AVM1_FUNCTION_BODY(AVM1Color, ctor)
 	return AVM1Value::undefinedVal;
 }
 
-NullableGcPtr<DisplayObject> AVM1Color::getTarget(AVM1_GETTER_ARGS)
+DisplayObject* AVM1Color::getTarget(AVM1_GETTER_ARGS)
 {
 	// NOTE: The target path is resolved based on the active `tellTarget()`
 	// clip of the stack frame. This means that calls to the same `Color`
 	// object might set the colour of a different clip, depending on
 	// which timeline it was called from!
 	auto target = _this->getProp(act, "target");
-
-	// Don't do anything, if `target` is `undefined`, or empty.
-	if (target.is<UndefinedVal>())
-		return NullGc;
-	return act.resolveTargetClip
+	return !target.isUndefined() ? act.resolveTargetClip
 	(
 		act.getTargetOrRootClip(),
 		target,
 		false
-	);
+	// Don't do anything, if `target` is `undefined`, or empty.
+	) : nullptr;
 }
 
 AVM1_GETTER_BODY(AVM1Color, RGB)
 {
 	auto target = getTarget(act, _this);
-	if (target.isNull())
+	if (target == nullptr)
 		return AVM1Value::undefinedVal;
 
 	auto cxform = target->getColorTransform();
@@ -117,7 +117,7 @@ AVM1_GETTER_BODY(AVM1Color, RGB)
 AVM1_GETTER_BODY(AVM1Color, Transform)
 {
 	auto target = getTarget(act, _this);
-	if (target.isNull())
+	if (target == nullptr)
 		return AVM1Value::undefinedVal;
 
 	auto cxform = target->getColorTransform();
@@ -142,12 +142,13 @@ AVM1_GETTER_BODY(AVM1Color, Transform)
 
 AVM1_SETTER_BODY(AVM1Color, RGB)
 {
+	using Flags = DisplayObject::Flags;
 	auto target = getTarget(act, _this);
-	if (target.isNull())
+	if (target == nullptr)
 		return;
 
 	target->setTransformedByActionScript(true);
-	target->setHasChanged(true);
+	target->setFlag(Flags::HasChanged, true);
 	target->requestInvalidation(act.getSys());
 
 	auto colorTransform = target->getColorTransform();
@@ -165,18 +166,19 @@ AVM1_SETTER_BODY(AVM1Color, RGB)
 
 AVM1_SETTER_BODY(AVM1Color, Transform)
 {
+	using Flags = DisplayObject::Flags;
 	auto target = getTarget(act, _this);
-	if (target.isNull())
+	if (target == nullptr)
 		return;
 
 	target->setTransformedByActionScript(true);
-	target->setHasChanged(true);
+	target->setFlag(Flags::HasChanged, true);
 	target->requestInvalidation(act.getSys());
 
 	auto cxform = target->getColorTransform();
 	auto transform = value.toObject(act);
 
-	auto setMultTerm = [&](const tiny_string& name FIXED8& out)
+	auto setMultTerm = [&](const tiny_string& name, FIXED8& out)
 	{
 		// NOTE: The arguments are only set, if the proerty exists on the
 		// object itself (excluding the prototype).
@@ -189,7 +191,7 @@ AVM1_SETTER_BODY(AVM1Color, Transform)
 		).toInt16(act) * 256 / 100;
 	};
 
-	auto setAddTerm = [&](const tiny_string& name int16_t& out)
+	auto setAddTerm = [&](const tiny_string& name, int16_t& out)
 	{
 		// NOTE: The arguments are only set, if the proerty exists on the
 		// object itself (excluding the prototype).

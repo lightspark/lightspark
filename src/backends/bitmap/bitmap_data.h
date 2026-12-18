@@ -126,6 +126,14 @@ public:
 		_R<BitmapData> source,
 		const Rect<int32_t>& srcRect,
 		const Vector2& destPoint,
+		bool mergeAlpha
+	);
+
+	void copyPixels
+	(
+		_R<BitmapData> source,
+		const Rect<int32_t>& srcRect,
+		const Vector2& destPoint,
 		_R<BitmapData> alphaBitmap,
 		const Vector2f& alphaPoint,
 		bool mergeAlpha

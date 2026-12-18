@@ -248,11 +248,48 @@ void BitmapData::copyPixels
 	_R<BitmapData> source,
 	const Rect<int32_t>& srcRect,
 	const Vector2& destPoint,
+	bool mergeAlpha
+)
+{
+	if (isDisposed())
+		return;
+
+	auto d = source->getRenderCallBitmap();
+	d->setScrollRect(srcRect);
+	MATRIX m;
+	m.translate(destPoint);
+
+	drawDisplayObject
+	(
+		d,
+		m,
+		true,
+		mergeAlpha ? BLENDMODE_NORMAL : BLENDMODE_INTERN_REPLACE,
+		{},
+		{},
+		source->pixels == pixels
+	);
+
+	pixels->addRenderCallBitmap(sys->getRenderThread(), d);
+	notifyUsers();
+}
+
+void BitmapData::copyPixels
+(
+	_R<BitmapData> source,
+	const Rect<int32_t>& srcRect,
+	const Vector2& destPoint,
 	_R<BitmapData> alphaBitmap,
 	const Vector2f& alphaPoint,
 	bool mergeAlpha
 )
 {
+	if (source == alphaBitmap && alphaPoint == srcRect.min)
+	{
+		copyPixels(source, srcRect, destPoint, mergeAlpha);
+		return;
+	}
+
 	if (isDisposed())
 		return;
 

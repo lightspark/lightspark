@@ -70,6 +70,34 @@ public:
 		return Rect<uint32_t>(Vector2u(), getSize());
 	}
 
+	// Determines if the supplied size is valid.
+	//
+	// This enforces the same limits on `BitmapData`'s per the AS docs.
+	// Specifically, from
+	// `https://help.adobe.com/en_US/FlashPlatform/reference/actionscript/3/flash/display/BitmapData.html`:
+	//
+	// "In AIR 1.5 and Flash Player 10, the maximum size for a BitmapData
+	// object is 8,191 pixels in width or height, and the total number
+	// of pixels cannot exceed 16,777,215 pixels. (So, if a BitmapData
+	// object is 8,191 pixels wide, it can only be 2,048 pixels high.)
+	// In Flash Player 9 and earlier and AIR 1.1 and earlier, the
+	// limitation is 2,880 pixels in height and 2,880 in width. Starting
+	// with AIR 3 and Flash player 11, the size limits for a BitmapData
+	// object have been removed. The maximum size of a bitmap is now
+	// dependent on the operating system."
+	//
+	// Along with those limits, the Ruffle team found the following
+	// undocumented limits:
+	//
+	// - A width/height of `0` is invalid on all versions.
+	// - A width/height bigger than `0x6666666` is invalid on all
+	// versions.
+	// - A pixel count (of any width/height) bigger than `0x20000000`
+	// is invalid on all versions.
+	//
+	// All of these limits are currently enforced.
+	static bool isValidSize(uint8_t swfVersion, const Vector2u& size);
+
 	void addUser(Bitmap& bitmap, bool startUpload = true);
 	void removeUser(Bitmap& bitmap);
 	void checkForUpload();

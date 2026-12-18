@@ -160,7 +160,7 @@ AVM1_FUNCTION_BODY(AVM1BitmapData, ctor)
 		true
 	)(fillColor, UINT32_MAX));
 
-	if (!isSizeValid(act.getSwfVersion(), size))
+	if (!BitmapData::isValidSize(act.getSwfVersion(), size))
 	{
 		LOG
 		(

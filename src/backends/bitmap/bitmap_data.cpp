@@ -108,6 +108,31 @@ Vector2u BitmapData::getSize() const
 	return !pixels.isNull() ? pixels->getSize() : Vector2u();
 }
 
+bool BitmapData::isValidSize(uint8_t swfVersion, const Vector2u& size)
+{
+	// A width/height of `0` is invalid on all versions.
+	if (!size.x || !size.y)
+		return false;
+	if (swfVersion < 10)
+		return size <= Vector2u(2880, 2880);
+	if (swfVersion < 13)
+	{
+		return
+		(
+			size < Vector2u(8192, 8192) &&
+			size.x * size.y < 16777215
+		);
+	}
+
+	// NOTE: These limits aren't documented, but seem to be reliable.
+	// TODO: Are these different across various platforms?
+	return
+	(
+		size <= Vector2u(0x6666666, 0x6666666) &&
+		uint64_t(size.x * size.y) < 0x20000000
+	);
+}
+
 void BitmapData::addUser(Bitmap& bitmap, bool startUpload)
 {
 	users.insert(bitmap);

@@ -34,14 +34,33 @@ namespace lightspark
 {
 
 class Bitmap;
-enum class BitmapChannelOptions;
 class BitmapContainer;
 class BitmapRef;
 class ColorTransform;
 class DisplayObject;
 class Filter;
 class SystemState;
-enum class ThresholdOp;
+
+enum class BitmapChannelOptions : uint8_t
+{
+	Red = 1 << 0,
+	Green = 1 << 1,
+	Blue = 1 << 2,
+	RGB = Red | Green | Blue,
+};
+
+enum class ThresholdOp
+{
+	Equal,
+	NotEqual,
+	LessThan,
+	LessEq,
+	GreaterThan,
+	GreaterEq,
+};
+
+using BitmapChannelOpts = BitmapChannelOptions;
+using Vector2u = Vector2Tmpl<uint32_t>;
 
 class BitmapData : public RefCountable
 {
@@ -55,6 +74,9 @@ private:
 	//Avoid cycles by not using automatic references
 	//Bitmap will take care of removing itself when needed
 	std::set<std::reference_wrapper<Bitmap>> users;
+
+	friend class ASBitmapData;
+	friend class AVM1BitmapData;
 	void notifyUsers();
 public:
 	BitmapData(SystemState* _sys, const Vector2u& size = Vector2u());
@@ -98,6 +120,7 @@ public:
 	// All of these limits are currently enforced.
 	static bool isValidSize(uint8_t swfVersion, const Vector2u& size);
 
+	bool hasUsers() const { return !users.empty(); }
 	void addUser(Bitmap& bitmap, bool startUpload = true);
 	void removeUser(Bitmap& bitmap);
 	void checkForUpload();

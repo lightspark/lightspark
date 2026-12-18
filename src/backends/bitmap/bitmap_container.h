@@ -47,6 +47,7 @@ class SystemState;
 
 template<typename T>
 using RefWrapper = std::reference_wrapper<T>;
+using Vector2u = Vector2Tmpl<uint32_t>;
 
 struct RenderDisplayObjectToBitmapContainer
 {
@@ -199,7 +200,7 @@ public:
 		setPixel
 		(
 			Vector2(x, y),
-			RGBA::fromUInt(color),
+			RGBA(color),
 			setAlpha,
 			isPremultiplied
 		);
@@ -217,7 +218,7 @@ public:
 		setPixel
 		(
 			Vector2(x, y),
-			RGBA::fromUInt(color),
+			RGBA(color),
 			setAlpha,
 			isPremultiplied
 		);
@@ -234,7 +235,7 @@ public:
 		setPixel
 		(
 			pos,
-			RGBA::fromUInt(color),
+			RGBA(color),
 			setAlpha,
 			isPremultiplied
 		);

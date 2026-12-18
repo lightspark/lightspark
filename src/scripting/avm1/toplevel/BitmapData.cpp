@@ -36,6 +36,7 @@
 #include "scripting/avm1/runtime.h"
 #include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/BitmapData.h"
+#include "scripting/avm1/toplevel/BitmapFilter.h"
 #include "scripting/avm1/toplevel/Matrix.h"
 #include "swf.h"
 #include "swf_movie.h"
@@ -252,7 +253,11 @@ BITMAP_DATA_FUNCTION_BODY(setPixel32)
 	return AVM1Value::undefinedVal;
 }
 
-template<typename T, EnableIf<IsFloat<T>::value, bool> = false>
+template<typename T, EnableIf<Disj
+<
+	IsFloat<T>,
+	IsSame<T, Twips>
+>::value, bool> = false>
 static Vector2Tmpl<T> getPoint
 (
 	AVM1Activation& act,
@@ -280,7 +285,11 @@ static Vector2Tmpl<T> getPoint
 	);
 }
 
-template<typename T, EnableIf<IsFloat<T>::value, bool> = false>
+template<typename T, EnableIf<Disj
+<
+	IsFloat<T>,
+	IsSame<T, Twips>
+>::value, bool> = false>
 static Rect<T> getRect(AVM1Activation& act, const _GC<AVM1Object>& obj)
 {
 	return Rect<T>
@@ -420,7 +429,7 @@ BITMAP_DATA_FUNCTION_BODY(floodFill)
 	Vector2 pos;
 	uint32_t color;
 	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(pos.x)(pos.y)(color));
-	_this->data->floodFill(pos, color);
+	_this->getContainer()->floodFill(pos, color);
 	return AVM1Value::undefinedVal;
 }
 
@@ -454,18 +463,27 @@ BITMAP_DATA_FUNCTION_BODY(noise)
 
 BITMAP_DATA_FUNCTION_BODY(draw)
 {
+
+	AVM1_ARG_UNPACK_NAMED(unpacker);
+
 	AVM1Value sourceVal;
 	MATRIX matrix;
 	CXFORMWITHALPHA cxform;
 	AS_BLENDMODE blendMode;
-	Optional<RectF> clipRect;
-	bool smooth;
-
-	AVM1_ARG_UNPACK(sourceVal)(matrix)(cxform)
+	unpacker(sourceVal)(matrix)(cxform)
 	(
 		blendMode,
 		BLENDMODE_NORMAL
-	)(clipRect)(smooth, false);
+	);
+
+	auto clipRect = tryGetRect<Twips>
+	(
+		act,
+		unpacker.unpack<_GC<AVM1Object>>()
+	).asRef();
+
+	bool smooth;
+	unpacker(smooth, false);
 
 	auto sourceObj = sourceVal.toObject(act);
 	auto source = sourceObj->as<DisplayObject>();
@@ -526,9 +544,10 @@ BITMAP_DATA_FUNCTION_BODY(applyFilter)
 
 	POINT_ARG(destPoint, uint32_t);
 
-	Impl<Filter> filter;
+	_NGC<AVM1BitmapFilter> filter;
 	unpacker(filter);
-	if (!filter.hasValue())
+
+	if (filter.isNull())
 		return -1.0;
 
 	_this->data->applyFilter
@@ -536,7 +555,7 @@ BITMAP_DATA_FUNCTION_BODY(applyFilter)
 		source->data,
 		destPoint,
 		sourceRect,
-		filter
+		*filter
 	);
 	return 0.0;
 }
@@ -763,7 +782,7 @@ BITMAP_DATA_FUNCTION_BODY(copyPixels)
 	{
 		_this->data->copyPixels
 		(
-			source,
+			source->data,
 			*sourceRect,
 			destPoint,
 			mergeAlpha

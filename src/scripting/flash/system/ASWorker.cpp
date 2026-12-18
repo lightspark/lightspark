@@ -727,8 +727,7 @@ void ASWorker::markCheckedObjectsAsReachable(garbagecollectorstate& gcState)
 		return;
 	for (auto it = gcState.checkedobjects.begin(); it != gcState.checkedobjects.end(); it++)
 	{
-		if ((*it)->markedforgarbagecollection
-			|| (*it)->gccounter.ignore
+		if ((*it)->gccounter.ignore
 			|| (*it)->deletedingarbagecollection
 			|| (*it)->gccounter.hasmember)
 			continue;
@@ -763,8 +762,13 @@ void ASWorker::processGarbageCollection(bool force)
 		hasEntries=false;
 		while (ogc)
 		{
-			assert(ogc->gccounter.isReachable==false);
 			ASObject* ogcnext = ogc->gcNext;
+			if (ogc->gccounter.isReachable)
+			{
+				ogc = ogcnext;
+				continue;
+			}
+
 			assert(!ogc->deletedingarbagecollection);
 			this->removeObjectFromGarbageCollector(ogc);
 			ogc->markedforgarbagecollection = false;
@@ -773,7 +777,10 @@ void ASWorker::processGarbageCollection(bool force)
 				assert(ogc->deletedingarbagecollection);
 				hasEntries=true;
 			}
-			ogc = ogcnext;
+			if (this->gcStart == this->gcEnd)
+				ogc = this->gcStart;
+			else
+				ogc = ogcnext;
 		}
 	}
 	// delete all objects that were marked for destruction during gc

@@ -24,7 +24,6 @@
 
 #include "backends/net_stream.h"
 #include "gc/ptr.h"
-#include "interfaces/backends/net_stream.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/object.h"
 #include "tiny_string.h"
@@ -43,26 +42,26 @@ class AVM1DeclContext;
 class NetStream;
 class SystemState;
 
-class AVM1NetStream : public AVM1Object, public INetStreamObject
+class AVM1NetStream : public AVM1Object, public NetStream
 {
-private:
-	_GC<NetStream> stream;
-
-	using INetStreamObject::StatusEventValues;
-	void triggerStatusEvent
-	(
-		SystemState* sys,
-		const StatusEventValues& values
-	) override;
-
-	void handleScriptData
-	(
-		SystemState* sys,
-		const tiny_string& varName,
-		const AMFValue& varValue
-	) override;
 public:
-	AVM1NetStream(AVM1Activation& act);
+	using NetStream::play;
+	using NetStream::resume;
+	using NetStream::pause;
+	using NetStream::togglePause;
+	using NetStream::close;
+	using NetStream::seek;
+	using NetStream::getBytesLoaded;
+	using NetStream::getBytesTotal;
+	using NetStream::getTime;
+	using NetStream::getBufferLength;
+	using NetStream::getBufferTime;
+	using NetStream::setBufferTime;
+
+	AVM1NetStream(AVM1Activation& act) :
+	AVM1Object(act),
+	NetStream(_MGC(this)) {}
+
 	static GcPtr<AVM1SystemClass> createClass
 	(
 		AVM1DeclContext& ctx,

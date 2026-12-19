@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -23,13 +23,13 @@
 #include "gc/context.h"
 #include "parsing/amf0_generator.h"
 #include "scripting/avm1/activation.h"
-#include "scripting/avm1/amf.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/NetStream.h"
 #include "swf.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 #include "utils/span.h"
 #include "utils/timespec.h"
 
@@ -37,109 +37,28 @@ using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::netstream` crate.
 
-AVM1NetStream::AVM1NetStream(AVM1Activation& act) :
-AVM1Object(act),
-stream(NEW_GC_PTR(act.getGcCtx(), NetStream(this)))
-{
-}
-
-void AVM1NetStream::triggerStatusEvent
-(
-	SystemState* sys,
-	const StatusEventValues& values
-)
-{
-	const auto& ctx = *sys->getAVM1Ctx();
-	AVM1Activation act
-	(
-		ctx,
-		"NetStream.onStatus()",
-		sys->stage->getRoot()
-	);
-
-	auto infoObj = NEW_GC_PTR(act.getGcCtx(), AVM1Object(act));
-	for (const auto& pair : values)
-		infoObj->setProp(act, pair.first, pair.second);
-
-	try
-	{
-		(void)callMethod
-		(
-			act,
-			"onStatus",
-			{ infoObj },
-			AVM1ExecutionReason::Special
-		);
-	}
-	catch (std::exception& e)
-	{
-		LOG
-		(
-			LOG_ERROR,
-			"`AVM1NetStream::triggerStatusEvent()`: Exception thrown "
-			"while handling an `onStatus()` event from a `NetStream`. "
-			"Reason: " << e.what()
-		);
-	}
-}
-
-void AVM1NetStream::handleScriptData
-(
-	SystemState* sys,
-	const tiny_string& varName,
-	const AMFValue& varValue
-)
-{
-	const auto& ctx = *sys->getAVM1Ctx();
-	AVM1Activation act
-	(
-		ctx,
-		tiny_string("FLV: ") + varName,
-		sys->stage->getRoot()
-	);
-
-	try
-	{
-		(void)callMethod
-		(
-			act,
-			varName,
-			{ deserializeAVM1Value(act, varValue) }
-			AVM1ExecutionReason::Special
-		);
-	}
-	catch (std::exception& e)
-	{
-		LOG
-		(
-			LOG_ERROR,
-			"`AVM1NetStream::handleScriptData()`: Exception thrown "
-			"while running a script data handler from a `NetStream`. "
-			"Reason: " << e.what()
-		);
-	}
-}
-
 constexpr auto protoFlags =
 (
 	AVM1PropFlags::DontEnum |
 	AVM1PropFlags::DontDelete
 );
 
-using AVM1NetStream;
+#define o(func) AVM1NetStream::func
 
 static constexpr auto protoDecls =
 {
-	AVM1_GETTER_TYPE_PROTO(AVM1NetStream, BufferLength),
-	AVM1_PROPERTY_TYPE_PROTO(AVM1NetStream, BufferTime),
-	AVM1_GETTER_TYPE_PROTO(AVM1NetStream, BytesLoaded),
-	AVM1_GETTER_TYPE_PROTO(AVM1NetStream, BytesTotal),
-	AVM1_GETTER_TYPE_PROTO(AVM1NetStream, Time),
+	AVM1_GETTER_TYPE_PROTO(AVM1NetStream, bufferLength, BufferLength),
+	AVM1_GETTER_TYPE_PROTO(AVM1NetStream, bufferTime, BufferTime),
+	AVM1_GETTER_TYPE_PROTO(AVM1NetStream, bytesLoaded, BytesLoaded),
+	AVM1_GETTER_TYPE_PROTO(AVM1NetStream, bytesTotal, BytesTotal),
+	AVM1_GETTER_TYPE_PROTO(AVM1NetStream, time, Time),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1NetStream, play, protoFlags),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1NetStream, pause, protoFlags),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1NetStream, seek, protoFlags),
 	AVM1_SETTER_FUNC_TYPE_PROTO(AVM1NetStream, BufferTime, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1NetStream::createClass
 (
@@ -194,18 +113,18 @@ AVM1_FUNCTION_TYPE_BODY(AVM1NetStream, AVM1NetStream, play)
 	tiny_string name;
 	AVM1_ARG_UNPACK(name);
 
-	_this->stream->play(act.getSys(), name);
+	_this->play(name);
 	return AVM1Value::undefinedVal;
 }
 
 AVM1_FUNCTION_TYPE_BODY(AVM1NetStream, AVM1NetStream, pause)
 {
-	if (args.empty() || args[0].is<UndefinedVal>())
-		_this->stream->togglePaused(act.getSys());
+	if (args.empty() || args[0].isUndefined())
+		_this->togglePause();
 	else if (args[0].toBool(act.getSwfVersion()))
-		_this->stream->pause(act.getSys(), true);
+		_this->pause(true);
 	else
-		_this->stream->resume(act.getSys());
+		_this->resume();
 	return AVM1Value::undefinedVal;
 }
 
@@ -214,18 +133,11 @@ AVM1_FUNCTION_TYPE_BODY(AVM1NetStream, AVM1NetStream, seek)
 	number_t offset;
 	AVM1_ARG_UNPACK(offset);
 
-	_this->stream->seek
-	(
-		act.getSys(),
-		TimeSpec::fromFloat(offset),
-		false
-	);
+	_this->seek(TimeSpec::fromFloat(offset), false);
 	return AVM1Value::undefinedVal;
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1NetStream, AVM1NetStream, BufferTime)
 {
-	auto bufferTime = TimeSpec::fromFloat(value.toNumber(act));
-	_this->stream->setBufferTime(bufferTime);
-	return AVM1Value::undefinedVal;
+	_this->setBufferTime(TimeSpec::fromFloat(value.toNumber(act)));
 }

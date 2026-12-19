@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -25,6 +25,7 @@
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/object.h"
 #include "tiny_string.h"
+#include "utils/span.h"
 #include "utils/optional.h"
 
 // Based on Ruffle's `avm1::globals::netconnection` crate.
@@ -36,28 +37,22 @@ class AMFValue;
 class AVM1Activation;
 class AVM1Array;
 class AVM1DeclContext;
-template<typename T, size_t N = size_t(-1)>
-class Span;
 class SystemState;
 
 class AVM1NetConnection : public AVM1Object, public NetConnection
 {
-	// NOTE: This is needed because `NetConnection` derives from
-	// `IGcResource`.
-	GC_RESOURCE_IFACE_WRAPPER(AVM1Object);
 public:
-	void sendStatus
-	(
-		SystemState* sys,
-		const Optional<tiny_string>& code = {}
-	) override;
+	_NGC<AVM1NetConnection> getAVM1Obj() const override
+	{
+		return _MGC(this);
+	}
 
 	void sendCallback
 	(
 		SystemState* sys,
 		bool isStatus,
 		const AMFValue& message
-	) override;
+	);
 
 	AVM1NetConnection(AVM1Activation& act) : AVM1Object(act) {}
 	static GcPtr<AVM1SystemClass> createClass

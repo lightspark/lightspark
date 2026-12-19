@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -19,61 +19,24 @@
 
 #include <initializer_list>
 
+#include "display_object/Stage.h"
 #include "gc/context.h"
+#include "parsing/amf.h"
 #include "parsing/amf0_generator.h"
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/amf.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/NetConnection.h"
 #include "swf.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 #include "utils/span.h"
 
 using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::netconnection` crate.
-
-void AVM1NetConnection::sendStatus
-(
-	SystemState* sys,
-	const Optional<tiny_string>& code
-)
-{
-	const auto& ctx = *sys->getAVM1Ctx();
-	auto rootClip = sys->stage->getRoot();
-	if (rootClip.isNull())
-	{
-		LOG
-		(
-			LOG_ERROR,
-			"Ignoring `NetConnection.onStatus()` because there's no "
-			"root clip."
-		);
-		return;
-	}
-
-	AVM1Activation act(ctx, "NetConnection.onStatus()", rootClip);
-
-	using ArgsVec = std::vector<AVM1Value>;
-	auto args = code.transformOr(ArgsVec {}, [&](const auto& code)
-	{
-		auto ctor = act.getPrototypes().object->ctor;
-		auto event = ctor->construct(act, {}).toObject(act);
-		event->setProp(act, "code", )
-		event->setProp(act, "level", status);
-		return { event };
-	});
-
-	(void)callMethod
-	(
-		act,
-		"onStatus",
-		args,
-		AVM1ExecutionReason::Special
-	);
-}
 
 void AVM1NetConnection::sendCallback
 (
@@ -84,7 +47,7 @@ void AVM1NetConnection::sendCallback
 {
 	const auto& ctx = *sys->getAVM1Ctx();
 	auto rootClip = sys->stage->getRoot();
-	if (rootClip.isNull())
+	if (rootClip == nullptr)
 	{
 		LOG
 		(
@@ -111,7 +74,7 @@ constexpr auto protoFlags =
 	AVM1PropFlags::DontDelete
 );
 
-using AVM1NetConnection;
+#define o(func) AVM1NetConnection::func
 
 static constexpr auto protoDecls =
 {
@@ -123,6 +86,8 @@ static constexpr auto protoDecls =
 	AVM1_FUNCTION_TYPE_PROTO(AVM1NetConnection, close, protoFlags),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1NetConnection, connect, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1NetConnection::createClass
 (
@@ -138,12 +103,6 @@ GcPtr<AVM1SystemClass> AVM1NetConnection::createClass
 
 AVM1_FUNCTION_BODY(AVM1NetConnection, ctor)
 {
-	_this.constCast() = NEW_GC_PTR
-	(
-		act.getGcCtx(),
-		AVM1NetConnection(act)
-	);
-
 	return AVM1Value::undefinedVal;
 }
 
@@ -181,7 +140,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1NetConnection, AVM1NetConnection, addHeader)
 		_this,
 		name,
 		mustUnderstand,
-		serializeAVM1Value(act, unpacker.unpackOr(nullVal))
+		serializeAVM1Value(act, unpacker.unpack(nullVal))
 	);
 	return AVM1Value::undefinedVal;
 }
@@ -197,17 +156,17 @@ AVM1_FUNCTION_TYPE_BODY(AVM1NetConnection, AVM1NetConnection, call)
 	if (!netConnectionMgr->hasConnection(_this))
 		return AVM1Value::undefinedVal;
 
-	NullableGcPtr<AVM1Object> responder;
+	_NGC<AVM1Object> responder;
 	unpacker(responder);
 
 	auto argSpan = makeSpan(args).trySubSpan(2);
-	std::vector<AMFValue> _args;
+	std::vector<AMF0Value> _args;
 	_args.reserve(argSpan.size());
 
 	for (const auto& arg : argSpan)
-		_args.push_back(serializeAVM1Value(act, arg));
+		_args.emplace_back(serializeAVM1Value(act, arg));
 
-	_this->sendAVM1(command, AMFStrictArray(_args), responder);
+	_this->NetConnection::call(command, AMF0Value(_args), responder);
 	return AVM1Value::undefinedVal;
 }
 

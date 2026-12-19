@@ -60,7 +60,7 @@ public:
 		const _GC<AVM1Object>& superProto
 	);
 
-	DisplayObject* getClip(AVM1Activation& act) const;
+	const DisplayObject* getClip(AVM1Activation& act) const;
 	DisplayObject* getClip(AVM1Activation& act);
 
 	AVM1_FUNCTION_DECL(ctor);

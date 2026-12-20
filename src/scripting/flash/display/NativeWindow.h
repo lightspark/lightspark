@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2013  Antti Ajanki (antti.ajanki@iki.fi)
+	Copyright (C) 2026  Ludger Krämer <dbluelle@onlinehome.de>
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -26,8 +26,11 @@
 namespace lightspark
 {
 class Rectangle;
+
 class NativeWindow: public EventDispatcher
 {
+private:
+	SDL_Window* window;
 public:
 	NativeWindow(ASWorker* wrk,Class_base* c);
 	static void sinit(Class_base* c);
@@ -37,7 +40,18 @@ public:
 	ASPROPERTY_GETTER_SETTER(number_t, x);
 	ASPROPERTY_GETTER_SETTER(number_t, y);
 	ASPROPERTY_GETTER_SETTER(_NR<Rectangle>, bounds);
+	ASPROPERTY_GETTER(bool, closed);
+	ASPROPERTY_GETTER_SETTER_ATOM(minSize);
+	ASPROPERTY_GETTER_SETTER_ATOM(maxSize);
+	ASPROPERTY_GETTER(uint32_t, systemChrome);
 	ASFUNCTION_ATOM(startMove);
+	ASFUNCTION_ATOM(getActive);
+	ASFUNCTION_ATOM(getVisible);
+	ASFUNCTION_ATOM(setVisible);
+	void setSDLWindow(SDL_Window* w)
+	{
+		window = w;
+	}
 };
 }
 

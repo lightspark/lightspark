@@ -970,6 +970,7 @@ void ASObject::setDeclaredMethodAtomByQName(uint32_t nameId, const nsNameAndKind
 	{
 		assert(this->is<Class_base>());
 		obj=this->as<Class_base>()->borrowedVariables.findObjVar(nameId,ns,DECLARED_TRAIT, DECLARED_TRAIT);
+		this->as<Class_base>()->setupBorrowedSlot(obj);
 		if (!this->is<Class_inherit>())
 			o->setRefConstant();
 	}
@@ -2641,8 +2642,6 @@ void variables_map::insertVar(variable* v,bool prepend)
 }
 void variables_map::removeVar(variable* v)
 {
-	if (!v->isenumerable)
-		return;
 	for (auto it = dynamic_vars.begin(); it != dynamic_vars.end(); it++)
 	{
 		if (*it == v)

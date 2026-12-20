@@ -21,6 +21,7 @@
 #include "scripting/flash/events/AsyncErrorEvent.h"
 #include "scripting/flash/events/FocusEvent.h"
 #include "scripting/flash/events/HttpStatusEvent.h"
+#include "scripting/flash/events/NativeWindowDisplayStateEvent.h"
 #include "scripting/flash/events/NetStatusEvent.h"
 #include "scripting/flash/events/StatusEvent.h"
 #include "scripting/toplevel/Global.h"
@@ -73,5 +74,6 @@ void ABCVm::registerClassesFlashEvents(Global* builtin)
 		builtin->registerBuiltin("InvokeEvent","flash.events",Class<InvokeEvent>::getRef(m_sys));
 		builtin->registerBuiltin("NativeDragEvent","flash.events",Class<NativeDragEvent>::getRef(m_sys));
 		builtin->registerBuiltin("NativeWindowBoundsEvent","flash.events",Class<NativeWindowBoundsEvent>::getRef(m_sys));
+		builtin->registerBuiltin("NativeWindowDisplayStateEvent","flash.events",Class<NativeWindowDisplayStateEvent>::getRef(m_sys));
 	}
 }

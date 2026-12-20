@@ -855,6 +855,7 @@ bool ASSocket::isConnected()
 
 ASSocket::ASSocket(ASWorker* wrk, Class_base* c) : EventDispatcher(wrk,c), job(nullptr), objectEncoding(OBJECT_ENCODING::AMF3), _bytesAvailable(0), timeout(20000)
 {
+	subtype = SUBTYPE_SOCKET;
 }
 
 ASFUNCTIONBODY_ATOM(ASSocket, _connected)

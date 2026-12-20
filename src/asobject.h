@@ -341,6 +341,7 @@ public:
 	static FORCE_INLINE bool isAccessibleObject(const asAtom& a);
 	static FORCE_INLINE SWFOBJECT_TYPE getObjectType(const asAtom& a);
 	static FORCE_INLINE bool checkArgumentConversion(const asAtom& a,const asAtom& obj);
+	static FORCE_INLINE bool checkArgumentConversionSubtype(uint32_t subtype,const asAtom& obj);
 	static asAtom asTypelate(asAtom& a, asAtom& b, ASWorker* wrk);
 	static bool isTypelate(asAtom& a,ASObject* type);
 	static bool isTypelate(asAtom& a,asAtom& t);
@@ -1574,6 +1575,7 @@ class ASError;
 class ASFile;
 class ASMutex;
 class ASQName;
+class ASSocket;
 class ASString;
 class ASWorker;
 class AVM1ColorTransform;
@@ -1657,6 +1659,7 @@ class MovieClip;
 class Namespace;
 class NativeWindow;
 class NativeWindowBoundsEvent;
+class NativeWindowDisplayStateEvent;
 class NetStream;
 class Null;
 class Number;
@@ -1737,6 +1740,7 @@ template<> inline bool ASObject::is<ASFile>() const { return subtype==SUBTYPE_FI
 template<> inline bool ASObject::is<ASMutex>() const { return subtype==SUBTYPE_MUTEX; }
 template<> inline bool ASObject::is<ASObject>() const { return true; }
 template<> inline bool ASObject::is<ASQName>() const { return type==T_QNAME; }
+template<> inline bool ASObject::is<ASSocket>() const { return subtype==SUBTYPE_SOCKET; }
 template<> inline bool ASObject::is<ASString>() const { return type==T_STRING; }
 template<> inline bool ASObject::is<ASWorker>() const { return subtype==SUBTYPE_WORKER; }
 template<> inline bool ASObject::is<AVM1ColorTransform>() const { return subtype == SUBTYPE_AVM1COLORTRANSFORM; }
@@ -1822,6 +1826,7 @@ template<> inline bool ASObject::is<Event>() const
 			|| subtype == SUBTYPE_CONTEXTMENUEVENT
 			|| subtype == SUBTYPE_GAMEINPUTEVENT
 			|| subtype == SUBTYPE_NATIVEWINDOWBOUNDSEVENT
+			|| subtype == SUBTYPE_NATIVEWINDOWDISPLAYSTATEEVENT
 			|| subtype == SUBTYPE_FOCUSEVENT
 			|| subtype == SUBTYPE_HTTPSTATUSEVENT
 			|| subtype == SUBTYPE_STATUSEVENT
@@ -1881,6 +1886,7 @@ template<> inline bool ASObject::is<Null>() const { return type==T_NULL; }
 template<> inline bool ASObject::is<Namespace>() const { return type==T_NAMESPACE; }
 template<> inline bool ASObject::is<NativeWindow>() const { return subtype==SUBTYPE_NATIVEWINDOW; }
 template<> inline bool ASObject::is<NativeWindowBoundsEvent>() const { return subtype==SUBTYPE_NATIVEWINDOWBOUNDSEVENT; }
+template<> inline bool ASObject::is<NativeWindowDisplayStateEvent>() const { return subtype==SUBTYPE_NATIVEWINDOWDISPLAYSTATEEVENT; }
 template<> inline bool ASObject::is<NetStream>() const { return subtype==SUBTYPE_NETSTREAM; }
 template<> inline bool ASObject::is<Number>() const { return type==T_NUMBER; }
 template<> inline bool ASObject::is<ObjectConstructor>() const { return subtype==SUBTYPE_OBJECTCONSTRUCTOR; }
@@ -2432,6 +2438,12 @@ FORCE_INLINE bool asAtomHandler::checkArgumentConversion(const asAtom& a,const a
 		return true;
 	if (isString(a) && isString(obj))
 		return true;
+	return asAtomHandler::isInvalid(obj);
+}
+FORCE_INLINE bool asAtomHandler::checkArgumentConversionSubtype(uint32_t subtype,const asAtom& obj)
+{
+	if ((obj.uintval & ATOMTYPE_TYPE_BITS) == ATOM_OBJECTPTR)
+		return getObjectNoCheck(obj)->getSubtype() == subtype;
 	return asAtomHandler::isInvalid(obj);
 }
 

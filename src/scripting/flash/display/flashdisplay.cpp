@@ -22,7 +22,6 @@
 #include "scripting/abc.h"
 #include "scripting/flash/display/flashdisplay.h"
 #include "scripting/flash/display/RootMovieClip.h"
-#include "scripting/flash/display/NativeWindow.h"
 #include "scripting/flash/display/Stage.h"
 #include "scripting/flash/display/Graphics.h"
 #include "swf.h"
@@ -631,6 +630,8 @@ void Sprite::setSound(SoundChannel *s,bool forstreaming)
 			soundchannel = s;
 			soundchannel->addStoredMember();
 		}
+		else
+			soundchannel->decRef();
 	}
 	else
 	{

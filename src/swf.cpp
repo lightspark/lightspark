@@ -33,6 +33,7 @@
 #include "scripting/flash/display/Bitmap.h"
 #include "scripting/flash/display/Loader.h"
 #include "scripting/flash/display/LoaderInfo.h"
+#include "scripting/flash/display/NativeWindow.h"
 #include "scripting/flash/display/RootMovieClip.h"
 #include "scripting/flash/display/Stage.h"
 #include "scripting/flash/display/FrameContainer.h"
@@ -2413,7 +2414,7 @@ void SystemState::resizeCompleted()
 		stage->incRef();
 		currentVm->addEvent(_MR(stage),_MR(Class<StageVideoAvailabilityEvent>::getInstanceS(this->worker)));
 	}
-	if (currentVm && stage->nativeWindow)
+	if (currentVm && stage->getMainWindow())
 	{
 		Rectangle *rectBefore=Class<Rectangle>::getInstanceS(worker);
 		rectBefore->x = getEngineData()->old_x;
@@ -2425,7 +2426,7 @@ void SystemState::resizeCompleted()
 		rectAfter->y = getEngineData()->y;
 		rectAfter->width = getEngineData()->width;
 		rectAfter->height = getEngineData()->height;
-		currentVm->addEvent(_MR(stage->nativeWindow),_MR(Class<NativeWindowBoundsEvent>::getInstanceS(worker,"resize",_MR(rectBefore),_MR(rectAfter))));
+		currentVm->addEvent(_MR(stage->getMainWindow()),_MR(Class<NativeWindowBoundsEvent>::getInstanceS(worker,"resize",_MR(rectBefore),_MR(rectAfter))));
 	}
 	getEngineData()->old_x = getEngineData()->x;
 	getEngineData()->old_y = getEngineData()->y;

@@ -31,7 +31,6 @@
 #include "scripting/flash/display/DisplayObject.h"
 #include "scripting/flash/display/Graphics.h"
 #include "scripting/flash/display/TokenContainer.h"
-#include "scripting/flash/display/NativeWindow.h"
 #include "abcutils.h"
 #include <unordered_set>
 

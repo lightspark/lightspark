@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2009-2013  Alessandro Pignotti (a.pignotti@sssup.it)
+	Copyright (C) 2026  Ludger Krämer <dbluelle@onlinehome.de>
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -28,7 +28,17 @@
 
 using namespace lightspark;
 
-NativeWindow::NativeWindow(ASWorker* wrk, Class_base* c):EventDispatcher(wrk,c),width(0),height(0),x(0),y(0)
+NativeWindow::NativeWindow(ASWorker* wrk, Class_base* c)
+	:EventDispatcher(wrk,c)
+	,window(nullptr)
+	,width(0)
+	,height(0)
+	,x(0)
+	,y(0)
+	,closed(false)
+	,minSize(asAtomHandler::nullAtom)
+	,maxSize(asAtomHandler::nullAtom)
+	,systemChrome(BUILTIN_STRINGS::EMPTY)
 {
 	subtype = SUBTYPE_NATIVEWINDOW;
 }
@@ -41,10 +51,21 @@ void NativeWindow::sinit(Class_base* c)
 	REGISTER_GETTER_SETTER_RESULTTYPE(c,x,Number);
 	REGISTER_GETTER_SETTER_RESULTTYPE(c,y,Number);
 	REGISTER_GETTER_SETTER_RESULTTYPE(c,bounds,Rectangle);
+	REGISTER_GETTER_RESULTTYPE(c,closed,Boolean);
+	REGISTER_GETTER_SETTER_RESULTTYPE(c,minSize,Point);
+	REGISTER_GETTER_SETTER_RESULTTYPE(c,maxSize,Point);
+	REGISTER_GETTER_RESULTTYPE(c,systemChrome,ASString);
 	c->setDeclaredMethodByQName("startMove","",c->getSystemState()->getBuiltinFunction(startMove,0,Class<Boolean>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
+	c->setDeclaredMethodByQName("active","",c->getSystemState()->getBuiltinFunction(getActive,0,Class<Boolean>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
+	c->setDeclaredMethodByQName("visible","",c->getSystemState()->getBuiltinFunction(getVisible,0,Class<Boolean>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
+	c->setDeclaredMethodByQName("visible","",c->getSystemState()->getBuiltinFunction(setVisible,1),SETTER_METHOD,true);
 }
 ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(NativeWindow,x)
 ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(NativeWindow,y)
+ASFUNCTIONBODY_GETTER(NativeWindow,closed)
+ASFUNCTIONBODY_GETTER_SETTER_ATOM_SUBTYPE(NativeWindow,minSize,SUBTYPE_POINT)
+ASFUNCTIONBODY_GETTER_SETTER_ATOM_SUBTYPE(NativeWindow,maxSize,SUBTYPE_POINT)
+ASFUNCTIONBODY_GETTER_STRINGID(NativeWindow,systemChrome)
 
 ASFUNCTIONBODY_ATOM(NativeWindow,_constructor)
 {
@@ -60,9 +81,9 @@ ASFUNCTIONBODY_ATOM(NativeWindow,_getter_bounds)
 		return;
 	}
 	NativeWindow* th=asAtomHandler::as<NativeWindow>(obj);
-	if (th == wrk->getSystemState()->stage->nativeWindow.getPtr())
+	if (th == wrk->getSystemState()->stage->getMainWindow())
 	{
-		Rectangle *bounds=Class<Rectangle>::getInstanceS(wrk);
+		Rectangle *bounds=Class<Rectangle>::getInstanceSNoArgs(wrk);
 		bounds->x = wrk->getSystemState()->getEngineData()->x;
 		bounds->y = wrk->getSystemState()->getEngineData()->y;
 		bounds->width = wrk->getSystemState()->getEngineData()->width;
@@ -81,7 +102,7 @@ ASFUNCTIONBODY_ATOM(NativeWindow,_setter_bounds)
 	_NR<Rectangle> bounds;
 	ARG_CHECK(ARG_UNPACK(bounds));
 	
-	if (th == wrk->getSystemState()->stage->nativeWindow.getPtr())
+	if (th == wrk->getSystemState()->stage->getMainWindow())
 	{
 		if (bounds)
 		{
@@ -105,7 +126,7 @@ ASFUNCTIONBODY_ATOM(NativeWindow,_getter_width)
 		return;
 	}
 	NativeWindow* th=asAtomHandler::as<NativeWindow>(obj);
-	if (th == wrk->getSystemState()->stage->nativeWindow.getPtr())
+	if (th == wrk->getSystemState()->stage->getMainWindow())
 	{
 		ret = asAtomHandler::fromUInt(wrk->getSystemState()->getEngineData()->width);
 	}
@@ -121,7 +142,7 @@ ASFUNCTIONBODY_ATOM(NativeWindow,_setter_width)
 	number_t _width;
 	ARG_CHECK(ARG_UNPACK(_width));
 	
-	if (th == wrk->getSystemState()->stage->nativeWindow.getPtr())
+	if (th == wrk->getSystemState()->stage->getMainWindow())
 	{
 		if (_width > 0)
 			wrk->getSystemState()->getEngineData()->setWindowPosition(wrk->getSystemState()->getEngineData()->x,wrk->getSystemState()->getEngineData()->y,_width,wrk->getSystemState()->getEngineData()->height);
@@ -139,7 +160,7 @@ ASFUNCTIONBODY_ATOM(NativeWindow,_getter_height)
 		return;
 	}
 	NativeWindow* th=asAtomHandler::as<NativeWindow>(obj);
-	if (th == wrk->getSystemState()->stage->nativeWindow.getPtr())
+	if (th == wrk->getSystemState()->stage->getMainWindow())
 	{
 		ret = asAtomHandler::fromUInt(wrk->getSystemState()->getEngineData()->height);
 	}
@@ -155,7 +176,7 @@ ASFUNCTIONBODY_ATOM(NativeWindow,_setter_height)
 	number_t _height;
 	ARG_CHECK(ARG_UNPACK(_height));
 	
-	if (th == wrk->getSystemState()->stage->nativeWindow.getPtr())
+	if (th == wrk->getSystemState()->stage->getMainWindow())
 	{
 		if (_height > 0)
 			wrk->getSystemState()->getEngineData()->setWindowPosition(wrk->getSystemState()->getEngineData()->x,wrk->getSystemState()->getEngineData()->y,wrk->getSystemState()->getEngineData()->width,_height);
@@ -168,7 +189,7 @@ ASFUNCTIONBODY_ATOM(NativeWindow,_setter_height)
 ASFUNCTIONBODY_ATOM(NativeWindow,startMove)
 {
 	NativeWindow* th=asAtomHandler::as<NativeWindow>(obj);
-	if (th != wrk->getSystemState()->stage->nativeWindow.getPtr())
+	if (th != wrk->getSystemState()->stage->getMainWindow())
 	{
 		LOG(LOG_NOT_IMPLEMENTED,"NativeWindow.startMove for non-main window");
 		ret = asAtomHandler::falseAtom;
@@ -186,5 +207,28 @@ ASFUNCTIONBODY_ATOM(NativeWindow,startMove)
 	{
 		LOG(LOG_NOT_IMPLEMENTED,"NativeWindow.startMove from outside MouseEvent");
 		ret = asAtomHandler::falseAtom;
+	}
+}
+ASFUNCTIONBODY_ATOM(NativeWindow,getActive)
+{
+	NativeWindow* th=asAtomHandler::as<NativeWindow>(obj);
+	ret = asAtomHandler::fromBool(th->window ? (SDL_GetWindowFlags(th->window) & (SDL_WINDOW_INPUT_FOCUS|SDL_WINDOW_MOUSE_FOCUS) )!=0 : false);
+}
+ASFUNCTIONBODY_ATOM(NativeWindow,getVisible)
+{
+	NativeWindow* th=asAtomHandler::as<NativeWindow>(obj);
+	ret = asAtomHandler::fromBool(th->window ? (SDL_GetWindowFlags(th->window) & SDL_WINDOW_HIDDEN)==0 : false);
+}
+ASFUNCTIONBODY_ATOM(NativeWindow,setVisible)
+{
+	NativeWindow* th=asAtomHandler::as<NativeWindow>(obj);
+	bool visible;
+	ARG_CHECK(ARG_UNPACK(visible));
+	if (th->window)
+	{
+		if (visible)
+			SDL_ShowWindow(th->window);
+		else
+			SDL_HideWindow(th->window);
 	}
 }

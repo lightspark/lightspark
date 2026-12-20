@@ -18,6 +18,7 @@
 **************************************************************************/
 
 #include "scripting/flash/display/Stage.h"
+#include "scripting/flash/display/NativeWindow.h"
 #include "scripting/flash/display/RootMovieClip.h"
 #include "scripting/flash/display/Stage3D.h"
 #include "scripting/flash/display/LoaderInfo.h"
@@ -267,7 +268,8 @@ bool Stage::destruct()
 	avm1focus=nullptr;
 	root.reset();
 	stage3Ds.reset();
-	nativeWindow.reset();
+	ASATOM_REMOVESTOREDMEMBER(nativeWindow);
+	nativeWindow=asAtomHandler::invalidAtom;
 	hiddenNextDisplayObject=this;
 	hiddenPrevDisplayObject=this;
 	
@@ -306,7 +308,8 @@ void Stage::finalize()
 	avm1focus=nullptr;
 	root.reset();
 	stage3Ds.reset();
-	nativeWindow.reset();
+	ASATOM_REMOVESTOREDMEMBER(nativeWindow);
+	nativeWindow=asAtomHandler::invalidAtom;
 	fullScreenSourceRect.reset();
 	softKeyboardRect.reset();
 	
@@ -404,8 +407,7 @@ void Stage::prepareShutdown()
 		stage3Ds->prepareShutdown();
 	if (softKeyboardRect)
 		softKeyboardRect->prepareShutdown();
-	if (nativeWindow)
-		nativeWindow->prepareShutdown();
+	ASATOM_PREPARESHUTDOWN(nativeWindow);
 	if (focus)
 	{
 		focus->prepareShutdown();
@@ -454,6 +456,7 @@ Stage::Stage(ASWorker* wrk, Class_base* c):DisplayObjectContainer(wrk,c)
 	,avm1DisplayObjectFirst(nullptr)
 	,avm1DisplayObjectLast(nullptr)
 	,hasAVM1Clips(false)
+	,mainWindow(nullptr)
 	,invalidated(true)
 	,align(c->getSystemState()->getUniqueStringId("TL"))
 	,colorCorrection("default")
@@ -463,6 +466,7 @@ Stage::Stage(ASWorker* wrk, Class_base* c):DisplayObjectContainer(wrk,c)
 	,stageFocusRect(false)
 	,allowsFullScreen(false)
 	,contentsScaleFactor(1.0)
+	,nativeWindow(asAtomHandler::invalidAtom)
 {
 	// start and end of hidden display object list point to this to ensure that every added displayobject gets a valid pointer set as its next/prev pointers
 	hiddenNextDisplayObject=this;
@@ -499,8 +503,9 @@ Stage::Stage(ASWorker* wrk, Class_base* c):DisplayObjectContainer(wrk,c)
 	softKeyboardRect = _R<Rectangle>(Class<Rectangle>::getInstanceS(wrk));
 	if (wrk->getSystemState()->flashMode == SystemState::AIR)
 	{
-		nativeWindow = _MR(Class<NativeWindow>::getInstanceSNoArgs(wrk));
-		nativeWindow->setRefConstant();
+		mainWindow = Class<NativeWindow>::getInstanceSNoArgs(wrk);
+		mainWindow->setRefConstant();
+		nativeWindow = asAtomHandler::fromObjectNoPrimitive(mainWindow);
 	}
 }
 

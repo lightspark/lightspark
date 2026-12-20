@@ -89,6 +89,22 @@ public:
 		ASATOM_ADDSTOREDMEMBER(obj);
 		return obj;
 	}
+	static asAtom toConcreteSubtype(ASWorker* wrk,asAtom obj,uint32_t subtype)
+	{
+		if(asAtomHandler::isNull(obj))
+			return asAtomHandler::nullAtom;
+		if(asAtomHandler::isUndefined(obj))
+			return asAtomHandler::undefinedAtom;
+		if(!asAtomHandler::checkArgumentConversionSubtype(subtype,obj))
+		{
+			createError<ArgumentError>(wrk,kCheckTypeFailedError,
+									   asAtomHandler::toObject(obj,wrk)->getClassName(),
+									   "?"); // TODO
+			return asAtomHandler::invalidAtom;
+		}
+		ASATOM_ADDSTOREDMEMBER(obj);
+		return obj;
+	}
 	static void toAbstract(asAtom& ret, ASWorker* wrk,asAtom val)
 	{
 		if(asAtomHandler::isInvalid(val))

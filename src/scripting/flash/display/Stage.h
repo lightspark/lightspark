@@ -27,6 +27,7 @@ namespace lightspark
 class RootMovieClip;
 class ASWorker;
 class AVM1Array;
+class NativeWindow;
 
 class Stage: public DisplayObjectContainer
 {
@@ -60,6 +61,7 @@ private:
 	Mutex DisplayObjectRemovedMutex;
 	unordered_set<DisplayObject*> removedDisplayObjects;
 	map<int,RootMovieClip*> avm1MapLevelToRoot;
+	NativeWindow* mainWindow;
 protected:
 	virtual void eventListenerAdded(const tiny_string& eventName) override;
 public:
@@ -81,6 +83,10 @@ public:
 	Stage(ASWorker* wrk,Class_base* c);
 	static void sinit(Class_base* c);
 	_NR<Stage> getStage() override;
+	NativeWindow* getMainWindow() const
+	{
+		return mainWindow;
+	}
 	bool isFocusable(bool fromMouse) override
 	{
 		return false;
@@ -136,7 +142,7 @@ public:
 	ASPROPERTY_GETTER(_NR<Vector>, stage3Ds);
 	ASPROPERTY_GETTER(_NR<Rectangle>, softKeyboardRect);
 	ASPROPERTY_GETTER(number_t,contentsScaleFactor);
-	ASPROPERTY_GETTER(_NR<NativeWindow>,nativeWindow);
+	ASPROPERTY_GETTER(asAtom,nativeWindow);
 	
 	void AVM1HandleEvent(EventDispatcher *dispatcher, Event* e) override;
 	bool AVM1AddKeyboardListener(asAtom listener);

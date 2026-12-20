@@ -22,6 +22,7 @@
 #include "scripting/flash/geom/Rectangle.h"
 #include "scripting/flash/display/Bitmap.h"
 #include "scripting/flash/display/BitmapContainer.h"
+#include "scripting/flash/display/NativeWindow.h"
 #include "scripting/flash/display/RootMovieClip.h"
 #include "scripting/flash/display/Stage.h"
 #include "scripting/flash/system/ApplicationDomain.h"
@@ -1318,19 +1319,19 @@ void RenderThread::requestResize(uint32_t w, uint32_t h, bool force)
 	else if (newHeight == 0)
 		newHeight=windowHeight;
 	resizeNeeded=true;
-	if (m_sys->stage->nativeWindow && (newWidth != m_sys->getEngineData()->old_width || newHeight != m_sys->getEngineData()->old_height))
+	if (m_sys->stage->getMainWindow() && (newWidth != m_sys->getEngineData()->old_width || newHeight != m_sys->getEngineData()->old_height))
 	{
-		Rectangle *rectBefore=Class<Rectangle>::getInstanceS(m_sys->worker);
+		Rectangle *rectBefore=Class<Rectangle>::getInstanceSNoArgs(m_sys->worker);
 		rectBefore->x = m_sys->getEngineData()->old_x;
 		rectBefore->y = m_sys->getEngineData()->old_y;
 		rectBefore->width = m_sys->getEngineData()->old_width;
 		rectBefore->height = m_sys->getEngineData()->old_height;
-		Rectangle *rectAfter=Class<Rectangle>::getInstanceS(m_sys->worker);
+		Rectangle *rectAfter=Class<Rectangle>::getInstanceSNoArgs(m_sys->worker);
 		rectAfter->x = m_sys->getEngineData()->x;
 		rectAfter->y = m_sys->getEngineData()->y;
 		rectAfter->width = newWidth;
 		rectAfter->height = newHeight;
-		getVm(m_sys)->addEvent(_MR(m_sys->stage->nativeWindow),_MR(Class<NativeWindowBoundsEvent>::getInstanceS(m_sys->worker,"resizing",_MR(rectBefore),_MR(rectAfter))));
+		getVm(m_sys)->addEvent(_MR(m_sys->stage->getMainWindow()),_MR(Class<NativeWindowBoundsEvent>::getInstanceS(m_sys->worker,"resizing",_MR(rectBefore),_MR(rectAfter))));
 	}
 
 	event.signal();

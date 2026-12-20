@@ -31,6 +31,8 @@
 #include "class.h"
 #include "scripting/flash/events/flashevents.h"
 #include "scripting/flash/display/Stage.h"
+#include "scripting/flash/display/NativeWindow.h"
+#include "scripting/flash/geom/Point.h"
 #include "scripting/flash/geom/Rectangle.h"
 #include "flash/display/NativeMenuItem.h"
 #include "flash/utils/ByteArray.h"
@@ -215,33 +217,33 @@ bool EngineData::mainloop_handleevent(const LSEvent& event, SystemState* sys)
 			// TODO there doesn't seem to be a way to detect the starting of window movement in SDL, so for now we emit "moving" and "moved" events for every SDL_WINDOWEVENT_MOVED
 			sys->getEngineData()->x = move.pos.x;
 			sys->getEngineData()->y = move.pos.y;
-			if (hasSys && getVm(sys) != nullptr && !sys->stage->nativeWindow.isNull())
+			if (hasSys && getVm(sys) != nullptr && sys->stage->getMainWindow())
 			{
-				Rectangle *rectBefore=Class<Rectangle>::getInstanceS(sys->worker);
+				Rectangle *rectBefore=Class<Rectangle>::getInstanceSNoArgs(sys->worker);
 				rectBefore->x = sys->getEngineData()->old_x;
 				rectBefore->y = sys->getEngineData()->old_y;
 				rectBefore->width = sys->getEngineData()->width;
 				rectBefore->height = sys->getEngineData()->height;
-				Rectangle *rectAfter=Class<Rectangle>::getInstanceS(sys->worker);
+				Rectangle *rectAfter=Class<Rectangle>::getInstanceSNoArgs(sys->worker);
 				rectAfter->x = sys->getEngineData()->x;
 				rectAfter->y = sys->getEngineData()->y;
 				rectAfter->width = sys->getEngineData()->width;
 				rectAfter->height = sys->getEngineData()->height;
-				getVm(sys)->addEvent(_MR(sys->stage->nativeWindow),_MR(Class<NativeWindowBoundsEvent>::getInstanceS(sys->worker,"moving",_MR(rectBefore),_MR(rectAfter))));
+				getVm(sys)->addEvent(_MR(sys->stage->getMainWindow()),_MR(Class<NativeWindowBoundsEvent>::getInstanceS(sys->worker,"moving",_MR(rectBefore),_MR(rectAfter))));
 			}
-			if (hasSys && getVm(sys) != nullptr && !sys->stage->nativeWindow.isNull())
+			if (hasSys && getVm(sys) != nullptr && sys->stage->getMainWindow())
 			{
-				Rectangle *rectBefore=Class<Rectangle>::getInstanceS(sys->worker);
+				Rectangle *rectBefore=Class<Rectangle>::getInstanceSNoArgs(sys->worker);
 				rectBefore->x = sys->getEngineData()->old_x;
 				rectBefore->y = sys->getEngineData()->old_y;
 				rectBefore->width = sys->getEngineData()->width;
 				rectBefore->height = sys->getEngineData()->height;
-				Rectangle *rectAfter=Class<Rectangle>::getInstanceS(sys->worker);
+				Rectangle *rectAfter=Class<Rectangle>::getInstanceSNoArgs(sys->worker);
 				rectAfter->x = sys->getEngineData()->x;
 				rectAfter->y = sys->getEngineData()->y;
 				rectAfter->width = sys->getEngineData()->width;
 				rectAfter->height = sys->getEngineData()->height;
-				getVm(sys)->addEvent(_MR(sys->stage->nativeWindow),_MR(Class<NativeWindowBoundsEvent>::getInstanceS(sys->worker,"move",_MR(rectBefore),_MR(rectAfter))));
+				getVm(sys)->addEvent(_MR(sys->stage->getMainWindow()),_MR(Class<NativeWindowBoundsEvent>::getInstanceS(sys->worker,"move",_MR(rectBefore),_MR(rectAfter))));
 			}
 			sys->getEngineData()->old_x = move.pos.x;
 			sys->getEngineData()->old_y = move.pos.y;
@@ -775,6 +777,17 @@ void EngineData::showWindow(uint32_t w, uint32_t h)
 	old_y =y;
 	old_width = this->width;
 	old_height = this->height;
+	Stage* s = getSys()->stage;
+	if (s && s->getMainWindow())
+	{
+		Point* minsize = Class<Point>::getInstanceS(s->getMainWindow()->getInstanceWorker(),this->width,this->height);
+		s->getMainWindow()->minSize = asAtomHandler::fromObjectNoPrimitive(minsize);
+		int w,h;
+		SDL_GetWindowMaximumSize(widget,&w,&h);
+		Point* maxsize = Class<Point>::getInstanceS(s->getMainWindow()->getInstanceWorker(),w,h);
+		s->getMainWindow()->maxSize = asAtomHandler::fromObjectNoPrimitive(maxsize);
+		s->getMainWindow()->setSDLWindow(widget);
+	}
 	// plugins create a hidden window that should not be shown
 	if (widget && !(SDL_GetWindowFlags(widget) & SDL_WINDOW_HIDDEN))
 		SDL_ShowWindow(widget);

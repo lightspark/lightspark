@@ -22,14 +22,15 @@
 #include "backends/extscriptobject.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/ExternalInterface.h"
 #include "swf.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 #include "utils/optional.h"
 #include "utils/span.h"
 
@@ -44,7 +45,7 @@ constexpr auto protoFlags =
 	AVM1PropFlags::ReadOnly
 );
 
-using AVM1ExternalInterface;
+#define o(func) AVM1ExternalInterface::func
 
 static constexpr auto objDecls =
 {
@@ -52,6 +53,8 @@ static constexpr auto objDecls =
 	AVM1_FUNCTION_PROTO(addCallback, protoFlags),
 	AVM1_FUNCTION_PROTO(call, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1ExternalInterface::createClass
 (
@@ -77,11 +80,12 @@ AVM1_FUNCTION_BODY(AVM1ExternalInterface, addCallback)
 
 	tiny_string methodName;
 	AVM1Value instance;
-	NullableGcPtr<AVM1Object> method;
+	AVM1Value methodVal;
 
-	AVM1_ARG_UNPACK_MULTIPLE(methodName, instance, method);
+	AVM1_ARG_UNPACK_MULTIPLE(methodName, instance, methodVal);
 
-	if (method.isNullOrUndefined())
+	auto method = methodVal.as<AVM1Object>();
+	if (method.isNull())
 		return false;
 
 	extScriptObj->setMethod(methodName, NEW_GC_PTR
@@ -89,6 +93,7 @@ AVM1_FUNCTION_BODY(AVM1ExternalInterface, addCallback)
 		act.getGcCtx(),
 		ExtAVM1Callback(act.getGcCtx(), instance, method)
 	));
+	return true;
 }
 
 AVM1_FUNCTION_BODY(AVM1ExternalInterface, call)

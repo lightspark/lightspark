@@ -264,7 +264,7 @@ void preload_setproperty(preloadstate& state, std::vector<typestackentry>& types
 					else
 					{
 						state.preloadedcode.push_back((uint32_t)opcode);
-						state.preloadedcode.back().pcode.local3.pos=t;
+						state.preloadedcode.back().pcode.arg1_uint=t;
 					}
 					clearOperands(state,false,lastlocalresulttype);
 				}
@@ -272,7 +272,7 @@ void preload_setproperty(preloadstate& state, std::vector<typestackentry>& types
 				break;
 			default:
 				state.preloadedcode.push_back((uint32_t)opcode);
-				state.preloadedcode.back().pcode.local3.pos=t;
+				state.preloadedcode.back().pcode.arg1_uint=t;
 				clearOperands(state,false,lastlocalresulttype);
 				removetypestack(typestack,state.mi->context->constant_pool.multinames[t].runtimeargs+1);
 				break;
@@ -301,7 +301,7 @@ void preload_setproperty(preloadstate& state, std::vector<typestackentry>& types
 			}
 			default:
 				state.preloadedcode.push_back((uint32_t)opcode);
-				state.preloadedcode.back().pcode.local3.pos=t;
+				state.preloadedcode.back().pcode.arg1_uint=t;
 				clearOperands(state,false,lastlocalresulttype);
 				removetypestack(typestack,state.mi->context->constant_pool.multinames[t].runtimeargs+1);
 				break;
@@ -309,7 +309,7 @@ void preload_setproperty(preloadstate& state, std::vector<typestackentry>& types
 	}
 #else
 	state.preloadedcode.push_back((uint32_t)opcode);
-	state.preloadedcode.back().pcode.local3.pos=t;
+	state.preloadedcode.back().pcode.arg1_uint=t;
 	clearOperands(state,false,lastlocalresulttype);
 	removetypestack(typestack,state.mi->context->constant_pool.multinames[t].runtimeargs+1);
 #endif

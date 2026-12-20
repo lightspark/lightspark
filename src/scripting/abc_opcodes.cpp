@@ -1909,7 +1909,6 @@ ASObject* ABCVm::findPropStrict(call_context* th, multiname* name)
 void ABCVm::findPropStrictCache(asAtom &ret, call_context* th)
 {
 	preloadedcodedata* instrptr = th->exec_pos;
-	uint32_t t = th->exec_pos->local3.pos;
 
 	if ((instrptr->local3.flags&ABC_OP_CACHED) == ABC_OP_CACHED)
 	{
@@ -1925,6 +1924,7 @@ void ABCVm::findPropStrictCache(asAtom &ret, call_context* th)
 		LOG_CALL( "findPropStrictCache cached " << asAtomHandler::toDebugString(ret));
 		return;
 	}
+	uint32_t t = instrptr->arg1_uint;
 	multiname* name=th->mi->context->getMultiname(t,th);
 	LOG_CALL( "findPropStrictCache " << *name );
 

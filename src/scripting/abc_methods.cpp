@@ -730,7 +730,7 @@ void ABCVm::abc_findpropstrict(call_context* context)
 }
 void ABCVm::abc_findproperty(call_context* context)
 {
-	uint32_t t = context->exec_pos->local3.pos;
+	uint32_t t = context->exec_pos->arg1_uint;
 	multiname* name=context->mi->context->getMultiname(t,context);
 	RUNTIME_STACK_PUSH(context,asAtomHandler::fromObject(findProperty(context,name)));
 	name->resetNameIfObject();
@@ -775,7 +775,7 @@ void ABCVm::abc_getlex(call_context* context)
 }
 void ABCVm::abc_setproperty(call_context* context)
 {
-	uint32_t t = context->exec_pos->local3.pos;
+	uint32_t t = context->exec_pos->arg1_uint;
 	RUNTIME_STACK_POP_CREATE(context,value);
 
 	multiname* name=context->mi->context->getMultiname(t,context);
@@ -853,7 +853,7 @@ void ABCVm::abc_getscopeobject(call_context* context)
 void ABCVm::abc_getProperty(call_context* context)
 {
 	preloadedcodedata* instrptr = context->exec_pos;
-	uint32_t t = (++(context->exec_pos))->local3.pos;
+	uint32_t t = (++(context->exec_pos))->arg1_uint;
 	ASObject* obj= nullptr;
 	if ((context->exec_pos->local3.flags&ABC_OP_CACHED) == ABC_OP_CACHED)
 	{
@@ -933,7 +933,7 @@ void ABCVm::abc_getProperty(call_context* context)
 }
 void ABCVm::abc_initproperty(call_context* context)
 {
-	uint32_t t = context->exec_pos->local3.pos;
+	uint32_t t = context->exec_pos->arg1_uint;
 	RUNTIME_STACK_POP_CREATE(context,value);
 	multiname* name=context->mi->context->getMultiname(t,context);
 	RUNTIME_STACK_POP_CREATE(context,obj);

@@ -351,7 +351,7 @@ void preload_getproperty(preloadstate& state, std::vector<typestackentry>& types
 	if (addname)
 	{
 		state.preloadedcode.push_back(0);
-		state.preloadedcode.back().pcode.local3.pos=t;
+		state.preloadedcode.back().pcode.arg1_uint=t;
 	}
 }
 

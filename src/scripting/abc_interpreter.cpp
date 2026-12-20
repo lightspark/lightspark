@@ -2267,7 +2267,7 @@ void ABCVm::preloadFunction(SyntheticFunction* function, ASWorker* wrk)
 				{
 					state.preloadedcode.push_back((uint32_t)opcode);
 					state.refreshOldNewPosition(code);
-					state.preloadedcode.back().pcode.local3.pos=t;
+					state.preloadedcode.back().pcode.arg1_uint=t;
 					clearOperands(state,true,&lastlocalresulttype);
 					typestack.push_back(typestackentry(nullptr,false));
 				}

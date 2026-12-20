@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -19,27 +19,28 @@
 
 #include <initializer_list>
 
+#include "backends/local_connection.h"
+#include "display_object/DisplayObject.h"
+#include "display_object/Stage.h"
 #include "gc/context.h"
+#include "parsing/amf.h"
 #include "parsing/amf0_generator.h"
 #include "scripting/avm1/activation.h"
 #include "scripting/avm1/amf.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/LocalConnection.h"
 #include "swf.h"
+#include "swf_movie.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 #include "utils/span.h"
 
 using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::local_connection` crate.
-
-AVM1LocalConnection::AVM1LocalConnection(AVM1Activation& act) : AVM1Object
-(
-	act,
-	act.getPrototypes().localConnection->proto
-) {}
 
 bool AVM1LocalConnection::connect(AVM1Activation& act, const tiny_string& name)
 {
@@ -49,7 +50,7 @@ bool AVM1LocalConnection::connect(AVM1Activation& act, const tiny_string& name)
 	auto sys = act.getSys();
 	connectionName = sys->localConnectionManager->connect
 	(
-		sys->getRootMovie()->getURL(),
+		sys->getRootMovie().getURL(),
 		this,
 		name
 	);
@@ -73,7 +74,7 @@ void AVM1LocalConnection::sendStatus
 )
 {
 	auto rootClip = ctx.getSys()->stage->getRoot();
-	if (rootClip.isNull())
+	if (rootClip == nullptr)
 	{
 		LOG
 		(
@@ -101,14 +102,14 @@ void AVM1LocalConnection::sendStatus
 
 void AVM1LocalConnection::runMethod
 (
-	AVM1Activation& act,
+	AVM1Context& ctx,
 	const GcPtr<AVM1Object>& _this,
 	const tiny_string& methodName,
 	const Span<AMFValue>& args
 )
 {
 	auto rootClip = ctx.getSys()->stage->getRoot();
-	if (rootClip.isNull())
+	if (rootClip == nullptr)
 	{
 		LOG
 		(
@@ -142,7 +143,7 @@ constexpr auto protoFlags =
 	AVM1PropFlags::DontDelete
 );
 
-using AVM1LocalConnection;
+#define o(func) AVM1LocalConnection::func
 
 static constexpr auto protoDecls =
 {
@@ -151,6 +152,8 @@ static constexpr auto protoDecls =
 	AVM1_FUNCTION_TYPE_PROTO(AVM1LocalConnection, close, protoFlags),
 	AVM1_FUNCTION_PROTO(send, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1LocalConnection::createClass
 (
@@ -166,7 +169,6 @@ GcPtr<AVM1SystemClass> AVM1LocalConnection::createClass
 
 AVM1_FUNCTION_BODY(AVM1LocalConnection, ctor)
 {
-	new (_this.getPtr()) AVM1LocalConnection(act);
 	return _this;
 }
 
@@ -174,7 +176,7 @@ AVM1_FUNCTION_BODY(AVM1LocalConnection, domain)
 {
 	return LocalConnectionManager::getDomain
 	(
-		act.getBaseClip()->getMovie()->getURL()
+		act.getBaseClip().getMovie().getURL()
 	);
 }
 
@@ -191,7 +193,7 @@ AVM1_FUNCTION_BODY(AVM1LocalConnection, connect)
 		return false;
 
 	auto localConnection = _this->as<AVM1LocalConnection>();
-	if (localConnection.isNull())
+	if (localConnection == nullptr)
 		return AVM1Value::undefinedVal;
 	return localConnection->connect(act, connectionName);
 }
@@ -233,11 +235,12 @@ AVM1_FUNCTION_BODY(AVM1LocalConnection, send)
 	if (isReservedMethod)
 		return false;
 
+	auto span = unpacker.getArgs();
 	std::vector<AMFValue> amfArgs;
-	amfArgs.reserve(unpacker.getSize());
+	amfArgs.reserve(span.size());
 
-	for (const auto& arg : unpacker.getArgs())
-		amfArgs.push_back(serializeAVM1Value(act, arg));
+	for (const auto& arg : span)
+		amfArgs.emplace_back(serializeAVM1Value(act, arg));
 
 	auto sys = act.getSys();
 	sys->localConnectionManager->send

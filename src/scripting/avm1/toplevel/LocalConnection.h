@@ -36,6 +36,8 @@ class AMFValue;
 class AVM1Activation;
 class AVM1Array;
 class AVM1DeclContext;
+class AVM1Context;
+class GcContext;
 
 class AVM1LocalConnection : public AVM1Object
 {
@@ -54,15 +56,20 @@ public:
 
 	static void runMethod
 	(
-		AVM1Activation& act,
+		AVM1Context& ctx,
 		const GcPtr<AVM1Object>& _this,
 		const tiny_string& methodName,
 		const Span<AMFValue>& args
 	);
 
-	bool isConnected() const { return status == Status::Connected; }
+	bool isConnected() const { return connectionName.hasValue(); }
 
-	AVM1LocalConnection(AVM1Activation& act);
+	AVM1LocalConnection
+	(
+		GcContext& ctx,
+		const _NGC<AVM1Object>& proto
+	) : AVM1Object(ctx, proto) {}
+
 	static GcPtr<AVM1SystemClass> createClass
 	(
 		AVM1DeclContext& ctx,

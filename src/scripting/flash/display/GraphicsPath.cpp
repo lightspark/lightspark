@@ -96,10 +96,10 @@ void GraphicsPath::ensureValid()
 ASFUNCTIONBODY_ATOM(GraphicsPath, curveTo)
 {
 	GraphicsPath* th=asAtomHandler::as<GraphicsPath>(obj);
-	asAtom cx = asAtomHandler::fromType(T_NUMBER);
-	asAtom cy = asAtomHandler::fromType(T_NUMBER);
-	asAtom ax = asAtomHandler::fromType(T_NUMBER);
-	asAtom ay = asAtomHandler::fromType(T_NUMBER);
+	asAtom cx = wrk->getSystemState()->nanAtom;
+	asAtom cy = wrk->getSystemState()->nanAtom;
+	asAtom ax = wrk->getSystemState()->nanAtom;
+	asAtom ay = wrk->getSystemState()->nanAtom;
 	ARG_CHECK(ARG_UNPACK (cx) (cy) (ax) (ay));
 
 	th->ensureValid();
@@ -118,8 +118,8 @@ ASFUNCTIONBODY_ATOM(GraphicsPath, curveTo)
 ASFUNCTIONBODY_ATOM(GraphicsPath, lineTo)
 {
 	GraphicsPath* th=asAtomHandler::as<GraphicsPath>(obj);
-	asAtom x = asAtomHandler::fromType(T_NUMBER);
-	asAtom y = asAtomHandler::fromType(T_NUMBER);
+	asAtom x = wrk->getSystemState()->nanAtom;
+	asAtom y = wrk->getSystemState()->nanAtom;
 	ARG_CHECK(ARG_UNPACK (x) (y));
 
 	th->ensureValid();
@@ -134,8 +134,8 @@ ASFUNCTIONBODY_ATOM(GraphicsPath, lineTo)
 ASFUNCTIONBODY_ATOM(GraphicsPath, moveTo)
 {
 	GraphicsPath* th=asAtomHandler::as<GraphicsPath>(obj);
-	asAtom x = asAtomHandler::fromType(T_NUMBER);
-	asAtom y = asAtomHandler::fromType(T_NUMBER);
+	asAtom x = wrk->getSystemState()->nanAtom;
+	asAtom y = wrk->getSystemState()->nanAtom;
 	ARG_CHECK(ARG_UNPACK (x) (y));
 
 	th->ensureValid();
@@ -150,8 +150,8 @@ ASFUNCTIONBODY_ATOM(GraphicsPath, moveTo)
 ASFUNCTIONBODY_ATOM(GraphicsPath, wideLineTo)
 {
 	GraphicsPath* th=asAtomHandler::as<GraphicsPath>(obj);
-	asAtom x = asAtomHandler::fromType(T_NUMBER);
-	asAtom y = asAtomHandler::fromType(T_NUMBER);
+	asAtom x = wrk->getSystemState()->nanAtom;
+	asAtom y = wrk->getSystemState()->nanAtom;
 	ARG_CHECK(ARG_UNPACK (x) (y));
 
 	th->ensureValid();
@@ -171,8 +171,8 @@ ASFUNCTIONBODY_ATOM(GraphicsPath, wideLineTo)
 ASFUNCTIONBODY_ATOM(GraphicsPath, wideMoveTo)
 {
 	GraphicsPath* th=asAtomHandler::as<GraphicsPath>(obj);
-	asAtom x = asAtomHandler::fromType(T_NUMBER);
-	asAtom y = asAtomHandler::fromType(T_NUMBER);
+	asAtom x = wrk->getSystemState()->nanAtom;
+	asAtom y = wrk->getSystemState()->nanAtom;
 	ARG_CHECK(ARG_UNPACK (x) (y));
 
 	th->ensureValid();

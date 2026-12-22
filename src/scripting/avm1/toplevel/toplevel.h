@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -85,8 +85,8 @@ struct AVM1SystemPrototypes
 AVM1Value parseIntImpl
 (
 	AVM1Activation& act,
-	const tiny_string& str,
-	const Optional<int32_t>& radix
+	const AVM1Value& strVal,
+	const Optional<AVM1Value>& radixVal
 );
 
 using CreateGlobalsType = std::tuple

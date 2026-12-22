@@ -120,11 +120,15 @@ namespace lightspark
 AVM1Value parseIntImpl
 (
 	AVM1Activation& act,
-	const tiny_string& str,
-	const Optional<int32_t>& radix
+	const AVM1Value& strVal,
+	const Optional<AVM1Value>& radixVal
 )
 {
-	constexpr auto NaN = std::numeric_limits<number_t>::quiet_NaN();
+	constexpr auto NaN = AVM1Number::NaN;
+	auto radix = radixVal.andThen([&](const auto& val)
+	{
+		return val.toInt32(act);
+	});
 
 	if (radix.hasValue() && (*radix < 2 || *radix > 36))
 		return NaN;
@@ -144,6 +148,7 @@ AVM1Value parseIntImpl
 	int32_t _radix = radix.valueOr(10);
 	bool ignoreSign = false;
 
+	auto str = strVal.toString(act);
 	auto it = str.begin();
 	bool hasSign = parseSign(it).hasValue();
 	bool isZero = it != str.end() && *it++ == '0';
@@ -305,8 +310,8 @@ AVM1_FUNCTION_DECL(parseInt)
 {
 	// NOTE, ECMA-262 violation: `parseInt()` returns `undefined`, instead
 	// of `NaN`.
-	tiny_string str;
-	Optional<int32_t> radix;
+	AVM1Value str;
+	Optional<AVM1Value> radix;
 	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(str)(radix));
 	return parseIntImpl(act, str, radix);
 }

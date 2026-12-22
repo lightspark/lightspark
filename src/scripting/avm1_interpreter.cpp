@@ -2487,11 +2487,15 @@ void ACTIONRECORD::executeActions(
 				if (asAtomHandler::is<Function>(func))
 				{
 					asAtomHandler::as<Function>(func)->call(tmp,wrk,ret,args,numargs);
+					for (uint32_t i = 0; i < numargs; i++)
+						ASATOM_DECREF(args[i]);
 				}
 				else if (asAtomHandler::is<AVM1Function>(func))
 				{
 					auto f = asAtomHandler::as<AVM1Function>(func);
 					f->call(nullptr,&ret,args,numargs,caller);
+					for (uint32_t i = 0; i < numargs; i++)
+						ASATOM_DECREF(args[i]);
 				}
 				else if (asAtomHandler::is<Class_base>(func))
 				{

@@ -21,7 +21,7 @@
 #define SCRIPTING_AVM1_AVM1TRANSFORM_H
 
 
-#include "scripting/flash/geom/flashgeom.h"
+#include "scripting/flash/geom/Transform.h"
 
 namespace lightspark
 {

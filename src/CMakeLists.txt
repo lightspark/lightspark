@@ -201,6 +201,7 @@ SET(LIBSPARK_SOURCES
   scripting/flash/geom/orientation3d.cpp
   scripting/flash/geom/Point.cpp
   scripting/flash/geom/Rectangle.cpp
+  scripting/flash/geom/Transform.cpp
   scripting/flash/geom/Vector3D.cpp
   scripting/flash/globalization/datetimeformatter.cpp
   scripting/flash/globalization/datetimestyle.cpp

@@ -56,9 +56,12 @@ void NativeWindow::sinit(Class_base* c)
 	REGISTER_GETTER_SETTER_RESULTTYPE(c,maxSize,Point);
 	REGISTER_GETTER_RESULTTYPE(c,systemChrome,ASString);
 	c->setDeclaredMethodByQName("startMove","",c->getSystemState()->getBuiltinFunction(startMove,0,Class<Boolean>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
-	c->setDeclaredMethodByQName("active","",c->getSystemState()->getBuiltinFunction(getActive,0,Class<Boolean>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
-	c->setDeclaredMethodByQName("visible","",c->getSystemState()->getBuiltinFunction(getVisible,0,Class<Boolean>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
-	c->setDeclaredMethodByQName("visible","",c->getSystemState()->getBuiltinFunction(setVisible,1),SETTER_METHOD,true);
+	c->setDeclaredMethodByQName("active","",c->getSystemState()->getBuiltinFunction(get_active,0,Class<Boolean>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
+	c->setDeclaredMethodByQName("visible","",c->getSystemState()->getBuiltinFunction(get_visible,0,Class<Boolean>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
+	c->setDeclaredMethodByQName("visible","",c->getSystemState()->getBuiltinFunction(set_visible,1),SETTER_METHOD,true);
+	c->setDeclaredMethodByQName("alwaysInFront","",c->getSystemState()->getBuiltinFunction(get_alwaysInFront,0,Class<Boolean>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
+	c->setDeclaredMethodByQName("alwaysInFront","",c->getSystemState()->getBuiltinFunction(set_alwaysInFront,1),SETTER_METHOD,true);
+	c->setDeclaredMethodByQName("activate","",c->getSystemState()->getBuiltinFunction(activate,0,Class<Boolean>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
 }
 ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(NativeWindow,x)
 ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(NativeWindow,y)
@@ -209,17 +212,17 @@ ASFUNCTIONBODY_ATOM(NativeWindow,startMove)
 		ret = asAtomHandler::falseAtom;
 	}
 }
-ASFUNCTIONBODY_ATOM(NativeWindow,getActive)
+ASFUNCTIONBODY_ATOM(NativeWindow,get_active)
 {
 	NativeWindow* th=asAtomHandler::as<NativeWindow>(obj);
 	ret = asAtomHandler::fromBool(th->window ? (SDL_GetWindowFlags(th->window) & (SDL_WINDOW_INPUT_FOCUS|SDL_WINDOW_MOUSE_FOCUS) )!=0 : false);
 }
-ASFUNCTIONBODY_ATOM(NativeWindow,getVisible)
+ASFUNCTIONBODY_ATOM(NativeWindow,get_visible)
 {
 	NativeWindow* th=asAtomHandler::as<NativeWindow>(obj);
 	ret = asAtomHandler::fromBool(th->window ? (SDL_GetWindowFlags(th->window) & SDL_WINDOW_HIDDEN)==0 : false);
 }
-ASFUNCTIONBODY_ATOM(NativeWindow,setVisible)
+ASFUNCTIONBODY_ATOM(NativeWindow,set_visible)
 {
 	NativeWindow* th=asAtomHandler::as<NativeWindow>(obj);
 	bool visible;
@@ -231,4 +234,29 @@ ASFUNCTIONBODY_ATOM(NativeWindow,setVisible)
 		else
 			SDL_HideWindow(th->window);
 	}
+}
+ASFUNCTIONBODY_ATOM(NativeWindow,get_alwaysInFront)
+{
+	NativeWindow* th=asAtomHandler::as<NativeWindow>(obj);
+	ret = asAtomHandler::fromBool(th->window ? (SDL_GetWindowFlags(th->window) & SDL_WINDOW_ALWAYS_ON_TOP) : false);
+}
+ASFUNCTIONBODY_ATOM(NativeWindow,set_alwaysInFront)
+{
+	NativeWindow* th=asAtomHandler::as<NativeWindow>(obj);
+	bool ontop;
+	ARG_CHECK(ARG_UNPACK(ontop));
+	if (th->window && (ontop != bool(SDL_GetWindowFlags(th->window) & SDL_WINDOW_ALWAYS_ON_TOP)))
+	{
+#if SDL_VERSION_ATLEAST(2, 0, 16)
+		SDL_SetWindowAlwaysOnTop(th->window,ontop ? SDL_TRUE : SDL_FALSE);
+#else
+		LOG(LOG_NOT_IMPLEMENTED,"minimum SDL version for NativeWindow.alwaysInFront is 2.0.16");
+#endif
+	}
+}
+ASFUNCTIONBODY_ATOM(NativeWindow,activate)
+{
+	NativeWindow* th=asAtomHandler::as<NativeWindow>(obj);
+	if (th->window)
+		SDL_RaiseWindow(th->window);
 }

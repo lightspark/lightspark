@@ -45,9 +45,13 @@ public:
 	ASPROPERTY_GETTER_SETTER_ATOM(maxSize);
 	ASPROPERTY_GETTER(uint32_t, systemChrome);
 	ASFUNCTION_ATOM(startMove);
-	ASFUNCTION_ATOM(getActive);
-	ASFUNCTION_ATOM(getVisible);
-	ASFUNCTION_ATOM(setVisible);
+	ASFUNCTION_ATOM(get_active);
+	ASFUNCTION_ATOM(get_visible);
+	ASFUNCTION_ATOM(set_visible);
+	ASFUNCTION_ATOM(get_alwaysInFront);
+	ASFUNCTION_ATOM(set_alwaysInFront);
+
+	ASFUNCTION_ATOM(activate);
 	void setSDLWindow(SDL_Window* w)
 	{
 		window = w;

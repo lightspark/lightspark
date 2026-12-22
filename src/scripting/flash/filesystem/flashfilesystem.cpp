@@ -46,6 +46,7 @@ void FileStream::sinit(Class_base* c)
 	c->setDeclaredMethodByQName("open", "", c->getSystemState()->getBuiltinFunction(open), NORMAL_METHOD, true);
 	c->setDeclaredMethodByQName("close", "", c->getSystemState()->getBuiltinFunction(close), NORMAL_METHOD, true);
 	c->setDeclaredMethodByQName("readBytes", "", c->getSystemState()->getBuiltinFunction(readBytes), NORMAL_METHOD, true);
+	c->setDeclaredMethodByQName("readUTFBytes", "", c->getSystemState()->getBuiltinFunction(readUTFBytes,1,Class<ASString>::getClassUninitialized(c->getSystemState())), NORMAL_METHOD, true);
 	c->setDeclaredMethodByQName("readUTF", "", c->getSystemState()->getBuiltinFunction(readUTF,0,Class<ASString>::getClassUninitialized(c->getSystemState())), NORMAL_METHOD, true);
 	c->setDeclaredMethodByQName("readByte", "", c->getSystemState()->getBuiltinFunction(readByte,0,Class<Integer>::getClassUninitialized(c->getSystemState())), NORMAL_METHOD, true);
 	c->setDeclaredMethodByQName("readUnsignedByte", "", c->getSystemState()->getBuiltinFunction(readUnsignedByte,0,Class<UInteger>::getClassUninitialized(c->getSystemState())), NORMAL_METHOD, true);
@@ -164,6 +165,38 @@ ASFUNCTIONBODY_ATOM(FileStream,readBytes)
 	th->stream.read((char*)(readbuf+offset),length);
 	th->position+= length;
 	th->bytesAvailable = th->filesize-th->position;
+}
+ASFUNCTIONBODY_ATOM(FileStream,readUTFBytes)
+{
+	FileStream* th=asAtomHandler::as<FileStream>(obj);
+	_NR<ByteArray> bytes;
+	uint32_t length;
+	ARG_CHECK(ARG_UNPACK(length));
+	if (!th->stream.is_open())
+	{
+		createError<IOError>(wrk,0,"FileStream is not open");
+		return;
+	}
+	if (th->fileMode != "read" && th->fileMode != "update")
+	{
+		createError<IOError>(wrk,0,"FileStream is not readable");
+		return;
+	}
+	if (th->bytesAvailable < 2)
+	{
+		createError<EOFError>(wrk,kEOFError);
+		return;
+	}
+	th->position+=2;
+	if (th->bytesAvailable < length)
+	{
+		createError<EOFError>(wrk,kEOFError);
+		return;
+	}
+	tiny_string s(th->stream,length);
+	th->position+= length;
+	th->bytesAvailable = th->filesize-th->position;
+	ret = asAtomHandler::fromString(wrk->getSystemState(),s);
 }
 ASFUNCTIONBODY_ATOM(FileStream,readUTF)
 {
@@ -402,6 +435,7 @@ void ASFile::sinit(Class_base* c)
 	REGISTER_GETTER_RESULTTYPE(c,isDirectory,Boolean);
 	REGISTER_GETTER_STATIC_RESULTTYPE(c,applicationDirectory,ASFile);
 	REGISTER_GETTER_STATIC_RESULTTYPE(c,applicationStorageDirectory,ASFile);
+	REGISTER_GETTER_STATIC_RESULTTYPE(c,desktopDirectory,ASFile);
 	c->setDeclaredMethodByQName("resolvePath", "", c->getSystemState()->getBuiltinFunction(resolvePath,1,Class<ASFile>::getClassUninitialized(c->getSystemState())), NORMAL_METHOD, true);
 	c->setDeclaredMethodByQName("createDirectory", "", c->getSystemState()->getBuiltinFunction(createDirectory), NORMAL_METHOD, true);
 	c->setDeclaredMethodByQName("getDirectoryListing", "", c->getSystemState()->getBuiltinFunction(getDirectoryListing,0,Class<Array>::getClassUninitialized(c->getSystemState())), NORMAL_METHOD, true);
@@ -415,6 +449,7 @@ ASFUNCTIONBODY_GETTER(ASFile, isHidden)
 ASFUNCTIONBODY_GETTER(ASFile, isDirectory)
 ASFUNCTIONBODY_GETTER_STATIC(ASFile, applicationDirectory)
 ASFUNCTIONBODY_GETTER_STATIC(ASFile, applicationStorageDirectory)
+ASFUNCTIONBODY_GETTER_STATIC(ASFile, desktopDirectory)
 
 ASFUNCTIONBODY_ATOM(ASFile,_constructor)
 {

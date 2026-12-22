@@ -69,6 +69,7 @@
 #include "memory_support.h"
 #include "parsing/tags.h"
 #include "scripting/flash/external/ExtensionContext.h"
+#include "utils/specialfolder.h"
 
 #ifdef ENABLE_CURL
 #include <curl/curl.h>
@@ -1157,6 +1158,8 @@ void SystemState::setParamsAndEngine(EngineData* e, bool s)
 		static_ASFile_applicationDirectory->setRefConstant();
 		static_ASFile_applicationStorageDirectory=_MNR(Class<ASFile>::getInstanceS(this->worker,getEngineData()->FileGetApplicationStorageDir(),true));
 		static_ASFile_applicationStorageDirectory->setRefConstant();
+		static_ASFile_desktopDirectory=_MNR(Class<ASFile>::getInstanceS(this->worker,SpecialFolder::get_user_desktop_dir(),true));
+		static_ASFile_desktopDirectory->setRefConstant();
 		static_NativeApplication_nativeApplication=_MNR(Class<NativeApplication>::getInstanceSNoArgs(this->worker));
 		static_NativeApplication_nativeApplication->setRefConstant();
 		Screen* s = Class<Screen>::getInstanceSNoArgs(this->worker);

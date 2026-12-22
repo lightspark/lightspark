@@ -91,6 +91,7 @@ public:
 	ASFUNCTION_ATOM(open);
 	ASFUNCTION_ATOM(close);
 	ASFUNCTION_ATOM(readBytes);
+	ASFUNCTION_ATOM(readUTFBytes);
 	ASFUNCTION_ATOM(readUTF);
 	ASFUNCTION_ATOM(readByte);
 	ASFUNCTION_ATOM(readUnsignedByte);
@@ -118,6 +119,7 @@ public:
 	ASPROPERTY_GETTER(bool,isDirectory);
 	ASPROPERTY_GETTER(_NR<ASFile>,applicationDirectory);
 	ASPROPERTY_GETTER(_NR<ASFile>,applicationStorageDirectory);
+	ASPROPERTY_GETTER(_NR<ASFile>,desktopDirectory);
 	ASFUNCTION_ATOM(resolvePath);
 	ASFUNCTION_ATOM(createDirectory);
 	ASFUNCTION_ATOM(getDirectoryListing);

@@ -92,6 +92,21 @@ std::string SpecialFolder::get_user_data_dir()
 #endif
 	return res;
 }
+std::string SpecialFolder::get_user_desktop_dir()
+{
+	std::string res = getEnv("XDG_DESKTOP_DIR");
+#ifdef _WIN32
+	if (res.empty())
+		res = getSpecialFolder(FOLDERID_AppDataDesktop);
+#else
+	if (res.empty())
+	{
+		res = getEnv("HOME");
+		res += "/Desktop";
+	}
+#endif
+	return res;
+}
 void SpecialFolder::get_system_config_dirs(std::list<tiny_string>& res)
 {
 	tiny_string paths = getEnv("XDG_CONFIG_DIRS");

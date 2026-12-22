@@ -554,6 +554,7 @@ public:
 	ASPROPERTY_STATIC(tiny_string, Multitouch, inputMode);
 	ASPROPERTY_STATIC(_NR<ASFile>, ASFile, applicationDirectory);
 	ASPROPERTY_STATIC(_NR<ASFile>, ASFile, applicationStorageDirectory);
+	ASPROPERTY_STATIC(_NR<ASFile>, ASFile, desktopDirectory);
 	ASPROPERTY_STATIC(_NR<NativeApplication>, NativeApplication, nativeApplication);
 	ASPROPERTY_STATIC(bool, XML, ignoreComments);
 	ASPROPERTY_STATIC(bool, XML, ignoreProcessingInstructions);

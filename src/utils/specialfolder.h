@@ -40,6 +40,7 @@ public:
 	static std::string get_user_config_dir();
 	static std::string get_user_cache_dir();
 	static std::string get_user_data_dir();
+	static std::string get_user_desktop_dir();
 	static void get_system_config_dirs(std::list<tiny_string>& res);
 };
 }

@@ -148,6 +148,17 @@ public:
 			"AIR" /
 			"application.xml"
 		);
+		if (!path.exists())
+		{
+			// file not found in application subdir, check parent dir in case swf file is in subdir of AIR base folder
+			path = Path
+				(
+				Path(FileFullPath(sys, "")).getDir().getParent() /
+				"META-INF" /
+				"AIR" /
+				"application.xml"
+				);
+		}
 
 		xmlstring = FileRead(sys, path, true);
 		return true;

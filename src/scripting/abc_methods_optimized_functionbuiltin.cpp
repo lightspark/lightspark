@@ -187,6 +187,16 @@ void lightspark::abc_callFunctionBuiltinOneArg_local_local(call_context* context
 	bool fromglobal = (++context->exec_pos)->local2.flags & ABC_OP_FROMGLOBAL;
 	asAtom func = fromglobal ? context->exec_pos->cachedvar3->getVar() : asAtomHandler::fromObjectNoPrimitive(context->exec_pos->cacheobj3);
 	LOG_CALL("callFunctionOneBuiltinArg_ll " << asAtomHandler::as<IFunction>(func)->getSystemState()->getStringFromUniqueId(asAtomHandler::as<IFunction>(func)->functionname) << ' ' << asAtomHandler::toDebugString(obj)<<" " <<asAtomHandler::toDebugString(value));
+	if(asAtomHandler::is<Null>(obj))
+	{
+		createError<TypeError>(context->worker,kConvertNullToObjectError);
+		return;
+	}
+	if (asAtomHandler::is<Undefined>(obj))
+	{
+		createError<TypeError>(context->worker,kConvertUndefinedToObjectError);
+		return;
+	}
 	asAtom ret = asAtomHandler::invalidAtom;
 	asAtomHandler::getObjectNoCheck(func)->as<Function>()->call(ret,context->worker, obj, &value, 1);
 	RUNTIME_STACK_PUSH(context,ret);
@@ -217,6 +227,16 @@ void lightspark::abc_callFunctionBuiltinOneArg_local_constant_localresult(call_c
 	bool fromglobal = (++context->exec_pos)->local2.flags & ABC_OP_FROMGLOBAL;
 	asAtom func = fromglobal ? context->exec_pos->cachedvar3->getVar() : asAtomHandler::fromObjectNoPrimitive(context->exec_pos->cacheobj3);
 	LOG_CALL("callFunctionBuiltinOneArg_lcl " << asAtomHandler::as<IFunction>(func)->getSystemState()->getStringFromUniqueId(asAtomHandler::as<IFunction>(func)->functionname) << ' ' << asAtomHandler::toDebugString(obj)<<" " <<asAtomHandler::toDebugString(value));
+	if(asAtomHandler::is<Null>(obj))
+	{
+		createError<TypeError>(context->worker,kConvertNullToObjectError);
+		return;
+	}
+	if (asAtomHandler::is<Undefined>(obj))
+	{
+		createError<TypeError>(context->worker,kConvertUndefinedToObjectError);
+		return;
+	}
 	asAtom ret = asAtomHandler::invalidAtom;
 	asAtomHandler::getObjectNoCheck(func)->as<Function>()->call(ret,context->worker, obj, &value, 1);
 	REPLACELOCALRESULT(context,instrptr->local3.pos,ret);
@@ -247,6 +267,16 @@ void lightspark::abc_callFunctionBuiltinOneArg_local_local_localresult(call_cont
 	bool fromglobal = (++context->exec_pos)->local2.flags & ABC_OP_FROMGLOBAL;
 	asAtom func = fromglobal ? context->exec_pos->cachedvar3->getVar() : asAtomHandler::fromObjectNoPrimitive(context->exec_pos->cacheobj3);
 	LOG_CALL("callFunctionOneBuiltinArg_lll " << asAtomHandler::as<IFunction>(func)->getSystemState()->getStringFromUniqueId(asAtomHandler::as<IFunction>(func)->functionname) << ' ' << asAtomHandler::toDebugString(obj)<<" " <<asAtomHandler::toDebugString(value)<<" "<<instrptr->local_pos1<<"/"<<instrptr->local_pos2<<"/"<<instrptr->local3.pos);
+	if(asAtomHandler::is<Null>(obj))
+	{
+		createError<TypeError>(context->worker,kConvertNullToObjectError);
+		return;
+	}
+	if (asAtomHandler::is<Undefined>(obj))
+	{
+		createError<TypeError>(context->worker,kConvertUndefinedToObjectError);
+		return;
+	}
 	asAtom ret = asAtomHandler::invalidAtom;
 	asAtomHandler::getObjectNoCheck(func)->as<Function>()->call(ret,context->worker, obj, &value, 1);
 	REPLACELOCALRESULT(context,instrptr->local3.pos,ret);
@@ -288,6 +318,16 @@ void lightspark::abc_callFunctionBuiltinMultiArgsVoid_local(call_context* contex
 	bool fromglobal = instrptr->local2.flags & ABC_OP_FROMGLOBAL;
 	asAtom func = fromglobal ? instrptr->cachedvar3->getVar() : asAtomHandler::fromObjectNoPrimitive(instrptr->cacheobj3);
 	LOG_CALL("callFunctionBuiltinMultiArgsVoid_l " << asAtomHandler::as<IFunction>(func)->getSystemState()->getStringFromUniqueId(asAtomHandler::as<IFunction>(func)->functionname) << ' ' << asAtomHandler::toDebugString(obj)<<" "<<argcount);
+	if(asAtomHandler::is<Null>(obj))
+	{
+		createError<TypeError>(context->worker,kConvertNullToObjectError);
+		return;
+	}
+	if (asAtomHandler::is<Undefined>(obj))
+	{
+		createError<TypeError>(context->worker,kConvertUndefinedToObjectError);
+		return;
+	}
 	asAtom* args = LS_STACKALLOC(asAtom,argcount);
 	for (uint32_t i = argcount; i > 0 ; i--)
 	{
@@ -336,6 +376,16 @@ void lightspark::abc_callFunctionBuiltinMultiArgs_local(call_context* context)
 	bool fromglobal = instrptr->local2.flags & ABC_OP_FROMGLOBAL;
 	asAtom func = fromglobal ? instrptr->cachedvar3->getVar() : asAtomHandler::fromObjectNoPrimitive(instrptr->cacheobj3);
 	LOG_CALL("callFunctionBuiltinMultiArgs_l " << asAtomHandler::as<IFunction>(func)->getSystemState()->getStringFromUniqueId(asAtomHandler::as<IFunction>(func)->functionname) << ' ' << asAtomHandler::toDebugString(obj)<<" "<<argcount);
+	if(asAtomHandler::is<Null>(obj))
+	{
+		createError<TypeError>(context->worker,kConvertNullToObjectError);
+		return;
+	}
+	if (asAtomHandler::is<Undefined>(obj))
+	{
+		createError<TypeError>(context->worker,kConvertUndefinedToObjectError);
+		return;
+	}
 	asAtom* args = LS_STACKALLOC(asAtom,argcount);
 	for (uint32_t i = argcount; i > 0 ; i--)
 	{
@@ -384,6 +434,16 @@ void lightspark::abc_callFunctionBuiltinMultiArgs_local_localResult(call_context
 	bool fromglobal = instrptr->local2.flags & ABC_OP_FROMGLOBAL;
 	asAtom func = fromglobal ? instrptr->cachedvar3->getVar() : asAtomHandler::fromObjectNoPrimitive(instrptr->cacheobj3);
 	LOG_CALL("callFunctionBuiltinMultiArgs_l_lr " << asAtomHandler::as<IFunction>(func)->getSystemState()->getStringFromUniqueId(asAtomHandler::as<IFunction>(func)->functionname) << ' ' << asAtomHandler::toDebugString(obj)<<" "<<argcount);
+	if(asAtomHandler::is<Null>(obj))
+	{
+		createError<TypeError>(context->worker,kConvertNullToObjectError);
+		return;
+	}
+	if (asAtomHandler::is<Undefined>(obj))
+	{
+		createError<TypeError>(context->worker,kConvertUndefinedToObjectError);
+		return;
+	}
 	asAtom* args = LS_STACKALLOC(asAtom,argcount);
 	for (uint32_t i = argcount; i > 0 ; i--)
 	{

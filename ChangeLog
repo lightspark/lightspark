@@ -2,6 +2,7 @@ lightspark: An open source flash player implementation
 
 Version NEXT:
 
+	* paritally implement Screen class (Adobe AIR)
 	* improved support for NativeWindow class (Adobe AIR)
 
 Version 0.10.0:

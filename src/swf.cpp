@@ -35,6 +35,7 @@
 #include "scripting/flash/display/LoaderInfo.h"
 #include "scripting/flash/display/NativeWindow.h"
 #include "scripting/flash/display/RootMovieClip.h"
+#include "scripting/flash/display/Screen.h"
 #include "scripting/flash/display/Stage.h"
 #include "scripting/flash/display/FrameContainer.h"
 #include "scripting/flash/events/AsyncErrorEvent.h"
@@ -316,6 +317,7 @@ SystemState::SystemState
 	,static_XML_prettyIndent(2)
 	,static_XML_prettyPrinting(true)
 	,static_AVM1XMLDocument_ignoreWhite(false)
+	,static_Screen_mainScreen(asAtomHandler::invalidAtom)
 	,isinitialized(false)
 	,use_testrunner_date(false)
 {
@@ -730,6 +732,7 @@ void SystemState::systemFinalize()
 	static_ASFile_applicationDirectory.reset();
 	static_ASFile_applicationStorageDirectory.reset();
 	static_NativeApplication_nativeApplication.reset();
+	static_Screen_mainScreen=asAtomHandler::invalidAtom;
 
 	forEachEmbeddedFont([&](ASFont* font)
 	{
@@ -1154,8 +1157,11 @@ void SystemState::setParamsAndEngine(EngineData* e, bool s)
 		static_ASFile_applicationDirectory->setRefConstant();
 		static_ASFile_applicationStorageDirectory=_MNR(Class<ASFile>::getInstanceS(this->worker,getEngineData()->FileGetApplicationStorageDir(),true));
 		static_ASFile_applicationStorageDirectory->setRefConstant();
-		static_NativeApplication_nativeApplication=_MNR(Class<NativeApplication>::getInstanceS(this->worker));
+		static_NativeApplication_nativeApplication=_MNR(Class<NativeApplication>::getInstanceSNoArgs(this->worker));
 		static_NativeApplication_nativeApplication->setRefConstant();
+		Screen* s = Class<Screen>::getInstanceSNoArgs(this->worker);
+		s->setRefConstant();
+		static_Screen_mainScreen=asAtomHandler::fromObjectNoPrimitive(s);
 	}
 
 	if (EngineData::needinit && !runSingleThreaded && !isEventLoopThread())

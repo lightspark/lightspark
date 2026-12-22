@@ -160,6 +160,7 @@ SET(LIBSPARK_SOURCES
   scripting/flash/display/NativeMenuItem.cpp
   scripting/flash/display/NativeWindow.cpp
   scripting/flash/display/RootMovieClip.cpp
+  scripting/flash/display/Screen.cpp
   scripting/flash/display/Shape.cpp
   scripting/flash/display/SimpleButton.cpp
   scripting/flash/display/Stage.cpp

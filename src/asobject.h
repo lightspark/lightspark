@@ -1676,6 +1676,7 @@ class RegExp;
 class Responder;
 class RootMovieClip;
 class SampleDataEvent;
+class Screen;
 class SecurityError;
 class ShaderFilter;
 class SharedObject;
@@ -1902,6 +1903,7 @@ template<> inline bool ASObject::is<RegExp>() const { return subtype==SUBTYPE_RE
 template<> inline bool ASObject::is<Responder>() const { return subtype==SUBTYPE_RESPONDER; }
 template<> inline bool ASObject::is<RootMovieClip>() const { return subtype==SUBTYPE_ROOTMOVIECLIP; }
 template<> inline bool ASObject::is<SampleDataEvent>() const { return subtype==SUBTYPE_SAMPLEDATA_EVENT; }
+template<> inline bool ASObject::is<Screen>() const { return subtype==SUBTYPE_SCREEN; }
 template<> inline bool ASObject::is<ShaderFilter>() const { return subtype==SUBTYPE_SHADERFILTER; }
 template<> inline bool ASObject::is<SecurityError>() const { return subtype==SUBTYPE_SECURITYERROR; }
 template<> inline bool ASObject::is<Shape>() const { return subtype==SUBTYPE_SHAPE; }

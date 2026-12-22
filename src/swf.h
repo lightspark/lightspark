@@ -87,6 +87,7 @@ class LocalConnectionEvent;
 class ABCVm;
 class Function;
 class SecurityDomain;
+class Screen;
 
 enum class FramePhase
 {
@@ -560,6 +561,7 @@ public:
 	ASPROPERTY_STATIC(int, XML, prettyIndent);
 	ASPROPERTY_STATIC(bool, XML, prettyPrinting);
 	ASPROPERTY_STATIC(bool, AVM1XMLDocument, ignoreWhite);
+	ASPROPERTY_STATIC(asAtom, Screen, mainScreen);
 
 	ACQUIRE_RELEASE_FLAG(isinitialized);
 	bool use_testrunner_date; // ruffle tests use a specific date as "current date"

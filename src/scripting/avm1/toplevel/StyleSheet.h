@@ -39,7 +39,8 @@ class GcContext;
 class AVM1StyleSheet : public AVM1Object, public StyleSheet
 {
 public:
-	AVM1StyleSheet(AVM1Activation& act);
+	using AVM1Object::AVM1Object;
+
 	static GcPtr<AVM1SystemClass> createClass
 	(
 		AVM1DeclContext& ctx,

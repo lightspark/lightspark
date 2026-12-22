@@ -85,7 +85,7 @@ bool Transform::countCylicMemberReferences(garbagecollectorstate& gcstate)
 
 void Transform::sinit(Class_base* c)
 {
-	CLASS_SETUP_NO_CONSTRUCTOR(c, ASObject, CLASS_SEALED);
+	CLASS_SETUP(c, ASObject, _constructor, CLASS_SEALED);
 	c->isReusable = true;
 	c->setDeclaredMethodByQName("colorTransform","",c->getSystemState()->getBuiltinFunction(_getColorTransform,0,Class<ColorTransform>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
 	c->setDeclaredMethodByQName("colorTransform","",c->getSystemState()->getBuiltinFunction(_setColorTransform),SETTER_METHOD,true);
@@ -101,6 +101,21 @@ void Transform::sinit(Class_base* c)
 }
 ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(Transform, perspectiveProjection)
 ASFUNCTIONBODY_GETTER_SETTER_CB(Transform, matrix3D,onSetMatrix3D)
+
+ASFUNCTIONBODY_ATOM(Transform,_constructor)
+{
+	// not mentioned in specs but Adobe seems to allow a constructor that accepts a DisplayObject as parameter
+	Transform* th=asAtomHandler::as<Transform>(obj);
+	asAtom owner = asAtomHandler::invalidAtom;
+	ARG_CHECK(ARG_UNPACK(owner));
+	if (!asAtomHandler::is<DisplayObject>(owner))
+	{
+		createError<ArgumentError>(wrk,kInvalidArgumentError, "0");
+		return;
+	}
+	th->owner = asAtomHandler::as<DisplayObject>(owner);
+	th->owner->addOwnedObject(th);
+}
 
 void Transform::onSetMatrix3D(_NR<Matrix3D> oldValue)
 {

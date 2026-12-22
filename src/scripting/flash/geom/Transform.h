@@ -46,6 +46,7 @@ public:
 	void finalize() override;
 	void prepareShutdown() override;
 	bool countCylicMemberReferences(garbagecollectorstate& gcstate) override;
+	ASFUNCTION_ATOM(_constructor);
 	ASFUNCTION_ATOM(_getColorTransform);
 	ASFUNCTION_ATOM(_setColorTransform);
 	ASFUNCTION_ATOM(_getMatrix);

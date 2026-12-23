@@ -55,6 +55,7 @@ void FileStream::sinit(Class_base* c)
 	c->setDeclaredMethodByQName("readInt", "", c->getSystemState()->getBuiltinFunction(readInt,0,Class<Integer>::getClassUninitialized(c->getSystemState())), NORMAL_METHOD, true);
 	c->setDeclaredMethodByQName("readUnsignedInt", "", c->getSystemState()->getBuiltinFunction(readUnsignedInt,0,Class<UInteger>::getClassUninitialized(c->getSystemState())), NORMAL_METHOD, true);
 	c->setDeclaredMethodByQName("writeBytes", "", c->getSystemState()->getBuiltinFunction(writeBytes), NORMAL_METHOD, true);
+	c->setDeclaredMethodByQName("writeUTFBytes", "", c->getSystemState()->getBuiltinFunction(writeUTFBytes), NORMAL_METHOD, true);
 	c->setDeclaredMethodByQName("writeUTF", "", c->getSystemState()->getBuiltinFunction(writeUTF), NORMAL_METHOD, true);
 	REGISTER_GETTER_RESULTTYPE(c,bytesAvailable,UInteger);
 	REGISTER_GETTER_SETTER_RESULTTYPE(c,position,Number);
@@ -398,6 +399,23 @@ ASFUNCTIONBODY_ATOM(FileStream,writeBytes)
 	if (length == UINT32_MAX || (uint64_t)offset+length > bytes->getLength())
 		len = bytes->getLength()-offset;
 	th->stream.write((char*)buf+offset,len);
+}
+ASFUNCTIONBODY_ATOM(FileStream,writeUTFBytes)
+{
+	FileStream* th=asAtomHandler::as<FileStream>(obj);
+	tiny_string value;
+	ARG_CHECK(ARG_UNPACK(value));
+	if (!th->stream.is_open())
+	{
+		createError<IOError>(wrk,0,"FileStream is not open");
+		return;
+	}
+	if (th->fileMode == "read")
+	{
+		createError<IOError>(wrk,0,"FileStream is not writable");
+		return;
+	}
+	th->stream.write(value.raw_buf(),value.numBytes());
 }
 ASFUNCTIONBODY_ATOM(FileStream,writeUTF)
 {

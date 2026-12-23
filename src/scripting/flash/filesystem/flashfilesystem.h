@@ -102,6 +102,7 @@ public:
 	ASPROPERTY_GETTER(uint32_t,bytesAvailable);
 	ASPROPERTY_GETTER_SETTER(number_t,position);
 	ASFUNCTION_ATOM(writeBytes);
+	ASFUNCTION_ATOM(writeUTFBytes);
 	ASFUNCTION_ATOM(writeUTF);
 };
 

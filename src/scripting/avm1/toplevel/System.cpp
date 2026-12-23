@@ -19,16 +19,21 @@
 
 #include <initializer_list>
 
+#include "backends/security.h"
 #include "gc/context.h"
+#include "platforms/engineutils.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
+#include "scripting/avm1/toplevel/System.h"
 #include "swf.h"
 
 using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::system` crate.
 
-using AVM1System;
+#define o(func) AVM1System::func
 
 static constexpr auto objDecls =
 {
@@ -38,13 +43,15 @@ static constexpr auto objDecls =
 	AVM1_FUNCTION_PROTO(showSettings)
 };
 
+#undef o
+
 AVM1System::AVM1System(AVM1DeclContext& ctx) : AVM1Object
 (
 	ctx.getGcCtx(),
 	ctx.getObjectProto()
 )
 {
-	ctx.definePropsOn(this, objDecls);
+	ctx.definePropsOn(_MGC(this), objDecls);
 }
 
 AVM1_GETTER_BODY(AVM1System, ExactSettings)

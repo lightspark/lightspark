@@ -20,8 +20,11 @@
 #include <initializer_list>
 
 #include "gc/context.h"
+#include "platforms/engineutils.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/SystemCapabilities.h"
 #include "swf.h"
 
@@ -32,7 +35,7 @@ using namespace lightspark;
 using SysCaps = SystemCapabilities;
 using AVM1SysCaps = AVM1SystemCapabilities;
 
-using AVM1SystemCapabilities;
+#define o(func) AVM1SystemCapabilities::func
 
 static constexpr auto objDecls =
 {
@@ -71,13 +74,15 @@ static constexpr auto objDecls =
 	AVM1_GETTER_PROTO(supports64BitProcesses, Supports64BitProcesses)
 };
 
+#undef o
+
 AVM1SysCaps::AVM1SystemCapabilities(AVM1DeclContext& ctx) : AVM1Object
 (
 	ctx.getGcCtx(),
 	ctx.getObjectProto()
 )
 {
-	ctx.definePropsOn(this, objDecls);
+	ctx.definePropsOn(_MGC(this), objDecls);
 }
 
 static bool hasCap(AVM1Activation& act, const SysCaps& cap)
@@ -85,12 +90,12 @@ static bool hasCap(AVM1Activation& act, const SysCaps& cap)
 	return act.getSys()->getEngineData()->hasCapability(cap);
 }
 
-#define CAPAPILITIES_FUNC(name, cap) AVM1_GETTER_BODY(AVM1SysCaps, name) \
+#define CAPABILITIES_FUNC(name, cap) AVM1_GETTER_BODY(AVM1SysCaps, name) \
 { \
 	return hasCap(act, SysCaps::cap); \
 }
 
-#define INV_CAPAPILITIES_FUNC(name, cap) AVM1_GETTER_BODY(AVM1SysCaps, name) \
+#define INV_CAPABILITIES_FUNC(name, cap) AVM1_GETTER_BODY(AVM1SysCaps, name) \
 { \
 	return !hasCap(act, SysCaps::cap); \
 }
@@ -105,8 +110,8 @@ AVM1_GETTER_BODY(AVM1SysCaps, PixelAspectRatio)
 AVM1_GETTER_BODY(AVM1SysCaps, ScreenColor)
 {
 	std::stringstream s;
-	auto engineData = act.getSys()->getEngineData();
-	return (s << engineData->getScreenColor()).str();
+	s << act.getSys()->getEngineData()->getScreenColor();
+	return tiny_string(s.str());
 }
 
 AVM1_GETTER_BODY(AVM1SysCaps, ScreenDPI)
@@ -118,13 +123,13 @@ AVM1_GETTER_BODY(AVM1SysCaps, ScreenDPI)
 AVM1_GETTER_BODY(AVM1SysCaps, ScreenResolutionY)
 {
 	auto engineData = act.getSys()->getEngineData();
-	return engineData->getScreenSize().y;
+	return number_t(engineData->getScreenSize().y);
 }
 
 AVM1_GETTER_BODY(AVM1SysCaps, ScreenResolutionX)
 {
 	auto engineData = act.getSys()->getEngineData();
-	return engineData->getScreenSize().x;
+	return number_t(engineData->getScreenSize().x);
 }
 
 CAPABILITIES_FUNC(HasTLS, TLS);
@@ -154,35 +159,33 @@ AVM1_GETTER_BODY(AVM1SysCaps, ServerString)
 	auto screenInfo = engineData->getScreenInfo();
 
 	std::stringstream s;
-	return
-	(
-		s << "A=" << encodeCap(SysCaps::Audio) <<
-		"&SA=" << encodeCap(SysCaps::StreamingAudio) <<
-		"&SV=" << encodeCap(SysCaps::StreamingVideo) <<
-		"&EV=" << encodeCap(SysCaps::EmbeddedVideo) <<
-		"&MP3=" << encodeCap(SysCaps::MP3) <<
-		"&AE=" << encodeCap(SysCaps::AudioEncoder) <<
-		"&VE=" << encodeCap(SysCaps::VideoEncoder) <<
-		"&ACC=" << encodeCap(SysCaps::Accessability) <<
-		"&PR=" << encodeCap(SysCaps::Printing) <<
-		"&SP=" << encodeCap(SysCaps::ScreenPlayback) <<
-		"&SB=" << encodeCap(SysCaps::ScreenBroadcast) <<
-		"&DEB=" << encodeCap(SysCaps::Debugger) <<
-		"&V=" << encodeStr(sys->getVersionString()) <<
-		"&M=" << encodeStr(engineData->getManufacture()) <<
-		"&R=" << screenInfo.size.x << 'x' << screenInfo.size.y <<
-		"&DP=" << screenInfo.dpi <<
-		"&COL=" << screenInfo.getColorStr() <<
-		"&AR=" << engineData->getPixelAspectRatio() <<
-		"&OS=" << encodeStr(engineData->platformOS) <<
-		"&L=" << engineData->getLangCode(act.getSys()) <<
-		"&IME=" << encodeCap(SysCaps::IME) <<
-		"&PT=" << engineData->getPlayerType() <<
-		"&AVD=" << encodeInvCap(SysCaps::AvHardware) <<
-		"&LFD=" << encodeInvCap(SysCaps::LocalFileRead) <<
-		"&WD=" << encodeInvCap(SysCaps::Windowless) <<
-		"&TLS=" << encodeCap(SysCaps::TLS)
-	).str();
+	s << "A=" << encodeCap(SysCaps::Audio) <<
+	"&SA=" << encodeCap(SysCaps::StreamingAudio) <<
+	"&SV=" << encodeCap(SysCaps::StreamingVideo) <<
+	"&EV=" << encodeCap(SysCaps::EmbeddedVideo) <<
+	"&MP3=" << encodeCap(SysCaps::MP3) <<
+	"&AE=" << encodeCap(SysCaps::AudioEncoder) <<
+	"&VE=" << encodeCap(SysCaps::VideoEncoder) <<
+	"&ACC=" << encodeCap(SysCaps::Accessibility) <<
+	"&PR=" << encodeCap(SysCaps::Printing) <<
+	"&SP=" << encodeCap(SysCaps::ScreenPlayback) <<
+	"&SB=" << encodeCap(SysCaps::ScreenBroadcast) <<
+	"&DEB=" << encodeCap(SysCaps::Debugger) <<
+	"&V=" << encodeStr(act.getSys()->getVersionString()) <<
+	"&M=" << encodeStr(engineData->getManufacture()) <<
+	"&R=" << screenInfo.size.x << 'x' << screenInfo.size.y <<
+	"&DP=" << screenInfo.dpi <<
+	"&COL=" << screenInfo.getColorStr() <<
+	"&AR=" << engineData->getPixelAspectRatio() <<
+	"&OS=" << encodeStr(engineData->platformOS) <<
+	"&L=" << engineData->getLangCode(act.getSys()) <<
+	"&IME=" << encodeCap(SysCaps::IME) <<
+	"&PT=" << engineData->getPlayerType() <<
+	"&AVD=" << encodeInvCap(SysCaps::AvHardware) <<
+	"&LFD=" << encodeInvCap(SysCaps::LocalFileRead) <<
+	"&WD=" << encodeInvCap(SysCaps::Windowless) <<
+	"&TLS=" << encodeCap(SysCaps::TLS);
+	return tiny_string(s.str());
 }
 
 AVM1_GETTER_BODY(AVM1SysCaps, Version)
@@ -201,8 +204,8 @@ CAPABILITIES_FUNC(IsDebugger, Debugger);
 AVM1_GETTER_BODY(AVM1SysCaps, PlayerType)
 {
 	std::stringstream s;
-	auto engineData = act.getSys()->getEngineData();
-	return (s << engineData->getPlayerType()).str();
+	s << act.getSys()->getEngineData()->getPlayerType();
+	return tiny_string(s.str());
 }
 
 INV_CAPABILITIES_FUNC(AvHardwareDisable, AvHardware);
@@ -238,5 +241,5 @@ AVM1_GETTER_BODY(AVM1SysCaps, Language)
 }
 
 CAPABILITIES_FUNC(HasIME, IME);
-CAPABILITIES_FUNC(Supports32BitProcesses, 32Bit);
-CAPABILITIES_FUNC(Supports64BitProcesses, 64Bit);
+CAPABILITIES_FUNC(Supports32BitProcesses, Is32Bit);
+CAPABILITIES_FUNC(Supports64BitProcesses, Is64Bit);

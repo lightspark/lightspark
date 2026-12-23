@@ -373,7 +373,7 @@ void TimerEvent::sinit(Class_base* c)
 }
 ASFUNCTIONBODY_ATOM(TimerEvent,updateAfterEvent)
 {
-	LOG(LOG_NOT_IMPLEMENTED,"TimerEvent::updateAfterEvent not implemented");
+	getVm(wrk->getSystemState())->addEvent(NullRef, _MR(new (wrk->getSystemState()->unaccountedMemory) RenderFrameEvent()));
 }
 
 void MouseEvent::sinit(Class_base* c)
@@ -546,7 +546,7 @@ ASFUNCTIONBODY_ATOM(MouseEvent,_setter_shiftKey)
 }
 ASFUNCTIONBODY_ATOM(MouseEvent,updateAfterEvent)
 {
-	LOG(LOG_NOT_IMPLEMENTED,"MouseEvent::updateAfterEvent not implemented");
+	getVm(wrk->getSystemState())->addEvent(NullRef, _MR(new (wrk->getSystemState()->unaccountedMemory) RenderFrameEvent()));
 }
 
 void MouseEvent::setTarget(asAtom t)

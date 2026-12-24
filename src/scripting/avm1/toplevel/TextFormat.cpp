@@ -17,20 +17,23 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **************************************************************************/
 
+#include <cmath>
 #include <initializer_list>
 
-#include "backends/graphics.h"
+#include "backends/geometry.h"
+#include "display_object/TextField.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/array.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/TextFormat.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 #include "utils/optional.h"
 
 using namespace lightspark;
@@ -49,7 +52,7 @@ constexpr auto protoFlags =
 	AVM1PropFlags::DontDelete
 );
 
-using AVM1TextFormat;
+#define o(func) AVM1TextFormat::func
 
 static constexpr auto protoDecls =
 {
@@ -75,6 +78,8 @@ static constexpr auto protoDecls =
 	AVM1_PROPERTY_TYPE_PROTO(AVM1TextFormat, letterSpacing, LetterSpacing)
 };
 
+#undef o
+
 GcPtr<AVM1SystemClass> AVM1TextFormat::createClass
 (
 	AVM1DeclContext& ctx,
@@ -87,29 +92,70 @@ GcPtr<AVM1SystemClass> AVM1TextFormat::createClass
 	return _class;
 }
 
+template<typename T, EnableIf<IsOptional<RemoveCVRef<T>>::value, bool> = false>
+static void unpackArgsAsInt32(AVM1ArgUnpacker& unpacker, T& val)
+{
+	val = unpacker.tryUnpack<int32_t>();
+}
+
+template<typename T, typename... Args, EnableIf<Conj
+<
+	IsOptional<RemoveCVRef<T>>,
+	IsOptional<RemoveCVRef<Args>>...
+>::value, bool> = false>
+static void unpackArgsAsInt32
+(
+	AVM1ArgUnpacker& unpacker,
+	T& val,
+	Args&&... args
+)
+{
+	val = unpacker.tryUnpack<int32_t>();
+	unpackArgsAsInt32(unpacker, std::forward<Args>(args)...);
+}
+
+template<typename T, EnableIf<IsFloat<T>::value, bool> = false>
+static int32_t roundToEven(const T& val)
+{
+	#if __has_builtin(__builtin_roundeven)
+	return __builtin_roundeven(val);
+	#else
+	if (FLT_ROUNDS != FE_TONEAREST)
+		std::fesetround(FE_TONEAREST);
+	return std::nearbyint(val);
+	#endif
+}
+
 AVM1_FUNCTION_BODY(AVM1TextFormat, ctor)
 {
-	AVM1_ARG_UNPACK(_this->font).tryUnpack<Pixels>
+	auto th = _this->as<AVM1TextFormat>();
+	if (th == nullptr)
+		return _this;
+
+	AVM1_ARG_UNPACK_NAMED(unpacker);
+	unpacker(th->font);
+	th->fontSize = unpacker.tryUnpack<int32_t>();
+	unpacker.unpackArgs
 	(
-		_this->size
-	).unpackArgs
-	(
-		_this->color,
-		_this->bold,
-		_this->italic,
-		_this->underline,
-		_this->url,
-		_this->target,
-		_this->align
-	).tryUnpackArgsAs<Pixels>
-	(
-		_this->leftMargin,
-		_this->rightMargin,
-		_this->indent,
-		_this->leading
+		th->fontColor,
+		th->bold,
+		th->italic,
+		th->underline,
+		th->url,
+		th->target,
+		th->align
 	);
 
-	_this->display = TextDisplay::Block;
+	unpackArgsAsInt32
+	(
+		unpacker,
+		th->leftMargin,
+		th->rightMargin,
+		th->indent,
+		th->leading
+	);
+
+	th->display = TextDisplay::Block;
 	return _this;
 }
 
@@ -122,7 +168,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, getTextExtent)
 	TextField textField
 	(
 		act.getSys(),
-		act.getBaseClip()->getMovie(),
+		act.getBaseClip().getMovie(),
 		Vector2Twips(),
 		Vector2Twips(width.valueOr(0), 0)
 	);
@@ -132,7 +178,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, getTextExtent)
 	textField.setNewTextFormat(_this);
 	textField.setText(text);
 
-	auto metrics = textField.tryGetMetrics().valueOrThrow
+	const auto& metrics = textField.tryGetMetrics().valueOrThrow
 	(
 		"TextFormat.getTextExtent(): "
 		"All text boxes must have at least 1 line."
@@ -143,130 +189,101 @@ AVM1_FUNCTION_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, getTextExtent)
 	ret->setData(act, "descent", metrics.descent.toPx());
 	ret->setData(act, "width", metrics.size.x.toPx());
 	ret->setData(act, "height", metrics.size.y.toPx());
-	ret->setData(act, "textFieldHeight", textField.getHeight());
-	ret->setData(act, "textFieldWidth", textField.getWidth());
+	ret->setData(act, "textFieldHeight", textField.getHeight().toPx());
+	ret->setData(act, "textFieldWidth", textField.getWidth().toPx());
 	return ret;
 }
 
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Font)
-{
-	return _this->font.transformOr(AVM1Value::nullVal);
+#define TEXT_FORMAT_GETTER(name, func) AVM1_GETTER_TYPE_BODY \
+( \
+	AVM1TextFormat, \
+	AVM1TextFormat, \
+	func \
+) \
+{ \
+	return _this->name.transformOr(AVM1Value::nullVal); \
 }
 
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Font)
-{
-	if (value.isNullOrUndefined())
-		_this->font.reset();
-	else
-		_this->font = value.toString(act).substr(0, 64);
+#define TEXT_FORMAT_GETTER_TWIPS(name, func) AVM1_GETTER_TYPE_BODY \
+( \
+	AVM1TextFormat, \
+	AVM1TextFormat, \
+	func \
+) \
+{ \
+	const auto& nullVal = AVM1Value::nullVal; \
+	return _this->name.transformOr(nullVal, [&](const auto& val) \
+	{ \
+		return val.toPx(); \
+	}); \
 }
 
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Size)
-{
-	const auto& nullVal = AVM1Value::nullVal;
-	return _this->size.transformOr(nullVal, [&](const auto& size)
-	{
-		return size.toPx();
-	});
+#define TEXT_FORMAT_SETTER_TWIPS(name, func) \
+	TEXT_FORMAT_SETTER(name, func, Twips::fromPx \
+	( \
+		act.getSwfVersion() < 8 ? \
+		value.toInt32(act) : \
+		roundToEven(value.toNumber(act)) \
+	))
+
+#define TEXT_FORMAT_SETTER(name, func, val) AVM1_SETTER_TYPE_BODY \
+( \
+	AVM1TextFormat, \
+	AVM1TextFormat, \
+	func \
+) \
+{ \
+	if (value.isNullOrUndefined()) \
+		_this->name.reset(); \
+	else \
+		_this->name = val; \
 }
 
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Size)
-{
-	if (value.isNullOrUndefined())
-		_this->size.reset();
-	else
-	{
-		_this->size = Twips::fromPx
-		(
-			act.getSwfVersion() < 8 ?
-			value.toInt32(act) :
-			roundToEven(value.toNumber(act))
-		);
-	}
-}
+#define TEXT_FORMAT_SETTER_BOOL(name, func) \
+	TEXT_FORMAT_SETTER(name, func, value.toBool(act.getSwfVersion()))
+#define TEXT_FORMAT_SETTER_STR(name, func) \
+	TEXT_FORMAT_SETTER(name, func, value.toString(act))
+#define TEXT_FORMAT_SETTER_NUMBER(name, func) \
+	TEXT_FORMAT_SETTER(name, func, value.toNumber(act))
 
+#define TEXT_FORMAT_PROP(name, func, val) \
+	TEXT_FORMAT_GETTER(name, func); \
+	TEXT_FORMAT_SETTER(name, func, val)
+
+#define TEXT_FORMAT_PROP_BOOL(name, func) \
+	TEXT_FORMAT_GETTER(name, func); \
+	TEXT_FORMAT_SETTER_BOOL(name, func)
+
+#define TEXT_FORMAT_PROP_STR(name, func) \
+	TEXT_FORMAT_GETTER(name, func); \
+	TEXT_FORMAT_SETTER_STR(name, func)
+
+#define TEXT_FORMAT_PROP_NUMBER(name, func) \
+	TEXT_FORMAT_GETTER(name, func); \
+	TEXT_FORMAT_SETTER_NUMBER(name, func)
+
+#define TEXT_FORMAT_PROP_TWIPS(name, func) \
+	TEXT_FORMAT_GETTER_TWIPS(name, func); \
+	TEXT_FORMAT_SETTER_TWIPS(name, func)
+
+
+TEXT_FORMAT_PROP(font, Font, value.toString(act).substr(0, 64));
+TEXT_FORMAT_PROP_TWIPS(fontSize, Size);
 AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Color)
 {
 	const auto& nullVal = AVM1Value::nullVal;
-	return _this->color.transformOr(nullVal, [&](const auto& color)
+	return _this->fontColor.transformOr(nullVal, [&](const auto& val)
 	{
-		return color.toUInt();
+		return number_t(val.toUInt());
 	});
 }
 
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Color)
-{
-	if (value.isNullOrUndefined())
-		_this->color.reset();
-	else
-		_this->color = RGBA(value.toUInt32(act));
-}
-
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, URL)
-{
-	return _this->url.transformOr(AVM1Value::nullVal);
-}
-
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, URL)
-{
-	if (value.isNullOrUndefined())
-		_this->url.reset();
-	else
-		_this->url = value.toString(act);
-}
-
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Target)
-{
-	return _this->target.transformOr(AVM1Value::nullVal);
-}
-
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Target)
-{
-	if (value.isNullOrUndefined())
-		_this->target.reset();
-	else
-		_this->target = value.toString(act);
-}
-
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Bold)
-{
-	return _this->bold.transformOr(AVM1Value::nullVal);
-}
-
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Bold)
-{
-	if (value.isNullOrUndefined())
-		_this->bold.reset();
-	else
-		_this->bold = value.toBool(act.getSwfVersion());
-}
-
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Italic)
-{
-	return _this->italic.transformOr(AVM1Value::nullVal);
-}
-
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Italic)
-{
-	if (value.isNullOrUndefined())
-		_this->italic.reset();
-	else
-		_this->italic = value.toBool(act.getSwfVersion());
-}
-
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Underline)
-{
-	return _this->underline.transformOr(AVM1Value::nullVal);
-}
-
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Underline)
-{
-	if (value.isNullOrUndefined())
-		_this->underline.reset();
-	else
-		_this->underline = value.toBool(act.getSwfVersion());
-}
-
+TEXT_FORMAT_SETTER(fontColor, Color, RGBA(value.toUInt32(act)));
+TEXT_FORMAT_PROP_STR(url, URL);
+TEXT_FORMAT_PROP_STR(target, Target);
+TEXT_FORMAT_PROP_BOOL(bold, Bold);
+TEXT_FORMAT_PROP_BOOL(italic, Italic);
+TEXT_FORMAT_PROP_BOOL(underline, Underline);
 AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Align)
 {
 	const auto& nullVal = AVM1Value::nullVal;
@@ -274,6 +291,7 @@ AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Align)
 	{
 		switch (align)
 		{
+			default: return AVM1Value::nullVal; break;
 			case TextAlign::Left: return "left"; break;
 			case TextAlign::Right: return "right"; break;
 			case TextAlign::Center: return "center"; break;
@@ -298,132 +316,23 @@ AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Align)
 		_this->align = TextAlign::Justify;
 }
 
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, LeftMargin)
-{
-	const auto& nullVal = AVM1Value::nullVal;
-	return _this->leftMargin.transformOr(nullVal, [&](const auto& leftMargin)
-	{
-		return leftMargin.toPx();
-	});
-}
-
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, LeftMargin)
-{
-	if (value.isNullOrUndefined())
-		_this->leftMargin.reset();
-	else
-	{
-		_this->leftMargin = Twips::fromPx
-		(
-			act.getSwfVersion() < 8 ?
-			imax(value.toInt32(act), 0) :
-			roundToEven(dmax(value.toNumber(act), 0))
-		);
-	}
-}
-
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, RightMargin)
-{
-	const auto& nullVal = AVM1Value::nullVal;
-	return _this->rightMargin.transformOr(nullVal, [&](const auto& rightMargin)
-	{
-		return rightMargin.toPx();
-	});
-}
-
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, RightMargin)
-{
-	if (value.isNullOrUndefined())
-		_this->rightMargin.reset();
-	else
-	{
-		_this->rightMargin = Twips::fromPx
-		(
-			act.getSwfVersion() < 8 ?
-			imax(value.toInt32(act), 0) :
-			roundToEven(dmax(value.toNumber(act), 0))
-		);
-	}
-}
-
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Indent)
-{
-	const auto& nullVal = AVM1Value::nullVal;
-	return _this->indent.transformOr(nullVal, [&](const auto& indent)
-	{
-		return indent.toPx();
-	});
-}
-
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Indent)
-{
-	if (value.isNullOrUndefined())
-		_this->indent.reset();
-	else
-	{
-		_this->indent = Twips::fromPx
-		(
-			act.getSwfVersion() < 8 ?
-			imax(value.toInt32(act), 0) :
-			roundToEven(value.toNumber(act))
-		);
-	}
-}
-
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Leading)
-{
-	const auto& nullVal = AVM1Value::nullVal;
-	return _this->leading.transformOr(nullVal, [&](const auto& leading)
-	{
-		return leading.toPx();
-	});
-}
-
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Leading)
-{
-	if (value.isNullOrUndefined())
-		_this->leading.reset();
-	else
-	{
-		_this->leading = Twips::fromPx
-		(
-			act.getSwfVersion() < 8 ?
-			imax(value.toInt32(act), 0) :
-			roundToEven(value.toNumber(act))
-		);
-	}
-}
-
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, BlockIndent)
-{
-	const auto& nullVal = AVM1Value::nullVal;
-	return _this->blockIndent.transformOr(nullVal, [&](const auto& blockIndent)
-	{
-		return blockIndent.toPx();
-	});
-}
-
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, BlockIndent)
-{
-	if (value.isNullOrUndefined())
-		_this->blockIndent.reset();
-	else
-	{
-		_this->blockIndent = Twips::fromPx
-		(
-			act.getSwfVersion() < 8 ?
-			imax(value.toInt32(act), 0) :
-			roundToEven(value.toNumber(act))
-		);
-	}
-}
-
+TEXT_FORMAT_PROP_TWIPS(leftMargin, LeftMargin);
+TEXT_FORMAT_PROP_TWIPS(rightMargin, RightMargin);
+TEXT_FORMAT_PROP_TWIPS(indent, Indent);
+TEXT_FORMAT_PROP_TWIPS(leading, Leading);
+TEXT_FORMAT_PROP_TWIPS(blockIndent, BlockIndent);
 AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, TabStops)
 {
 	const auto& nullVal = AVM1Value::nullVal;
 	return _this->tabStops.transformOr(nullVal, [&](const auto& tabStops)
 	{
-		return NEW_GC_PTR(act.getGcCtx AVM1Array(act, tabStops));
+		std::vector<AVM1Value> ret
+		(
+			tabStops.begin(),
+			tabStops.end()
+		);
+
+		return NEW_GC_PTR(act.getGcCtx(), AVM1Array(act, ret));
 	});
 }
 
@@ -435,9 +344,9 @@ AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, TabStops)
 		return;
 	}
 
-	std::vector<Twips> tabStops;
+	std::vector<number_t> tabStops;
 	auto obj = value.toObject(act);
-	auto size = obj->getLength(act);
+	size_t size = obj->getLength(act);
 	tabStops.reserve(size);
 
 	for (size_t i = 0; i < size; ++i)
@@ -445,21 +354,11 @@ AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, TabStops)
 		auto elem = obj->getElement(act, i);
 		tabStops.emplace_back(roundToEven(elem.toNumber(act)));
 	}
+
+	_this->tabStops = tabStops;
 }
 
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Bullet)
-{
-	return _this->bullet.transformOr(AVM1Value::nullVal);
-}
-
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Bullet)
-{
-	if (value.isNullOrUndefined())
-		_this->bullet.reset();
-	else
-		_this->bullet = value.toBool(act.getSwfVersion());
-}
-
+TEXT_FORMAT_PROP_BOOL(bullet, Bullet);
 AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Display)
 {
 	const auto& nullVal = AVM1Value::nullVal;
@@ -467,6 +366,7 @@ AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Display)
 	{
 		switch (display)
 		{
+			default: return nullVal; break;
 			case TextDisplay::Block: return "block"; break;
 			case TextDisplay::Inline: return "inline"; break;
 			case TextDisplay::None: return "none"; break;
@@ -491,32 +391,5 @@ AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Display)
 		_this->display = TextDisplay::Block;
 }
 
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Kerning)
-{
-	return _this->kerning.transformOr(AVM1Value::nullVal);
-}
-
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, Kerning)
-{
-	if (value.isNullOrUndefined())
-		_this->kerning.reset();
-	else
-		_this->kerning = value.toBool(act.getSwfVersion());
-}
-
-AVM1_GETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, LetterSpacing)
-{
-	const auto& nullVal = AVM1Value::nullVal;
-	return _this->letterSpacing.transformOr(nullVal, [&](const auto& letterSpacing)
-	{
-		return letterSpacing.toPx();
-	});
-}
-
-AVM1_SETTER_TYPE_BODY(AVM1TextFormat, AVM1TextFormat, LetterSpacing)
-{
-	if (value.isNullOrUndefined())
-		_this->letterSpacing.reset();
-	else
-		_this->letterSpacing = roundToEven(value.toNumber(act));
-}
+TEXT_FORMAT_PROP_BOOL(kerning, Kerning);
+TEXT_FORMAT_PROP_NUMBER(letterSpacing, LetterSpacing);

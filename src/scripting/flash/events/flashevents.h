@@ -290,14 +290,6 @@ public:
 	Event* cloneImpl() const override;
 };
 
-class InvokeEvent: public Event
-{
-public:
-	InvokeEvent(ASWorker* wrk, Class_base* c) : Event(wrk,c, "invoke"){}
-	static void sinit(Class_base* c);
-	ASFUNCTION_ATOM(_constructor);
-};
-
 class listener
 {
 friend class EventDispatcher;

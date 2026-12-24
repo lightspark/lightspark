@@ -27,12 +27,13 @@
 
 namespace lightspark
 {
-class Accelerometer: public EventDispatcher {
-	public:
-		Accelerometer(ASWorker* wrk,Class_base* c);
-		static void sinit(Class_base* c);
-		static void buildTraits(ASObject* o);
-		ASFUNCTION_ATOM(_isSupported);
+class Accelerometer: public EventDispatcher
+{
+public:
+	Accelerometer(ASWorker* wrk,Class_base* c);
+	static void sinit(Class_base* c);
+	static void buildTraits(ASObject* o);
+	ASFUNCTION_ATOM(_isSupported);
 };
 }
 #endif /* SCRIPTING_FLASH_SENSORS_FLASHSENSORS_H */

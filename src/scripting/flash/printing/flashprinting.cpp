@@ -27,6 +27,7 @@ using namespace lightspark;
 PrintJob::PrintJob(ASWorker* wrk, Class_base* c):
 	EventDispatcher(wrk,c),isSupported(false)
 {
+	subtype=SUBTYPE_PRINTJOB;
 }
 
 void PrintJob::sinit(Class_base* c)

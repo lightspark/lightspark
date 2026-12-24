@@ -24,6 +24,7 @@ using namespace lightspark;
 
 GameInput::GameInput(ASWorker* wrk,Class_base* c):EventDispatcher(wrk,c)
 {
+	subtype=SUBTYPE_GAMEINPUT;
 }
 
 void GameInput::sinit(Class_base* c)

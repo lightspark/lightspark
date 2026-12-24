@@ -196,6 +196,7 @@ bool XMLSocket::isConnected()
 
 XMLSocket::XMLSocket(ASWorker* wrk, Class_base* c) : EventDispatcher(wrk,c), job(nullptr), timeout(20000)
 {
+	subtype=SUBTYPE_XMLSOCKET;
 }
 
 ASFUNCTIONBODY_ATOM(XMLSocket, _connected)

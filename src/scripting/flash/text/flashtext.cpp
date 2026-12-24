@@ -2952,6 +2952,7 @@ void StyleSheet::clearStyles()
 
 StyleSheet::StyleSheet(ASWorker* wrk, Class_base* c):EventDispatcher(wrk,c)
 {
+	subtype=SUBTYPE_STYLESHEET;
 }
 
 void StyleSheet::finalize()

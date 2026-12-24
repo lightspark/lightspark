@@ -29,7 +29,10 @@
 using namespace std;
 using namespace lightspark;
 
-Accelerometer::Accelerometer(ASWorker* wrk,Class_base* c):EventDispatcher(wrk,c) {}
+Accelerometer::Accelerometer(ASWorker* wrk,Class_base* c):EventDispatcher(wrk,c)
+{
+	subtype=SUBTYPE_ACCELEROMETER;
+}
 
 void Accelerometer::sinit(Class_base* c)
 {

@@ -289,7 +289,10 @@ public:
 class Camera : public EventDispatcher
 {
 public:
-	Camera(ASWorker* wrk,Class_base* c):EventDispatcher(wrk,c),isSupported(false){}
+	Camera(ASWorker* wrk,Class_base* c):EventDispatcher(wrk,c),isSupported(false)
+	{
+		subtype=SUBTYPE_CAMERA;
+	}
 	static void sinit(Class_base*);
 	ASPROPERTY_GETTER(bool ,isSupported);
 };

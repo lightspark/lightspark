@@ -24,7 +24,7 @@ using namespace lightspark;
 
 NetStreamPlayOptions::NetStreamPlayOptions(ASWorker* wrk,Class_base* c):EventDispatcher(wrk,c),len(-1),offset(-1),start(-2)
 {
-	
+	subtype=SUBTYPE_NETSTREAMPLAYOPTIONS;
 }
 void NetStreamPlayOptions::sinit(Class_base* c)
 {

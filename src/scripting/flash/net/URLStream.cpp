@@ -220,6 +220,7 @@ void URLStream::finalize()
 
 URLStream::URLStream(ASWorker* wrk, Class_base *c):EventDispatcher(wrk,c),data(_MNR(Class<ByteArray>::getInstanceS(wrk))),job(NULL),connected(false) 
 {
+	subtype=SUBTYPE_URLSTREAM;
 }
 
 ASFUNCTIONBODY_ATOM(URLStream,bytesAvailable) {

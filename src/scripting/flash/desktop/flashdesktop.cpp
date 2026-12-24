@@ -21,6 +21,7 @@
 #include "scripting/class.h"
 
 #include "scripting/flash/desktop/flashdesktop.h"
+#include "scripting/flash/events/InvokeEvent.h"
 #include "scripting/argconv.h"
 #include "scripting/flash/filesystem/flashfilesystem.h"
 #include "scripting/toplevel/Vector.h"
@@ -35,6 +36,7 @@ void NativeApplication::sinit(Class_base* c)
 	CLASS_SETUP(c, EventDispatcher, _constructor, CLASS_FINAL | CLASS_SEALED);
 	REGISTER_GETTER_STATIC_RESULTTYPE(c,nativeApplication,NativeApplication);
 	c->setDeclaredMethodByQName("applicationDescriptor", "", c->getSystemState()->getBuiltinFunction(_getApplicationDescriptor), GETTER_METHOD, true);
+	c->setDeclaredMethodByQName("runtimeVersion", "", c->getSystemState()->getBuiltinFunction(_getRuntimeVersion), GETTER_METHOD, true);
 	c->setDeclaredMethodByQName("addEventListener", "", c->getSystemState()->getBuiltinFunction(addEventListener), NORMAL_METHOD, true);
 	c->setDeclaredMethodByQName("exit", "", c->getSystemState()->getBuiltinFunction(_exit), NORMAL_METHOD, true);
 }
@@ -56,6 +58,12 @@ ASFUNCTIONBODY_ATOM(NativeApplication, _getApplicationDescriptor)
 	}
 	else
 		ret = asAtomHandler::undefinedAtom;
+}
+
+ASFUNCTIONBODY_ATOM(NativeApplication, _getRuntimeVersion)
+{
+	// TODO determine how to set correct AIR runtime version
+	ret = asAtomHandler::fromString(wrk->getSystemState(),"32.0.0");
 }
 
 ASFUNCTIONBODY_ATOM(NativeApplication, addEventListener)

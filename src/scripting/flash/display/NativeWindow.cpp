@@ -258,5 +258,8 @@ ASFUNCTIONBODY_ATOM(NativeWindow,activate)
 {
 	NativeWindow* th=asAtomHandler::as<NativeWindow>(obj);
 	if (th->window)
+	{
 		SDL_RaiseWindow(th->window);
+		wrk->getSystemState()->addBroadcastEvent("activate");
+	}
 }

@@ -1005,6 +1005,7 @@ NetConnection::NetConnection(ASWorker* wrk, Class_base* c):
 	EventDispatcher(wrk,c),_connected(false),downloader(NULL),messageCount(0),
 	proxyType(PT_NONE),maxPeerConnections(8)
 {
+	subtype=SUBTYPE_NETCONNECTION;
 	char buf[100];
 	sprintf(buf, "nearID%" PRIu64 "", ++nearIDcounter);
 	nearID = buf;
@@ -2869,6 +2870,7 @@ ASFUNCTIONBODY_ATOM(Responder, onResult)
 NetGroup::NetGroup(ASWorker* wrk, Class_base* c):
 	EventDispatcher(wrk,c)
 {
+	subtype=SUBTYPE_NETGROUP;
 }
 
 void NetGroup::sinit(Class_base* c)
@@ -2908,6 +2910,7 @@ ASFUNCTIONBODY_ATOM(FileFilter,_constructor)
 DRMManager::DRMManager(ASWorker* wrk, Class_base* c):
 	EventDispatcher(wrk,c),isSupported(false)
 {
+	subtype=SUBTYPE_DRMMANAGER;
 }
 
 void DRMManager::sinit(Class_base* c)

@@ -1566,6 +1566,7 @@ FORCE_INLINE void variable::setVarFromVariable(variable* v)
 	}
 }
 
+class Accelerometer;
 class Activation_object;
 class ApplicationDomain;
 class ArgumentError;
@@ -1599,6 +1600,7 @@ class BitmapFilter;
 class Boolean;
 class BlurFilter;
 class ByteArray;
+class Camera;
 class Catchscope_object;
 class Class_inherit;
 class ColorTransform;
@@ -1617,11 +1619,13 @@ class Dictionary;
 class DisplacementFilter;
 class DisplayObject;
 class DisplayObjectContainer;
+class DRMManager;
 class DropShadowFilter;
 class EastAsianJustifier;
 class ElementFormat;
 class EvalError;
 class Event;
+class EventDispatcher;
 class ExtensionContext;
 class FileMode;
 class FileReference;
@@ -1631,6 +1635,7 @@ class FocusEvent;
 class Function;
 class Function_object;
 class FontDescription;
+class GameInput;
 class GameInputDevice;
 class GameInputEvent;
 class Global;
@@ -1645,6 +1650,7 @@ class IFunction;
 class Integer;
 class InteractiveObject;
 class IndexBuffer3D;
+class InvokeEvent;
 class KeyboardEvent;
 class LocalConnection;
 class Loader;
@@ -1657,14 +1663,22 @@ class MorphShape;
 class MouseEvent;
 class MovieClip;
 class Namespace;
+class NativeApplication;
+class NativeMenuItem;
+class NativeProcess;
 class NativeWindow;
 class NativeWindowBoundsEvent;
+class NativeProcessExitEvent;
 class NativeWindowDisplayStateEvent;
+class NetConnection;
+class NetGroup;
 class NetStream;
+class NetStreamPlayOptions;
 class Null;
 class Number;
 class ObjectConstructor;
 class Point;
+class PrintJob;
 class Program3D;
 class ProgressEvent;
 class Proxy;
@@ -1689,8 +1703,10 @@ class Sprite;
 class StackOverflowError;
 class Stage;
 class Stage3D;
+class StageVideo;
 class StatusEvent;
 class StaticText;
+class StyleSheet;
 class SyntaxError;
 class Template_base;
 class TextBlock;
@@ -1709,11 +1725,13 @@ class Transform;
 class Type;
 class TypeError;
 class UInteger;
+class UncaughtErrorEvents;
 class Undefined;
 class UninitializedError;
 class URIError;
 class URLLoader;
 class URLRequest;
+class URLStream;
 class URLVariables;
 class Vector;
 class Vector3D;
@@ -1727,10 +1745,12 @@ class XML;
 class XMLNode;
 class XMLDocument;
 class XMLList;
+class XMLSocket;
 
 
 // this is used to avoid calls to dynamic_cast when testing for some classes
 // keep in mind that when adding a class here you have to take care of the class inheritance and add the new SUBTYPE_ to all apropriate is<> methods
+template<> inline bool ASObject::is<Accelerometer>() const { return subtype == SUBTYPE_ACCELEROMETER; }
 template<> inline bool ASObject::is<Activation_object>() const { return subtype==SUBTYPE_ACTIVATIONOBJECT; }
 template<> inline bool ASObject::is<ApplicationDomain>() const { return subtype==SUBTYPE_APPLICATIONDOMAIN; }
 template<> inline bool ASObject::is<ArgumentError>() const { return subtype==SUBTYPE_ARGUMENTERROR; }
@@ -1766,6 +1786,7 @@ template<> inline bool ASObject::is<BitmapFilter>() const { return subtype==SUBT
 template<> inline bool ASObject::is<Boolean>() const { return type==T_BOOLEAN; }
 template<> inline bool ASObject::is<BlurFilter>() const { return subtype==SUBTYPE_BLURFILTER; }
 template<> inline bool ASObject::is<ByteArray>() const { return subtype==SUBTYPE_BYTEARRAY; }
+template<> inline bool ASObject::is<Camera>() const { return subtype == SUBTYPE_CAMERA; }
 template<> inline bool ASObject::is<Catchscope_object>() const { return subtype==SUBTYPE_CATCHSCOPEOBJECT; }
 template<> inline bool ASObject::is<Class_base>() const { return type==T_CLASS; }
 template<> inline bool ASObject::is<Class_inherit>() const { return subtype==SUBTYPE_INHERIT; }
@@ -1811,6 +1832,7 @@ template<> inline bool ASObject::is<DisplayObject>() const
 		;
 }
 template<> inline bool ASObject::is<DisplayObjectContainer>() const { return subtype==SUBTYPE_DISPLAYOBJECTCONTAINER || subtype==SUBTYPE_STAGE || subtype==SUBTYPE_ROOTMOVIECLIP || subtype==SUBTYPE_SPRITE || subtype == SUBTYPE_MOVIECLIP || subtype == SUBTYPE_TEXTLINE || subtype == SUBTYPE_SIMPLEBUTTON || subtype==SUBTYPE_LOADER || subtype == SUBTYPE_AVM1MOVIECLIP || subtype == SUBTYPE_AVM1MOVIE; }
+template<> inline bool ASObject::is<DRMManager>() const { return subtype == SUBTYPE_DRMMANAGER; }
 template<> inline bool ASObject::is<DropShadowFilter>() const { return subtype==SUBTYPE_DROPSHADOWFILTER; }
 template<> inline bool ASObject::is<EastAsianJustifier>() const { return subtype==SUBTYPE_EASTASIANJUSTIFIER; }
 template<> inline bool ASObject::is<ElementFormat>() const { return subtype==SUBTYPE_ELEMENTFORMAT; }
@@ -1827,11 +1849,84 @@ template<> inline bool ASObject::is<Event>() const
 			|| subtype == SUBTYPE_CONTEXTMENUEVENT
 			|| subtype == SUBTYPE_GAMEINPUTEVENT
 			|| subtype == SUBTYPE_NATIVEWINDOWBOUNDSEVENT
+			|| subtype == SUBTYPE_NATIVEPROCESSEXITEVENT
 			|| subtype == SUBTYPE_NATIVEWINDOWDISPLAYSTATEEVENT
 			|| subtype == SUBTYPE_FOCUSEVENT
 			|| subtype == SUBTYPE_HTTPSTATUSEVENT
 			|| subtype == SUBTYPE_STATUSEVENT
-			|| subtype == SUBTYPE_TIMEREVENT;
+			|| subtype == SUBTYPE_TIMEREVENT
+			|| subtype == SUBTYPE_INVOKEEVENT
+		;
+}
+template<> inline bool ASObject::is<EventDispatcher>() const
+{
+	return subtype == SUBTYPE_EVENTDISPATCHER
+		   || subtype == SUBTYPE_ACCELEROMETER
+		   || subtype == SUBTYPE_SOCKET
+		   || subtype == SUBTYPE_WORKER
+		   || subtype == SUBTYPE_CAMERA
+		   || subtype == SUBTYPE_CONTEXT3D
+		   || subtype == SUBTYPE_CONTEXTMENU
+		   || subtype == SUBTYPE_DATAGRAMSOCKET
+		   || subtype == SUBTYPE_DISPLAYOBJECT
+		   || subtype == SUBTYPE_INTERACTIVE_OBJECT
+		   || subtype == SUBTYPE_TEXTFIELD
+		   || subtype == SUBTYPE_BITMAP
+		   || subtype == SUBTYPE_DISPLAYOBJECTCONTAINER
+		   || subtype == SUBTYPE_STAGE
+		   || subtype == SUBTYPE_ROOTMOVIECLIP
+		   || subtype == SUBTYPE_SPRITE
+		   || subtype == SUBTYPE_MOVIECLIP
+		   || subtype == SUBTYPE_TEXTLINE
+		   || subtype == SUBTYPE_VIDEO
+		   || subtype == SUBTYPE_SIMPLEBUTTON
+		   || subtype == SUBTYPE_SHAPE
+		   || subtype == SUBTYPE_MORPHSHAPE
+		   || subtype == SUBTYPE_LOADER
+		   || subtype == SUBTYPE_AVM1MOVIECLIP
+		   || subtype == SUBTYPE_AVM1MOVIE
+		   || subtype == SUBTYPE_STATICTEXT
+		   || subtype == SUBTYPE_AVM1TEXTFIELD
+		   || subtype == SUBTYPE_DRMMANAGER
+		   || subtype == SUBTYPE_EXTENSIONCONTEXT
+		   || subtype == SUBTYPE_FILE
+		   || subtype == SUBTYPE_FILEREFERENCE
+		   || subtype == SUBTYPE_FILEREFERENCELIST
+		   || subtype == SUBTYPE_FILESTREAM
+		   || subtype == SUBTYPE_GAMEINPUT
+		   || subtype == SUBTYPE_LOADERINFO
+		   || subtype == SUBTYPE_LOCALCONNECTION
+		   || subtype == SUBTYPE_AVM1LOCALCONNECTION
+		   || subtype == SUBTYPE_MESSAGECHANNEL
+		   || subtype == SUBTYPE_NATIVEAPPLICATION
+		   || subtype == SUBTYPE_NATIVEMENUITEM
+		   || subtype == SUBTYPE_NATIVEPROCESS
+		   || subtype == SUBTYPE_NATIVEWINDOW
+		   || subtype == SUBTYPE_NETCONNECTION
+		   || subtype == SUBTYPE_NETGROUP
+		   || subtype == SUBTYPE_NETSTREAM
+		   || subtype == SUBTYPE_NETSTREAMPLAYOPTIONS
+		   || subtype == SUBTYPE_PRINTJOB
+		   || subtype == SUBTYPE_SCREEN
+		   || subtype == SUBTYPE_SHAREDOBJECT
+		   || subtype == SUBTYPE_SOUND
+		   || subtype == SUBTYPE_AVM1SOUND
+		   || subtype == SUBTYPE_SOUNDCHANNEL
+		   || subtype == SUBTYPE_STAGE3D
+		   || subtype == SUBTYPE_STAGEVIDEO
+		   || subtype == SUBTYPE_STYLESHEET
+		   || subtype == SUBTYPE_TEXTUREBASE
+		   || subtype == SUBTYPE_TEXTURE
+		   || subtype == SUBTYPE_CUBETEXTURE
+		   || subtype == SUBTYPE_RECTANGLETEXTURE
+		   || subtype == SUBTYPE_TEXTURE
+		   || subtype == SUBTYPE_VIDEOTEXTURE
+		   || subtype == SUBTYPE_TIMER
+		   || subtype == SUBTYPE_UNCAUGHTERROREVENTS
+		   || subtype == SUBTYPE_URLLOADER
+		   || subtype == SUBTYPE_URLSTREAM
+		   || subtype == SUBTYPE_XMLSOCKET
+		;
 }
 template<> inline bool ASObject::is<ExtensionContext>() const { return subtype==SUBTYPE_EXTENSIONCONTEXT; }
 template<> inline bool ASObject::is<FontDescription>() const { return subtype==SUBTYPE_FONTDESCRIPTION; }
@@ -1842,6 +1937,7 @@ template<> inline bool ASObject::is<FileStream>() const { return subtype==SUBTYP
 template<> inline bool ASObject::is<FocusEvent>() const { return subtype==SUBTYPE_FOCUSEVENT; }
 template<> inline bool ASObject::is<Function_object>() const { return subtype==SUBTYPE_FUNCTIONOBJECT; }
 template<> inline bool ASObject::is<Function>() const { return subtype==SUBTYPE_FUNCTION; }
+template<> inline bool ASObject::is<GameInput>() const { return subtype == SUBTYPE_GAMEINPUT; }
 template<> inline bool ASObject::is<GameInputDevice>() const { return subtype==SUBTYPE_GAMEINPUTDEVICE; }
 template<> inline bool ASObject::is<GameInputEvent>() const { return subtype==SUBTYPE_GAMEINPUTEVENT; }
 template<> inline bool ASObject::is<Global>() const { return subtype==SUBTYPE_GLOBAL; }
@@ -1872,6 +1968,7 @@ template<> inline bool ASObject::is<InteractiveObject>() const
 		   || subtype == SUBTYPE_AVM1TEXTFIELD
 		;
 }
+template<> inline bool ASObject::is<InvokeEvent>() const { return subtype==SUBTYPE_INVOKEEVENT; }
 template<> inline bool ASObject::is<KeyboardEvent>() const { return subtype==SUBTYPE_KEYBOARD_EVENT; }
 template<> inline bool ASObject::is<LocalConnection>() const { return subtype==SUBTYPE_LOCALCONNECTION || subtype==SUBTYPE_AVM1LOCALCONNECTION; }
 template<> inline bool ASObject::is<Loader>() const { return subtype==SUBTYPE_LOADER; }
@@ -1885,13 +1982,21 @@ template<> inline bool ASObject::is<MouseEvent>() const { return subtype==SUBTYP
 template<> inline bool ASObject::is<MovieClip>() const { return subtype==SUBTYPE_ROOTMOVIECLIP || subtype == SUBTYPE_MOVIECLIP || subtype == SUBTYPE_AVM1MOVIECLIP; }
 template<> inline bool ASObject::is<Null>() const { return type==T_NULL; }
 template<> inline bool ASObject::is<Namespace>() const { return type==T_NAMESPACE; }
+template<> inline bool ASObject::is<NativeApplication>() const { return subtype == SUBTYPE_NATIVEAPPLICATION; }
+template<> inline bool ASObject::is<NativeMenuItem>() const { return subtype == SUBTYPE_NATIVEMENUITEM; }
+template<> inline bool ASObject::is<NativeProcess>() const { return subtype == SUBTYPE_NATIVEPROCESS; }
 template<> inline bool ASObject::is<NativeWindow>() const { return subtype==SUBTYPE_NATIVEWINDOW; }
 template<> inline bool ASObject::is<NativeWindowBoundsEvent>() const { return subtype==SUBTYPE_NATIVEWINDOWBOUNDSEVENT; }
+template<> inline bool ASObject::is<NativeProcessExitEvent>() const { return subtype==SUBTYPE_NATIVEPROCESSEXITEVENT; }
 template<> inline bool ASObject::is<NativeWindowDisplayStateEvent>() const { return subtype==SUBTYPE_NATIVEWINDOWDISPLAYSTATEEVENT; }
+template<> inline bool ASObject::is<NetConnection>() const { return subtype == SUBTYPE_NETCONNECTION; }
+template<> inline bool ASObject::is<NetGroup>() const { return subtype == SUBTYPE_NETGROUP; }
 template<> inline bool ASObject::is<NetStream>() const { return subtype==SUBTYPE_NETSTREAM; }
+template<> inline bool ASObject::is<NetStreamPlayOptions>() const { return subtype == SUBTYPE_NETSTREAMPLAYOPTIONS; }
 template<> inline bool ASObject::is<Number>() const { return type==T_NUMBER; }
 template<> inline bool ASObject::is<ObjectConstructor>() const { return subtype==SUBTYPE_OBJECTCONSTRUCTOR; }
 template<> inline bool ASObject::is<Point>() const { return subtype==SUBTYPE_POINT || subtype==SUBTYPE_AVM1POINT; }
+template<> inline bool ASObject::is<PrintJob>() const { return subtype == SUBTYPE_PRINTJOB; }
 template<> inline bool ASObject::is<Program3D>() const { return subtype==SUBTYPE_PROGRAM3D; }
 template<> inline bool ASObject::is<ProgressEvent>() const { return subtype==SUBTYPE_PROGRESSEVENT; }
 template<> inline bool ASObject::is<Proxy>() const { return subtype==SUBTYPE_PROXY; }
@@ -1917,8 +2022,10 @@ template<> inline bool ASObject::is<Sprite>() const { return subtype==SUBTYPE_SP
 template<> inline bool ASObject::is<StackOverflowError>() const { return subtype==SUBTYPE_STACKOVERFLOWERROR; }
 template<> inline bool ASObject::is<Stage>() const { return subtype==SUBTYPE_STAGE; }
 template<> inline bool ASObject::is<Stage3D>() const { return subtype==SUBTYPE_STAGE3D; }
+template<> inline bool ASObject::is<StageVideo>() const { return subtype == SUBTYPE_STAGEVIDEO; }
 template<> inline bool ASObject::is<StaticText>() const { return subtype==SUBTYPE_STATICTEXT; }
 template<> inline bool ASObject::is<StatusEvent>() const { return subtype==SUBTYPE_STATUSEVENT; }
+template<> inline bool ASObject::is<StyleSheet>() const { return subtype == SUBTYPE_STYLESHEET; }
 template<> inline bool ASObject::is<SyntaxError>() const { return subtype==SUBTYPE_SYNTAXERROR; }
 template<> inline bool ASObject::is<SyntheticFunction>() const { return subtype==SUBTYPE_SYNTHETICFUNCTION; }
 template<> inline bool ASObject::is<Template_base>() const { return type==T_TEMPLATE; }
@@ -1942,11 +2049,13 @@ template<> inline bool ASObject::is<Transform>() const
 template<> inline bool ASObject::is<Type>() const { return type==T_CLASS; }
 template<> inline bool ASObject::is<TypeError>() const { return subtype==SUBTYPE_TYPEERROR; }
 template<> inline bool ASObject::is<UInteger>() const { return type==T_UINTEGER; }
+template<> inline bool ASObject::is<UncaughtErrorEvents>() const { return subtype == SUBTYPE_UNCAUGHTERROREVENTS; }
 template<> inline bool ASObject::is<Undefined>() const { return type==T_UNDEFINED; }
 template<> inline bool ASObject::is<UninitializedError>() const { return subtype == SUBTYPE_UNINITIALIZEDERROR; }
 template<> inline bool ASObject::is<URIError>() const { return subtype == SUBTYPE_URIERROR; }
 template<> inline bool ASObject::is<URLLoader>() const { return subtype == SUBTYPE_URLLOADER; }
 template<> inline bool ASObject::is<URLRequest>() const { return subtype == SUBTYPE_URLREQUEST; }
+template<> inline bool ASObject::is<URLStream>() const { return subtype == SUBTYPE_URLSTREAM; }
 template<> inline bool ASObject::is<URLVariables>() const { return subtype == SUBTYPE_URLVARIABLES || subtype == SUBTYPE_AVM1LOADVARS; }
 template<> inline bool ASObject::is<Vector>() const { return subtype==SUBTYPE_VECTOR; }
 template<> inline bool ASObject::is<Vector3D>() const { return subtype==SUBTYPE_VECTOR3D; }
@@ -1960,6 +2069,7 @@ template<> inline bool ASObject::is<XML>() const { return subtype==SUBTYPE_XML; 
 template<> inline bool ASObject::is<XMLDocument>() const { return subtype==SUBTYPE_XMLDOCUMENT || subtype == SUBTYPE_AVM1XMLDOCUMENT; }
 template<> inline bool ASObject::is<XMLNode>() const { return subtype==SUBTYPE_XMLNODE || subtype==SUBTYPE_XMLDOCUMENT || subtype == SUBTYPE_AVM1XMLDOCUMENT || subtype == SUBTYPE_AVM1XMLNODE; }
 template<> inline bool ASObject::is<XMLList>() const { return subtype==SUBTYPE_XMLLIST; }
+template<> inline bool ASObject::is<XMLSocket>() const { return subtype == SUBTYPE_XMLSOCKET; }
 
 
 

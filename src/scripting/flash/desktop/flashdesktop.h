@@ -29,11 +29,15 @@ class ASFile;
 class NativeApplication: public EventDispatcher
 {
 public:
-	NativeApplication(ASWorker* wrk,Class_base* c):EventDispatcher(wrk,c){}
+	NativeApplication(ASWorker* wrk,Class_base* c):EventDispatcher(wrk,c)
+	{
+		subtype=SUBTYPE_NATIVEAPPLICATION;
+	}
 	static void sinit(Class_base* c);
 	ASFUNCTION_ATOM(_constructor);
 	ASPROPERTY_GETTER(_NR<NativeApplication>,nativeApplication);
 	ASFUNCTION_ATOM(_getApplicationDescriptor);
+	ASFUNCTION_ATOM(_getRuntimeVersion);
 	ASFUNCTION_ATOM(addEventListener);
 	ASFUNCTION_ATOM(_exit);
 };
@@ -49,7 +53,10 @@ public:
 class NativeProcess: public EventDispatcher
 {
 public:
-	NativeProcess(ASWorker* wrk,Class_base* c):EventDispatcher(wrk,c),isSupported(false){}
+	NativeProcess(ASWorker* wrk,Class_base* c):EventDispatcher(wrk,c),isSupported(false)
+	{
+		subtype=SUBTYPE_NATIVEPROCESS;
+	}
 	static void sinit(Class_base* c);
 	ASFUNCTION_ATOM(_constructor);
 	ASFUNCTION_ATOM(start);

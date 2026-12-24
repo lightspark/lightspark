@@ -50,6 +50,7 @@ void SoundTransform::sinit(Class_base* c)
 {
 	CLASS_SETUP(c, ASObject, _constructor, CLASS_SEALED | CLASS_FINAL);
 	c->isReusable = true;
+	c->canHaveCyclicMembers=false;
 	c->setDeclaredMethodByQName("pan","",c->getSystemState()->getBuiltinFunction(_get_pan,0,Class<Number>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
 	c->setDeclaredMethodByQName("pan","",c->getSystemState()->getBuiltinFunction(_set_pan),SETTER_METHOD,true);
 	c->setDeclaredMethodByQName("volume","",c->getSystemState()->getBuiltinFunction(_get_volume,0,Class<Number>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
@@ -1754,6 +1755,7 @@ void StageVideo::sinit(Class_base *c)
 
 StageVideo::StageVideo(ASWorker* wrk,Class_base* c):EventDispatcher(wrk,c),videoWidth(0),videoHeight(0)
 {
+	subtype=SUBTYPE_STAGEVIDEO;
 }
 
 void StageVideo::finalize()

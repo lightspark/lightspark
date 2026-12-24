@@ -678,7 +678,7 @@ void IOErrorEvent::sinit(Class_base* c)
 }
 
 EventDispatcher::EventDispatcher(ASWorker* wrk, Class_base* c)
-	:ASObject(wrk,c)
+	:ASObject(wrk,c,T_OBJECT,SUBTYPE_EVENTDISPATCHER)
 	,forcedTarget(asAtomHandler::invalidAtom)
 {
 }
@@ -1366,18 +1366,6 @@ Event* DataEvent::cloneImpl() const
 	return clone;
 }
 
-void InvokeEvent::sinit(Class_base* c)
-{
-	CLASS_SETUP(c, Event, _constructor, CLASS_SEALED);
-	c->setVariableAtomByQName("INVOKE",nsNameAndKind(),asAtomHandler::fromString(c->getSystemState(),"invoke"),DECLARED_TRAIT);
-}
-
-ASFUNCTIONBODY_ATOM(InvokeEvent,_constructor)
-{
-	uint32_t baseClassArgs=imin(argslen,3);
-	Event::_constructor(ret,wrk,obj,args,baseClassArgs);
-}
-
 DRMErrorEvent::DRMErrorEvent(ASWorker* wrk, Class_base* c) : ErrorEvent(wrk,c, "drmAuthenticate")
 {
 }
@@ -1628,6 +1616,7 @@ void TransformGestureEvent::sinit(Class_base* c)
 UncaughtErrorEvents::UncaughtErrorEvents(ASWorker* wrk, Class_base* c):
 	EventDispatcher(wrk,c)
 {
+	subtype=SUBTYPE_UNCAUGHTERROREVENTS;
 }
 
 void UncaughtErrorEvents::sinit(Class_base* c)

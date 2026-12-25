@@ -24,6 +24,7 @@
 #include <cstdint>
 #include <lightspark/platforms/engineutils.h>
 #include <lightspark/utils/path.h>
+#include <lightspark/backends/geometry.h>
 
 using namespace lightspark;
 

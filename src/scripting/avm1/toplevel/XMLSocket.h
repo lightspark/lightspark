@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -20,8 +20,8 @@
 #ifndef SCRIPTING_AVM1_TOPLEVEL_XMLSOCKET_H
 #define SCRIPTING_AVM1_TOPLEVEL_XMLSOCKET_H 1
 
+#include "backends/socket.h"
 #include "gc/ptr.h"
-#include "interfaces/backends/socket.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/object.h"
 #include "utils/span.h"
@@ -34,15 +34,12 @@ namespace lightspark
 class AVM1Activation;
 class AVM1DeclContext;
 class AVM1SystemClass;
-enum ConnectionState;
-class Socket;
+class GcContext;
 class SystemState;
 
-class AVM1XMLSocket : public AVM1Object, public ISocketObject
+class AVM1XMLSocket : public AVM1Object, public Socket
 {
 private:
-	GcPtr<Socket> socket;
-
 	void handleConnection
 	(
 		SystemState* sys,
@@ -52,12 +49,19 @@ private:
 	void handleData
 	(
 		SystemState* sys,
-		const Span<uint8_t>& data
+		Span<const uint8_t> data
 	) override;
 
 	void handleClose(SystemState* sys) override;
 public:
+	using Socket::getTimeout;
+	using Socket::setTimeout;
+	using Socket::connect;
+	using Socket::close;
+	using Socket::send;
+
 	AVM1XMLSocket(AVM1Activation& act);
+	AVM1XMLSocket(GcContext& ctx, const _NGC<AVM1Object>& proto);
 
 	static GcPtr<AVM1SystemClass> createClass
 	(

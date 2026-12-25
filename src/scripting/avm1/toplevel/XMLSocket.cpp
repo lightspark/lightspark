@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -19,16 +19,17 @@
 
 #include <initializer_list>
 
-#include "backends/socket.h"
 #include "backends/urlutils.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/XMLSocket.h"
 #include "swf.h"
+#include "swf_movie.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 #include "utils/span.h"
 #include "utils/timespec.h"
 
@@ -39,7 +40,16 @@ using namespace lightspark;
 AVM1XMLSocket::AVM1XMLSocket(AVM1Activation& act) :
 AVM1Object(act),
 // NOTE: The default timeout of an `XMLSocket` is 20 seconds.
-stream(NEW_GC_PTR(act.getGcCtx(), Socket(this, TimeSpec::fromSec(20))))
+Socket(TimeSpec::fromSec(20))
+{
+}
+
+AVM1XMLSocket::AVM1XMLSocket
+(
+	GcContext& ctx,
+	const _NGC<AVM1Object>& proto
+// NOTE: The default timeout of an `XMLSocket` is 20 seconds.
+) : AVM1Object(ctx, proto), Socket(TimeSpec::fromSec(20))
 {
 }
 
@@ -51,27 +61,23 @@ void AVM1XMLSocket::handleConnection
 {
 	(void)callMethod
 	(
-		AVM1Activation(*sys->getAVM1Context(), "XMLSocket"),
+		AVM1Activation(sys->avm1Ctx, "XMLSocket"),
 		"onConnect",
 		{ state == ConnectionState::Connected },
 		AVM1ExecutionReason::Special
 	);
 }
 
-void AVM1XMLSocket::handleData
-(
-	SystemState* sys,
-	const Span<uint8_t>& data
-)
+void AVM1XMLSocket::handleData(SystemState* sys, Span<const uint8_t> data)
 {
 	auto pos = data.find('\0');
 	if (pos == dynExtent)
 		return;
 
-	auto buffer = socket->getReadBuffer();
-	socket->setReadBuffer(data.getFirst(pos));
+	auto buffer = getReadBuffer();
+	setReadBuffer(data.getFirst(pos));
 
-	AVM1Activation act(*sys->getAVM1Context(), "XMLSocket");
+	AVM1Activation act(sys->avm1Ctx, "XMLSocket");
 
 	auto _data = data.subSpan(pos);
 	for (; !_data.empty(); _data = _data.subSpan(pos))
@@ -87,7 +93,7 @@ void AVM1XMLSocket::handleData
 		(
 			act,
 			"onData",
-			{ msg },
+			{ AVM1Value(msg) },
 			AVM1ExecutionReason::Special
 		);
 
@@ -111,14 +117,14 @@ void AVM1XMLSocket::handleData
 
 	// We have leftover bytes, append them to the read buffer, which
 	// will be used when the next packet is received.
-	socket->appendReadBuffer(_data);
+	appendReadBuffer(_data);
 }
 
 void AVM1XMLSocket::handleClose(SystemState* sys)
 {
 	(void)callMethod
 	(
-		AVM1Activation(*sys->getAVM1Context(), "XMLSocket"),
+		AVM1Activation(sys->avm1Ctx, "XMLSocket"),
 		"onClose",
 		{},
 		AVM1ExecutionReason::Special
@@ -131,11 +137,10 @@ constexpr auto protoFlags =
 	AVM1PropFlags::DontDelete
 );
 
-using AVM1XMLSocket;
+#define o(func) AVM1XMLSocket::func
 
 static constexpr auto protoDecls =
 {
-	AVM1_GETTER_TYPE_PROTO(AVM1XMLSocket, BufferLength),
 	AVM1_PROPERTY_TYPE_PROTO(AVM1XMLSocket, timeout, Timeout),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1XMLSocket, close),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1XMLSocket, connect),
@@ -145,6 +150,8 @@ static constexpr auto protoDecls =
 	AVM1_FUNCTION_TYPE_PROTO(AVM1XMLSocket, onData, protoFlags),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1XMLSocket, onXML, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1XMLSocket::createClass
 (
@@ -160,78 +167,72 @@ GcPtr<AVM1SystemClass> AVM1XMLSocket::createClass
 
 AVM1_FUNCTION_BODY(AVM1XMLSocket, ctor)
 {
-	_this.constCast() = NEW_GC_PTR
-	(
-		act.getGcCtx(),
-		AVM1XMLSocket(act)
-	);
-
 	return AVM1Value::undefinedVal;
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1XMLSocket, AVM1XMLSocket, Timeout)
 {
-	return number_t(_this->socket->getTimeout().toMs());
+	return number_t(_this->getTimeout().toMs());
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1XMLSocket, AVM1XMLSocket, Timeout)
 {
-	_this->socket->setTimeout(TimeSpec::fromMs(value.toNumber(act)));
+	_this->setTimeout(TimeSpec::fromMs(value.toNumber(act)));
 }
 
-AVM1_FUNCTION_TYPE_DECL(AVM1XMLSocket, close)
+AVM1_FUNCTION_TYPE_BODY(AVM1XMLSocket, AVM1XMLSocket, close)
 {
-	_this->socket->close(act.getSys());
+	_this->close(act.getSys());
 	return AVM1Value::undefinedVal;
 }
 
-AVM1_FUNCTION_TYPE_DECL(AVM1XMLSocket, connect)
+AVM1_FUNCTION_TYPE_BODY(AVM1XMLSocket, AVM1XMLSocket, connect)
 {
 	AVM1_ARG_UNPACK_NAMED(unpacker);
 
-	auto host = unpacker.tryUnpack().orElse([&]
+	auto host = unpacker.tryUnpack().orElse([&]() -> Optional<AVM1Value>
 	{
-		URLInfo url(act.getBaseClip()->getMovie()->getURL());
+		URLInfo url(act.getBaseClip().getMovie().getURL());
 		if (!url.isValid())
 			return AVM1Value::undefinedVal;
 
 		if (url.getProtocol() == "file")
-			return "localhost";
+			return AVM1Value("localhost");
 		else if (url.isDomain())
-			return url.getHostname();
+			return AVM1Value(url.getHostname());
 		// No domain?
-		return "localhost";
+		return AVM1Value("localhost");
 	})->toString(act);
 
 	uint16_t port;
 	unpacker(port);
 
-	return _this->socket->connect(act.getSys(), host, port);
+	return _this->connect(act.getSys(), host, port);
 }
 
-AVM1_FUNCTION_TYPE_DECL(AVM1XMLSocket, send)
+AVM1_FUNCTION_TYPE_BODY(AVM1XMLSocket, AVM1XMLSocket, send)
 {
 	tiny_string data;
 	AVM1_ARG_UNPACK(data);
 
 	// NOTE: `tiny_string` always contains a null byte at the end.
-	_this->socket->send(act.getSys(), data);
+	_this->send(act.getSys(), data);
 	return AVM1Value::undefinedVal;
 }
 
-AVM1_FUNCTION_TYPE_DECL(AVM1XMLSocket, onConnect)
+AVM1_FUNCTION_TYPE_BODY(AVM1XMLSocket, AVM1XMLSocket, onConnect)
 {
 	// NOTE: The default implementation of `onConnect()` is a no-op.
 	return AVM1Value::undefinedVal;
 }
 
-AVM1_FUNCTION_TYPE_DECL(AVM1XMLSocket, onClose)
+AVM1_FUNCTION_TYPE_BODY(AVM1XMLSocket, AVM1XMLSocket, onClose)
 {
 	// NOTE: The default implementation of `onClose()` is a no-op.
 	return AVM1Value::undefinedVal;
 }
 
-AVM1_FUNCTION_TYPE_DECL(AVM1XMLSocket, onData)
+AVM1_FUNCTION_TYPE_BODY(AVM1XMLSocket, AVM1XMLSocket, onData)
 {
 	AVM1Value xmlVal;
 	try
@@ -263,7 +264,7 @@ AVM1_FUNCTION_TYPE_DECL(AVM1XMLSocket, onData)
 	return AVM1Value::undefinedVal;
 }
 
-AVM1_FUNCTION_TYPE_DECL(AVM1XMLSocket, onXML)
+AVM1_FUNCTION_TYPE_BODY(AVM1XMLSocket, AVM1XMLSocket, onXML)
 {
 	// NOTE: The default implementation of `onXML()` is a no-op.
 	return AVM1Value::undefinedVal;

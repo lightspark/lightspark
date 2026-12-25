@@ -173,13 +173,6 @@ ASFUNCTIONBODY_ATOM(Transform,_setColorTransform)
 		createError<TypeError>(wrk,kNullPointerError, "colorTransform");
 		return;
 	}
-	if (!th->owner)
-	{
-		LOG(LOG_ERROR,"***setcolortransform no owner:"<<th->toDebugString());
-		wrk->dumpStacktrace();
-		int x=0;
-	}
-
 	th->owner->colorTransform = *ct.getPtr();
 	th->owner->hasChanged=true;
 	if (th->owner->isOnStage())

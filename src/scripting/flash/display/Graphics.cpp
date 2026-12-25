@@ -895,7 +895,7 @@ bool Graphics::boundsRect(number_t& xmin, number_t& xmax, number_t& ymin, number
 bool Graphics::hitTest(const Vector2f& point)
 {
 	tokensVector* tk = needsRefresh ? &tokens : &rendertokens;
-	return tk->hitTest(getSystemState(),point,1.0);
+	return tk->hitTest(getSystemState(),point,1.0,owner->owner->needsActionScript3());
 }
 
 bool Graphics::destruct()

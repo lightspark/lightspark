@@ -32,7 +32,6 @@
 #ifdef ENABLE_CAIRO
 #include <cairo.h>
 #endif
-#include "backends/geometry.h"
 #include "memory_support.h"
 
 namespace lightspark
@@ -41,6 +40,7 @@ class RenderThread;
 class SurfaceState;
 class DisplayObject;
 class ColorTransformBase;
+class tokenListRef;
 	
 class TextureChunk
 {

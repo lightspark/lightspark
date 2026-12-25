@@ -250,7 +250,7 @@ struct tokensVector
 	{
 		return (filltokens ? filltokens->tokens.size() : 0) + (stroketokens ? stroketokens->tokens.size() : 0) + (next ? next->size() : 0);
 	}
-	bool hitTest(SystemState* sys, const Vector2f& point, float scaling);
+	bool hitTest(SystemState* sys, const Vector2f& point, float scaling, bool checkAlpha);
 };
 
 std::ostream& operator<<(std::ostream& s, const Vector2& p);

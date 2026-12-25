@@ -22,6 +22,7 @@
 
 #include "interfaces/timer.h"
 #include "backends/rendering_context.h"
+#include "backends/geometry.h"
 #include "timer.h"
 #include <SDL.h>
 #include <sys/time.h>

@@ -396,7 +396,7 @@ bool TokenContainer::hitTestImpl(const Vector2f& point, tokensVector* tk) const
 	if (!tk)
 		return false;
 
-	return tk->hitTest(owner->getSystemState(),point,scaling);
+	return tk->hitTest(owner->getSystemState(),point,scaling,owner->needsActionScript3());
 }
 
 bool TokenContainer::boundsRectFromTokens(const tokensVector& tokens, float scaling, number_t& xmin, number_t& xmax, number_t& ymin, number_t& ymax)

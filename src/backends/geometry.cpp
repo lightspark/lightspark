@@ -55,7 +55,7 @@ void tokensVector::destruct()
 	nvgctxt=nullptr;
 }
 
-bool tokensVector::hitTest(SystemState* sys, const Vector2f& point, float scaling)
+bool tokensVector::hitTest(SystemState* sys, const Vector2f& point, float scaling, bool checkAlpha)
 {
 	if (empty())
 		return false;
@@ -219,6 +219,13 @@ bool tokensVector::hitTest(SystemState* sys, const Vector2f& point, float scalin
 						renderneeded=false;
 						nvgClosePath(nvgctxt);
 						nvgBeginPath(nvgctxt);
+					}
+					if (checkAlpha)
+					{
+						const FILLSTYLE* style=p1.fillStyle;
+						const FILL_STYLE_TYPE& fstype=style->FillStyleType;
+						if(fstype==SOLID_FILL && style->Color.Alpha==0)
+							break;
 					}
 					if (strokescalex != 1.0)
 					{

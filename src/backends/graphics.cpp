@@ -28,6 +28,7 @@
 #include "backends/rendering.h"
 #include "backends/config.h"
 #include "backends/colortransformbase.h"
+#include "backends/geometry.h"
 #include "compat.h"
 #include "scripting/flash/geom/flashgeom.h"
 #include "scripting/flash/display/Bitmap.h"

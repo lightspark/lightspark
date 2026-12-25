@@ -695,6 +695,14 @@ std::istream& lightspark::operator>>(std::istream& s, MORPHLINESTYLEARRAY& v)
 			s >> t;
 			v.LineStyles.emplace_back(t);
 			MORPHLINESTYLE2 tmp2;
+			tmp2.StartCapStyle=0;
+			tmp2.JoinStyle=0;
+			tmp2.HasFillFlag=false;
+			tmp2.NoHScaleFlag=false;
+			tmp2.NoVScaleFlag=false;
+			tmp2.PixelHintingFlag=false;
+			tmp2.NoClose=false;
+			tmp2.EndCapStyle=0;
 			tmp2.StartWidth = t.StartWidth;
 			tmp2.EndWidth = t.EndWidth;
 			tmp2.StartColor = t.StartColor;

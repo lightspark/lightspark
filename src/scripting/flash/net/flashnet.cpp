@@ -73,7 +73,7 @@ void URLRequest::sinit(Class_base* c)
 URLInfo URLRequest::getRequestURL() const
 {
 	tiny_string urlencoded = URLInfo::encode(url, URLInfo::ENCODE_SPACES);
-	URLInfo ret=appDomain->getBaseURL().goToURL(urlencoded);
+	URLInfo ret=appDomain->getBaseURL().goToURL(urlencoded,true);
 	if(method.uppercase()!="GET")
 		return ret;
 

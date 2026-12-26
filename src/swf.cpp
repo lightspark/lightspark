@@ -1798,6 +1798,8 @@ void ParseThread::parseSWF(UI8 ver)
 		}
 		if(!url.empty())
 			root->setOrigin(url, "");
+		if (root != root->getSystemState()->mainClip)
+			root->setBaseURL(root->getSystemState()->mainClip->getBaseURL().getParsedURL());
 	}
 	objectSpinlock.unlock();
 

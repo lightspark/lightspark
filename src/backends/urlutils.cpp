@@ -261,7 +261,7 @@ tiny_string URLInfo::normalizePath(const tiny_string& u)
 	return tiny_string(pathStr);
 }
 
-const URLInfo URLInfo::goToURL(const tiny_string& u) const
+const URLInfo URLInfo::goToURL(const tiny_string& u, bool addPath) const
 {
 	std::string str = u.raw_buf();
 
@@ -298,7 +298,9 @@ const URLInfo URLInfo::goToURL(const tiny_string& u) const
 			qualified += ":";
 			qualified += Integer::toString(getPort());
 		}
-		if(str[0] != '/')
+		if (addPath)
+			qualified += getPath();
+		else if(str[0] != '/')
 			qualified += getPathDirectory();
 		qualified += str;
 		return URLInfo(qualified);

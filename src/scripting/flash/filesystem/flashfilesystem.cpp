@@ -28,6 +28,7 @@
 #include "scripting/argconv.h"
 #include "compat.h"
 #include "platforms/engineutils.h"
+#include "backends/urlutils.h"
 #include "utils/filesystem.h"
 
 using namespace lightspark;

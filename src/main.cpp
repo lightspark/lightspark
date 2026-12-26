@@ -698,6 +698,7 @@ int main(int argc, char* argv[])
 		url += fs::currentPath().getGenericStr();
 		url += "/";
 		sys->mainClip->setOrigin(url, fileName);
+		sys->mainClip->setBaseURL(url);
 	}
 	else
 	{

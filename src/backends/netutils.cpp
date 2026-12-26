@@ -186,7 +186,9 @@ Downloader* StandaloneDownloadManager::download(const URLInfo& url, _R<StreamCac
 	else if(url.getProtocol() == "file")
 	{
 		LOG(LOG_INFO, "NET: STANDALONE: DownloadManager: local file");
-		downloader=new LocalDownloader(url.getPath(), cache, owner);
+		tiny_string localfile("/");
+		localfile += url.getPath();
+		downloader=new LocalDownloader(localfile, cache, owner);
 	}
 	else if(url.getProtocol().substr(0, 4) == "rtmp")
 	{

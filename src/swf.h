@@ -30,7 +30,6 @@
 #include "utils/optional.h"
 #include "utils/timespec.h"
 #include "backends/graphics.h"
-#include "backends/urlutils.h"
 #include "timer.h"
 #include "threading.h"
 #include "compat.h"
@@ -193,7 +192,6 @@ private:
 
 	std::string rawCookies;
 
-	URLInfo url;
 	Mutex profileDataSpinlock;
 
 	Mutex mutexFrameListeners;

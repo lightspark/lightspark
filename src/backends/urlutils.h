@@ -78,7 +78,7 @@ public:
 	tiny_string normalizePath(const tiny_string& u);
 
 	//Go to the specified URL, using the current URL as the root url for unqualified URLs
-	const URLInfo goToURL(const tiny_string& u) const;
+	const URLInfo goToURL(const tiny_string& u, bool addPath=false) const;
 
 	//Check if this URL is a sub-URL of the given URL (same protocol & hostname, subpath)
 	bool isSubOf(const URLInfo& parent) const;
@@ -128,5 +128,5 @@ public:
 	static tiny_string decode(const std::string& u, ENCODING type=ENCODE_URICOMPONENT);
 };
 
-};
+}
 #endif /* BACKENDS_URLUTILS_H */

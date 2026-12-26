@@ -149,6 +149,8 @@ public:
 	 * It fills this->widget and this->window.
 	 */
 	void showWindow(uint32_t w, uint32_t h);
+	tiny_string getEmulatedVersion() const;
+	tiny_string getManufacturer() const;
 
 	static void checkForNativeAIRExtensions(std::vector<tiny_string>& extensions, char* fileName);
 	void addQuitEvent();

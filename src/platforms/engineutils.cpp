@@ -795,6 +795,25 @@ void EngineData::showWindow(uint32_t w, uint32_t h)
 
 }
 
+tiny_string EngineData::getEmulatedVersion() const
+{
+	tiny_string res;
+	if (this->platformOS.lowercase().startsWith("windows"))
+		res +="WIN";
+	else if (this->platformOS.lowercase().startsWith("mac"))
+		res +="MAC";
+	else
+		res +="LNX";
+	res += " 25,0,0," SHORTVERSION;
+	return res;
+}
+tiny_string EngineData::getManufacturer() const
+{
+	tiny_string res("Adobe ");
+	res += this->platformOS;
+	return res;
+}
+
 void EngineData::checkForNativeAIRExtensions(std::vector<tiny_string>& extensions, char* fileName)
 {
 	Path baseDir = Path(fileName).getDir();

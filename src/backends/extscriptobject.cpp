@@ -35,6 +35,7 @@
 #include "scripting/toplevel/Undefined.h"
 #include "scripting/flash/system/flashsystem.h"
 #include "parsing/tags.h"
+#include "platforms/engineutils.h"
 
 #include "backends/extscriptobject.h"
 
@@ -678,7 +679,7 @@ ExtScriptObject::ExtScriptObject(SystemState *sys):
 	// so that we can check if we are in the main plugin thread later on.
 	mainThreadID = SDL_GetThreadID(nullptr);
 
-	setProperty("$version", Capabilities::EMULATED_VERSION);
+	setProperty("$version", sys->getEngineData()->getEmulatedVersion().raw_buf());
 
 	// Standard methods
 	setMethod("SetVariable", new lightspark::ExtBuiltinCallback(stdSetVariable));

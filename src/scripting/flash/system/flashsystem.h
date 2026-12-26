@@ -39,8 +39,6 @@ struct call_context;
 class Capabilities: public ASObject
 {
 public:
-	DLL_PUBLIC static const char* EMULATED_VERSION;
-	static const char* MANUFACTURER;
 	Capabilities(ASWorker* wrk, Class_base* c):ASObject(wrk,c){}
 	static void sinit(Class_base* c);
 	ASFUNCTION_ATOM(_getLanguage);

@@ -592,6 +592,7 @@ int main(int argc, char* argv[])
 #endif
 							   " [--ignore-unhandled-exceptions|-ne]"
 							   " [--fullscreen|-fs]"
+							   " [--spoof-os|-os]"
 							   " [--scale|-sc]"
 							   " [--load-extension|-le extension-file"
 							   " [--help|-h]" <<

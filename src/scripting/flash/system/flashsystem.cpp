@@ -51,15 +51,6 @@
 
 using namespace lightspark;
 
-#ifdef _WIN32
-const char* Capabilities::EMULATED_VERSION = "WIN 25,0,0," SHORTVERSION;
-const char* Capabilities::MANUFACTURER = "Adobe Windows";
-#else
-const char* Capabilities::EMULATED_VERSION = "LNX 25,0,0," SHORTVERSION;
-const char* Capabilities::MANUFACTURER = "Adobe Linux";
-#endif
-
-
 void Capabilities::sinit(Class_base* c)
 {
 	CLASS_SETUP(c, ASObject, _constructorNotInstantiatable, CLASS_SEALED | CLASS_FINAL);
@@ -140,7 +131,7 @@ ASFUNCTIONBODY_ATOM(Capabilities,_getLocalFileReadDisable)
 
 ASFUNCTIONBODY_ATOM(Capabilities,_getManufacturer)
 {
-	ret = asAtomHandler::fromString(wrk->getSystemState(),MANUFACTURER);
+	ret = asAtomHandler::fromString(wrk->getSystemState(),wrk->getSystemState()->getEngineData()->getManufacturer());
 }
 
 ASFUNCTIONBODY_ATOM(Capabilities,_getOS)
@@ -150,7 +141,7 @@ ASFUNCTIONBODY_ATOM(Capabilities,_getOS)
 
 ASFUNCTIONBODY_ATOM(Capabilities,_getVersion)
 {
-	ret = asAtomHandler::fromString(wrk->getSystemState(),EMULATED_VERSION);
+	ret = asAtomHandler::fromString(wrk->getSystemState(),wrk->getSystemState()->getEngineData()->getEmulatedVersion());
 }
 
 ASFUNCTIONBODY_ATOM(Capabilities,_getServerString)
@@ -161,9 +152,9 @@ ASFUNCTIONBODY_ATOM(Capabilities,_getServerString)
 	res += wrk->getSystemState()->getEngineData()->platformOS;
 	res +="&PT=PlugIn&L=en&TLS=t&DD=t"; // TODO
 	res +="&V=";
-	res += EMULATED_VERSION;
+	res += wrk->getSystemState()->getEngineData()->getEmulatedVersion();
 	res +="&M=";
-	res += MANUFACTURER;
+	res += wrk->getSystemState()->getEngineData()->getManufacturer();
 
 	SDL_DisplayMode screen;
 	if (wrk->getSystemState()->getEngineData()->getScreenData(&screen)) {

@@ -241,6 +241,13 @@ ASFUNCTIONBODY_ATOM(ElementFormat, _clone)
 	ret = asAtomHandler::fromObject(newformat);
 }
 
+void ElementFormat::fillFormat(FormatText& format)
+{
+	if (this->fontDescription)
+		format.font = getSystemState()->getUniqueStringId(this->fontDescription->fontName);
+	format.fontSize = this->fontSize;
+}
+
 void FontLookup::sinit(Class_base* c)
 {
 	CLASS_SETUP_NO_CONSTRUCTOR(c, ASObject, CLASS_FINAL | CLASS_SEALED);
@@ -778,6 +785,9 @@ ASFUNCTIONBODY_ATOM(TextBlock,_constructor)
 bool TextBlock::fillTextLine(TextLine* textLine, bool fitSomething, _NR<TextLine> previousLine)
 {
 	tiny_string linetext = asAtomHandler::toString(asAtomHandler::as<TextElement>(content)->text,getInstanceWorker());
+	FormatText format;
+	if (asAtomHandler::as<ContentElement>(content)->elementFormat)
+		asAtomHandler::as<ContentElement>(content)->elementFormat->fillFormat(format);
 	uint32_t startpos = 0;
 	if (previousLine)
 		startpos += previousLine->textBlockBeginIndex + previousLine->getText().numChars();
@@ -787,7 +797,7 @@ bool TextBlock::fillTextLine(TextLine* textLine, bool fitSomething, _NR<TextLine
 		linetext = linetext.substr(startpos,linetext.numChars()-startpos);
 	if (fitSomething && linetext.empty())
 		linetext = " ";
-	textLine->setText(linetext.raw_buf(),true);
+	textLine->setText(linetext.raw_buf(),true,&format);
 	textLine->checkEmbeddedFont(textLine);
 	textLine->textBlockBeginIndex = startpos;
 	textLine->rawTextLength=textLine->getText().numChars();
@@ -1404,8 +1414,11 @@ void TextLine::updateSizes()
 	number_t w,h;
 	w = width;
 	h = height;
+	FormatText format;
+	if (!this->textlines.empty())
+		format = this->textlines.front().format;
 	//Compute (text)width, (text)height
-	getTextSizes(getSystemState(),FormatText(),nullptr,this->getText(), w, h);
+	getTextSizes(getSystemState(),format,nullptr,this->getText(), w, h);
 	textWidth = w;
 	textHeight = h;
 }

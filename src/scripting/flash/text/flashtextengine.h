@@ -75,6 +75,7 @@ public:
 	ASPROPERTY_GETTER_SETTER(number_t,trackingLeft);
 	ASPROPERTY_GETTER_SETTER(number_t,trackingRight);
 	ASPROPERTY_GETTER_SETTER(tiny_string,typographicCase);
+	void fillFormat(FormatText& format);
 };
 
 class FontLookup: public ASObject

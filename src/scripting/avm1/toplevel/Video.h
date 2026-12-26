@@ -20,6 +20,7 @@
 #ifndef SCRIPTING_AVM1_TOPLEVEL_VIDEO_H
 #define SCRIPTING_AVM1_TOPLEVEL_VIDEO_H 1
 
+#include "display_object/Video.h"
 #include "gc/ptr.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/display_object.h"
@@ -36,12 +37,25 @@ class AVM1DeclContext;
 class AVM1SystemClass;
 class AVM1Value;
 class GcContext;
-class Video;
+class SWFMovie;
 
-class AVM1Video : public AVM1DisplayObject
+class AVM1Video : public Video, public AVM1DisplayObject
 {
 public:
-	AVM1Video(AVM1Activation& act, GcPtr<Video> video);
+	using Video::getDeblocking;
+	using Video::setDeblocking;
+	using Video::getSmoothing;
+	using Video::setSmoothing;
+	using Video::clear;
+
+	AVM1Video(AVM1Activation& act, SWFMovie& _movie);
+	AVM1Video
+	(
+		GcContext& ctx,
+		const _NGC<AVM1Object>& proto,
+		SWFMovie& _movie
+	);
+
 	static GcPtr<AVM1SystemClass> createClass
 	(
 		AVM1DeclContext& ctx,

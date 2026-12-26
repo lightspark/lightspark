@@ -225,8 +225,8 @@ public:
 	size_t getBytesTotal() const;
 	number_t getTime() const;
 	number_t getCurrentFPS() const;
-	_NR<ASObject> getClient() const { return client; }
-	void setClient(_NR<ASObject> _client) { client = _client; }
+	_NR<ASObject> getClient() const;
+	void setClient(_NR<ASObject> _client);
 	bool getCheckPolicyFile() const { return checkPolicyFile; }
 	void setCheckPolicyFile(bool flag) { checkPolicyFile = flag; }
 	void attach(NetConnection& _connection)

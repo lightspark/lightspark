@@ -1224,6 +1224,16 @@ number_t NetStream::getCurrentFPS() const
 	return isReady() && !paused ? getFrameRate() : 0;
 }
 
+_NR<ASObject> NetStream::getClient() const
+{
+	return client;
+}
+
+void NetStream::setClient(_NR<ASObject> _client)
+{
+	client = _client;
+}
+
 const Vector2u& NetStream::getVideoSize() const
 {
 	assert(isReady());

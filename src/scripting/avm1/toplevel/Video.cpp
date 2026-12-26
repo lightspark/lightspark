@@ -20,14 +20,15 @@
 #include <initializer_list>
 
 #include "display_object/DisplayObject.h"
-#include "display_object/Video.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/NetStream.h"
 #include "scripting/avm1/toplevel/Video.h"
 #include "tiny_string.h"
@@ -39,13 +40,23 @@ using namespace lightspark;
 // Based on both Ruffle's `avm1::globals::video` crate, and Gnash's
 // implementation of `Video`.
 
-AVM1Video::AVM1Video(AVM1Activation& act, GcPtr<Video> video) :
-AVM1DisplayObject
+AVM1Video::AVM1Video(AVM1Activation& act, SWFMovie& _movie) : AVM1Video
 (
-	act,
-	video,
-	act.getPrototypes().video->proto
-) {}
+	act.getGcCtx(),
+	act.getPrototypes().video->proto,
+	_movie
+)
+{
+}
+
+AVM1Video::AVM1Video
+(
+	GcContext& ctx,
+	const _NGC<AVM1Object>& proto,
+	SWFMovie& _movie
+) : Video(_movie.getSys(), _movie), AVM1DisplayObject(ctx, proto, *this)
+{
+}
 
 constexpr auto protoFlags =
 (
@@ -54,7 +65,7 @@ constexpr auto protoFlags =
 	AVM1PropFlags::Version6
 );
 
-using AVM1Video;
+#define o(func) AVM1Video::func
 
 static constexpr auto protoDecls =
 {
@@ -65,6 +76,8 @@ static constexpr auto protoDecls =
 	AVM1_GETTER_TYPE_PROTO(AVM1Video, width, Width, protoFlags),
 	AVM1_GETTER_TYPE_PROTO(AVM1Video, height, Height, protoFlags)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1Video::createClass
 (
@@ -79,11 +92,11 @@ GcPtr<AVM1SystemClass> AVM1Video::createClass
 
 AVM1_FUNCTION_TYPE_BODY(AVM1Video, AVM1Video, attachVideo)
 {
-	NullableGcPtr<AVM1NetStream> source;
+	_NGC<AVM1NetStream> source;
 	AVM1_ARG_UNPACK(source);
 
 	if (!source.isNull())
-		_this->attachNetStream(source);
+		_this->attachNetStream(source.getPtr());
 	else
 	{
 		LOG
@@ -105,12 +118,12 @@ AVM1_FUNCTION_TYPE_BODY(AVM1Video, AVM1Video, clear)
 
 AVM1_GETTER_TYPE_BODY(AVM1Video, AVM1Video, Deblocking)
 {
-	return number_t(_this->getDeblockingFilter());
+	return number_t(_this->getDeblocking());
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1Video, AVM1Video, Deblocking)
 {
-	_this->setDeblockingFilter(value.toUint32(act));
+	_this->setDeblocking(value.toUInt32(act));
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Video, AVM1Video, Smoothing)
@@ -125,10 +138,10 @@ AVM1_SETTER_TYPE_BODY(AVM1Video, AVM1Video, Smoothing)
 
 AVM1_GETTER_TYPE_BODY(AVM1Video, AVM1Video, Width)
 {
-	return number_t(_this->getWidth());
+	return number_t(_this->getVideoWidth());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Video, AVM1Video, Height)
 {
-	return number_t(_this->getHeight());
+	return number_t(_this->getVideoHeight());
 }

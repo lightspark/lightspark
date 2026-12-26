@@ -473,7 +473,10 @@ ASFUNCTIONBODY_ATOM(Security,_setExactSettings)
 
 ASFUNCTIONBODY_ATOM(Security,_getSandboxType)
 {
-	if(wrk->getSystemState()->securityManager->getSandboxType() == SecurityManager::REMOTE)
+	if(wrk->getSystemState()->flashMode==SystemState::FLASH_MODE::AIR
+		&& wrk->getSystemState()->securityManager->getSandboxType() == SecurityManager::LOCAL_TRUSTED)
+		ret = asAtomHandler::fromString(wrk->getSystemState(),"application");
+	else if(wrk->getSystemState()->securityManager->getSandboxType() == SecurityManager::REMOTE)
 		ret = asAtomHandler::fromString(wrk->getSystemState(),wrk->getSystemState()->securityManager->getSandboxName(SecurityManager::REMOTE));
 	else if(wrk->getSystemState()->securityManager->getSandboxType() == SecurityManager::LOCAL_TRUSTED)
 		ret = asAtomHandler::fromString(wrk->getSystemState(),wrk->getSystemState()->securityManager->getSandboxName(SecurityManager::LOCAL_TRUSTED));

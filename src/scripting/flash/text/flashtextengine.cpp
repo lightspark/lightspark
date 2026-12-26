@@ -36,6 +36,13 @@
 using namespace std;
 using namespace lightspark;
 
+ContentElement::ContentElement(ASWorker* wrk, Class_base* c)
+	:ASObject(wrk,c,T_OBJECT,SUBTYPE_CONTENTELEMENT)
+	,textBlockBeginIndex(-1)
+	,textBlock(asAtomHandler::nullAtom)
+{
+}
+
 void ContentElement::sinit(Class_base* c)
 {
 	CLASS_SETUP(c, ASObject, _constructorNotInstantiatable, CLASS_SEALED);
@@ -44,7 +51,8 @@ void ContentElement::sinit(Class_base* c)
 	REGISTER_GETTER_SETTER(c,elementFormat);
 	REGISTER_GETTER_RESULTTYPE(c,groupElement,GroupElement);
 	REGISTER_GETTER_RESULTTYPE(c,textBlockBeginIndex,Integer);
-	
+	REGISTER_GETTER_RESULTTYPE(c,textBlock,TextBlock);
+
 	c->setVariableAtomByQName("GRAPHIC_ELEMENT",nsNameAndKind(),asAtomHandler::fromUInt(0xFDEF),CONSTANT_TRAIT);
 }
 
@@ -54,6 +62,8 @@ void ContentElement::finalize()
 	textBlockBeginIndex=-1;
 	elementFormat.reset();
 	groupElement.reset();
+	ASATOM_REMOVESTOREDMEMBER(textBlock);
+	textBlock=asAtomHandler::nullAtom;
 }
 
 bool ContentElement::destruct()
@@ -62,6 +72,8 @@ bool ContentElement::destruct()
 	elementFormat.reset();
 	groupElement.reset();
 	rawText.clear();
+	ASATOM_REMOVESTOREDMEMBER(textBlock);
+	textBlock=asAtomHandler::nullAtom;
 	return ASObject::destruct();
 }
 
@@ -75,6 +87,7 @@ void ContentElement::prepareShutdown()
 		elementFormat->prepareShutdown();
 	if (groupElement)
 		groupElement->prepareShutdown();
+	ASATOM_PREPARESHUTDOWN(textBlock);
 }
 
 bool ContentElement::countCylicMemberReferences(garbagecollectorstate& gcstate)
@@ -84,12 +97,16 @@ bool ContentElement::countCylicMemberReferences(garbagecollectorstate& gcstate)
 		ret = elementFormat->countAllCylicMemberReferences(gcstate) || ret;
 	if (groupElement)
 		ret = groupElement->countAllCylicMemberReferences(gcstate) || ret;
+	ASObject* o = asAtomHandler::getObject(textBlock);
+	if (o)
+		ret = o->countAllCylicMemberReferences(gcstate) || ret;
 	return ret;
 }
 ASFUNCTIONBODY_GETTER_SETTER(ContentElement,elementFormat)
 ASFUNCTIONBODY_GETTER(ContentElement,rawText)
 ASFUNCTIONBODY_GETTER_NOT_IMPLEMENTED(ContentElement,groupElement)
 ASFUNCTIONBODY_GETTER(ContentElement,textBlockBeginIndex)
+ASFUNCTIONBODY_GETTER(ContentElement,textBlock)
 
 
 ElementFormat::ElementFormat(ASWorker* wrk, Class_base *c): ASObject(wrk,c,T_OBJECT,SUBTYPE_ELEMENTFORMAT),
@@ -757,7 +774,7 @@ ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(TextBlock, baselineFontDescription)
 ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(TextBlock, baselineFontSize)
 ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(TextBlock, baselineZero)
 ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(TextBlock, bidiLevel)
-ASFUNCTIONBODY_GETTER_SETTER_ATOMTYPE(TextBlock, content,asAtomHandler::nullAtom)
+ASFUNCTIONBODY_GETTER_SETTER_ATOMTYPE_CB(TextBlock, content,asAtomHandler::nullAtom,setcontent_cb)
 ASFUNCTIONBODY_GETTER_NOT_IMPLEMENTED(TextBlock, firstInvalidLine )
 ASFUNCTIONBODY_GETTER(TextBlock, firstLine)
 ASFUNCTIONBODY_GETTER(TextBlock, lastLine)
@@ -802,6 +819,31 @@ bool TextBlock::fillTextLine(TextLine* textLine, bool fitSomething, _NR<TextLine
 	textLine->textBlockBeginIndex = startpos;
 	textLine->rawTextLength=textLine->getText().numChars();
 	return textLine->rawTextLength>0;
+}
+
+void TextBlock::setcontent_cb(asAtom oldvalue)
+{
+	if (!asAtomHandler::isNull(content) && !asAtomHandler::is<ContentElement>(content))
+	{
+		createError<ArgumentError>(getInstanceWorker(),kCheckTypeFailedError,
+								   asAtomHandler::getClass(content,getSystemState())->getQualifiedClassName(),
+								   "ContentElement");
+		ASATOM_DECREF(content);
+		content=oldvalue;
+		return;
+	}
+	ASObject* oldcontent = asAtomHandler::getObject(oldvalue);
+	if (oldcontent && oldcontent->is<ContentElement>())
+	{
+		ASATOM_REMOVESTOREDMEMBER(oldcontent->as<ContentElement>()->textBlock);
+		oldcontent->as<ContentElement>()->textBlock = asAtomHandler::nullAtom;
+	}
+	ASObject* newcontent = asAtomHandler::getObject(content);
+	if (newcontent)
+	{
+		newcontent->as<ContentElement>()->textBlock = asAtomHandler::fromObjectNoPrimitive(this);
+		ASATOM_ADDSTOREDMEMBER(newcontent->as<ContentElement>()->textBlock);
+	}
 }
 ASFUNCTIONBODY_ATOM(TextBlock, createTextLine)
 {
@@ -1171,10 +1213,19 @@ ASFUNCTIONBODY_ATOM(TextElement, replaceText)
 	}
 }
 
+GroupElement::GroupElement(ASWorker* wrk, Class_base* c)
+	: ContentElement(wrk,c)
+	,elementCount(0)
+{
+	subtype=SUBTYPE_GROUPELEMENT;
+}
+
 void GroupElement::sinit(Class_base* c)
 {
 	CLASS_SETUP(c, ContentElement, _constructor, CLASS_FINAL | CLASS_SEALED);
 	c->isReusable=true;
+	c->setDeclaredMethodByQName("replaceElements","",c->getSystemState()->getBuiltinFunction(replaceElements),NORMAL_METHOD,true);
+	REGISTER_GETTER_RESULTTYPE(c, elementCount, Integer);
 }
 void GroupElement::finalize()
 {
@@ -1199,10 +1250,18 @@ bool GroupElement::countCylicMemberReferences(garbagecollectorstate& gcstate)
 	return ret;
 }
 
+ASFUNCTIONBODY_GETTER_NOT_IMPLEMENTED(GroupElement, elementCount)
+
 ASFUNCTIONBODY_ATOM(GroupElement,_constructor)
 {
 	//GroupElement* th=static_cast<GroupElement*>(obj);
 	LOG(LOG_NOT_IMPLEMENTED, "GroupElement constructor not implemented");
+}
+
+ASFUNCTIONBODY_ATOM(GroupElement,replaceElements)
+{
+	//GroupElement* th=static_cast<GroupElement*>(obj);
+	LOG(LOG_NOT_IMPLEMENTED, "GroupElement.replaceElements not implemented");
 }
 
 TextLine::TextLine(ASWorker* wrk, Class_base* c, TextBlock* owner)

@@ -1645,6 +1645,7 @@ class GradientBevelFilter;
 class GraphicsEndFill;
 class GraphicsPath;
 class GraphicsSolidFill;
+class GroupElement;
 class HttpStatusEvent;
 class IFunction;
 class Integer;
@@ -1796,7 +1797,13 @@ template<> inline bool ASObject::is<ColorTransform>() const
 		   || subtype == SUBTYPE_AVM1COLORTRANSFORM;
 }
 template<> inline bool ASObject::is<ColorMatrixFilter>() const { return subtype==SUBTYPE_COLORMATRIXFILTER; }
-template<> inline bool ASObject::is<ContentElement>() const { return subtype==SUBTYPE_CONTENTELEMENT || subtype == SUBTYPE_TEXTELEMENT; }
+template<> inline bool ASObject::is<ContentElement>() const
+{
+	return subtype == SUBTYPE_CONTENTELEMENT
+		   || subtype == SUBTYPE_TEXTELEMENT
+		   || subtype == SUBTYPE_GROUPELEMENT
+		;
+}
 template<> inline bool ASObject::is<Context3D>() const { return subtype==SUBTYPE_CONTEXT3D; }
 template<> inline bool ASObject::is<ContextMenu>() const { return subtype==SUBTYPE_CONTEXTMENU; }
 template<> inline bool ASObject::is<ContextMenuBuiltInItems>() const { return subtype==SUBTYPE_CONTEXTMENUBUILTINITEMS; }

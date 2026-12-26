@@ -33,7 +33,7 @@ class GroupElement;
 class ContentElement: public ASObject
 {
 public:
-	ContentElement(ASWorker* wrk,Class_base* c):ASObject(wrk,c,T_OBJECT,SUBTYPE_CONTENTELEMENT),textBlockBeginIndex(-1) {}
+	ContentElement(ASWorker* wrk,Class_base* c);
 	static void sinit(Class_base* c);
 	void finalize() override;
 	bool destruct() override;
@@ -43,6 +43,7 @@ public:
 	ASPROPERTY_GETTER_SETTER(_NR<ElementFormat>,elementFormat);
 	ASPROPERTY_GETTER(_NR<GroupElement>,groupElement);
 	ASPROPERTY_GETTER(int,textBlockBeginIndex);
+	ASPROPERTY_GETTER_ATOM(textBlock);
 };
 
 class FontDescription;
@@ -199,6 +200,7 @@ class TextBlock: public ASObject
 {
 private:
 	bool fillTextLine(TextLine* textLine, bool fitSomething, _NR<TextLine> previousLine);
+	void setcontent_cb(asAtom oldvalue);
 public:
 	TextBlock(ASWorker* wrk,Class_base* c);
 	void finalize() override;
@@ -248,13 +250,15 @@ public:
 class GroupElement: public ContentElement
 {
 public:
-	GroupElement(ASWorker* wrk,Class_base* c): ContentElement(wrk,c) {}
+	GroupElement(ASWorker* wrk,Class_base* c);
 	static void sinit(Class_base* c);
 	void finalize() override;
 	bool destruct() override;
 	void prepareShutdown() override;
 	bool countCylicMemberReferences(garbagecollectorstate& gcstate) override;
 	ASFUNCTION_ATOM(_constructor);
+	ASFUNCTION_ATOM(replaceElements);
+	ASPROPERTY_GETTER(int,elementCount);
 };
 class TextLine: public DisplayObjectContainer, public TextData, public TokenContainer
 {

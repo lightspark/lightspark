@@ -118,16 +118,20 @@ public:
 	ASPROPERTY_GETTER(bool,exists);
 	ASPROPERTY_GETTER(bool,isHidden);
 	ASPROPERTY_GETTER(bool,isDirectory);
-	ASPROPERTY_GETTER(_NR<ASFile>,applicationDirectory);
-	ASPROPERTY_GETTER(_NR<ASFile>,applicationStorageDirectory);
-	ASPROPERTY_GETTER(_NR<ASFile>,desktopDirectory);
+	ASFUNCTION_GETTER(applicationDirectory);
+	ASFUNCTION_GETTER(applicationStorageDirectory);
+	ASFUNCTION_GETTER(desktopDirectory);
+	ASFUNCTION_GETTER(userDirectory);
+	ASFUNCTION_GETTER(separator);
 	ASFUNCTION_ATOM(resolvePath);
 	ASFUNCTION_ATOM(createDirectory);
 	ASFUNCTION_ATOM(getDirectoryListing);
+	ASFUNCTION_ATOM(copyTo);
 	ASFUNCTION_ATOM(_getURL);
 	ASFUNCTION_ATOM(_setURL);
 	ASFUNCTION_ATOM(_getNativePath);
 	ASFUNCTION_ATOM(_setNativePath);
+	ASFUNCTION_ATOM(_getParent);
 	const tiny_string& getFullPath() const { return path; }
 };
 class FileMode: public ASObject

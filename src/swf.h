@@ -553,6 +553,8 @@ public:
 	ASPROPERTY_STATIC(_NR<ASFile>, ASFile, applicationDirectory);
 	ASPROPERTY_STATIC(_NR<ASFile>, ASFile, applicationStorageDirectory);
 	ASPROPERTY_STATIC(_NR<ASFile>, ASFile, desktopDirectory);
+	ASPROPERTY_STATIC(_NR<ASFile>, ASFile, userDirectory);
+	ASPROPERTY_STATIC(tiny_string, ASFile, separator);
 	ASPROPERTY_STATIC(_NR<NativeApplication>, NativeApplication, nativeApplication);
 	ASPROPERTY_STATIC(bool, XML, ignoreComments);
 	ASPROPERTY_STATIC(bool, XML, ignoreProcessingInstructions);

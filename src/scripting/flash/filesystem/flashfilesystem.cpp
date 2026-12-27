@@ -455,13 +455,17 @@ void ASFile::sinit(Class_base* c)
 	REGISTER_GETTER_STATIC_RESULTTYPE(c,applicationDirectory,ASFile);
 	REGISTER_GETTER_STATIC_RESULTTYPE(c,applicationStorageDirectory,ASFile);
 	REGISTER_GETTER_STATIC_RESULTTYPE(c,desktopDirectory,ASFile);
+	REGISTER_GETTER_STATIC_RESULTTYPE(c,userDirectory,ASFile);
+	REGISTER_GETTER_STATIC_RESULTTYPE(c,separator,ASString);
 	c->setDeclaredMethodByQName("resolvePath", "", c->getSystemState()->getBuiltinFunction(resolvePath,1,Class<ASFile>::getClassUninitialized(c->getSystemState())), NORMAL_METHOD, true);
 	c->setDeclaredMethodByQName("createDirectory", "", c->getSystemState()->getBuiltinFunction(createDirectory), NORMAL_METHOD, true);
 	c->setDeclaredMethodByQName("getDirectoryListing", "", c->getSystemState()->getBuiltinFunction(getDirectoryListing,0,Class<Array>::getClassUninitialized(c->getSystemState())), NORMAL_METHOD, true);
+	c->setDeclaredMethodByQName("copyTo", "", c->getSystemState()->getBuiltinFunction(copyTo,1), NORMAL_METHOD, true);
 	c->setDeclaredMethodByQName("url","",c->getSystemState()->getBuiltinFunction(_getURL,0,Class<ASString>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
 	c->setDeclaredMethodByQName("url","",c->getSystemState()->getBuiltinFunction(_setURL),SETTER_METHOD,true);
 	c->setDeclaredMethodByQName("nativePath","",c->getSystemState()->getBuiltinFunction(_getNativePath,0,Class<ASString>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
 	c->setDeclaredMethodByQName("nativePath","",c->getSystemState()->getBuiltinFunction(_setNativePath),SETTER_METHOD,true);
+	c->setDeclaredMethodByQName("parent","",c->getSystemState()->getBuiltinFunction(_getParent,0,Class<ASFile>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
 }
 ASFUNCTIONBODY_GETTER(ASFile, exists)
 ASFUNCTIONBODY_GETTER(ASFile, isHidden)
@@ -469,6 +473,8 @@ ASFUNCTIONBODY_GETTER(ASFile, isDirectory)
 ASFUNCTIONBODY_GETTER_STATIC(ASFile, applicationDirectory)
 ASFUNCTIONBODY_GETTER_STATIC(ASFile, applicationStorageDirectory)
 ASFUNCTIONBODY_GETTER_STATIC(ASFile, desktopDirectory)
+ASFUNCTIONBODY_GETTER_STATIC(ASFile, userDirectory)
+ASFUNCTIONBODY_GETTER_STATIC(ASFile, separator)
 
 ASFUNCTIONBODY_ATOM(ASFile,_constructor)
 {
@@ -586,6 +592,49 @@ ASFUNCTIONBODY_ATOM(ASFile,getDirectoryListing)
 		res->push(asAtomHandler::fromObjectNoPrimitive(f));
 	}
 	ret=asAtomHandler::fromObjectNoPrimitive(res);
+}
+
+ASFUNCTIONBODY_ATOM(ASFile,copyTo)
+{
+	ret = asAtomHandler::undefinedAtom;
+	ASFile* th=asAtomHandler::as<ASFile>(obj);
+	asAtom newLocation= asAtomHandler::invalidAtom;
+	bool overwrite;
+	ARG_CHECK(ARG_UNPACK(newLocation)(overwrite, false));
+	if (!asAtomHandler::is<FileReference>(newLocation))
+	{
+		createError<ArgumentError>(wrk,kCheckTypeFailedError,
+								   asAtomHandler::toObject(newLocation,wrk)->getClassName(),
+								   "?"); // TODO
+		return;
+	}
+	Path p(th->path);
+	Path newpath(asAtomHandler::as<FileReference>(newLocation)->name);
+	if (!p.exists())
+	{
+		createError<ASError>(wrk,kFileOpenError,th->path);
+		return;
+	}
+	if (!overwrite && newpath.exists())
+	{
+		createError<ASError>(wrk,kFileWriteError,newpath.getStr());
+		return;
+	}
+	if (!FileSystem::copyFile(p,newpath,overwrite ? FileSystem::CopyOptions::OverwriteExisting : FileSystem::CopyOptions::None))
+	{
+		createError<ASError>(wrk,kFileWriteError,newpath.getStr());
+		return;
+	}
+}
+
+ASFUNCTIONBODY_ATOM(ASFile,_getParent)
+{
+	ASFile* th=asAtomHandler::as<ASFile>(obj);
+	Path p(th->path);
+	ASFile* f=Class<ASFile>::getInstanceSNoArgs(wrk);
+	tiny_string fullpath = p.getParent().getStr();
+	f->setupFile(fullpath,wrk);
+	ret=asAtomHandler::fromObjectNoPrimitive(f);
 }
 
 void FileMode::sinit(Class_base* c)

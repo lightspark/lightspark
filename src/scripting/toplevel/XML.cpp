@@ -125,8 +125,8 @@ void XML::sinit(Class_base* c)
 	c->setDeclaredMethodByQName("notification",AS3,c->getSystemState()->getBuiltinFunction(notification),NORMAL_METHOD,true); // undocumented
 	c->setDeclaredMethodByQName("setNotification",AS3,c->getSystemState()->getBuiltinFunction(setNotification),NORMAL_METHOD,true); // undocumented
 
-	c->prototype->setVariableByQName("toString","",c->getSystemState()->getBuiltinFunction(_toString),DYNAMIC_TRAIT);
-	c->setDeclaredMethodByQName("toString",AS3,c->getSystemState()->getBuiltinFunction(_toString),NORMAL_METHOD,true);
+	c->prototype->setVariableByQName("toString","",c->getSystemState()->getBuiltinFunction(_toString,0,Class<ASString>::getClassUninitialized(c->getSystemState())),DYNAMIC_TRAIT);
+	c->setDeclaredMethodByQName("toString",AS3,c->getSystemState()->getBuiltinFunction(_toString,0,Class<ASString>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
 	c->prototype->setVariableByQName("valueOf","",c->getSystemState()->getBuiltinFunction(valueOf),DYNAMIC_TRAIT);
 	c->setDeclaredMethodByQName("valueOf",AS3,c->getSystemState()->getBuiltinFunction(valueOf),NORMAL_METHOD,true);
 	c->prototype->setVariableByQName("toXMLString","",c->getSystemState()->getBuiltinFunction(toXMLString),DYNAMIC_TRAIT);
@@ -144,10 +144,10 @@ void XML::sinit(Class_base* c)
 	c->setDeclaredMethodByQName("attributes",AS3,c->getSystemState()->getBuiltinFunction(attributes,0,Class<XMLList>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
 	c->prototype->setVariableByQName("attributes","",c->getSystemState()->getBuiltinFunction(attributes,0,Class<XMLList>::getClassUninitialized(c->getSystemState())),CONSTANT_TRAIT);
 	c->setDeclaredMethodByQName("length",AS3,c->getSystemState()->getBuiltinFunction(length),NORMAL_METHOD,true);
-	c->setDeclaredMethodByQName("localName",AS3,c->getSystemState()->getBuiltinFunction(localName),NORMAL_METHOD,true);
-	c->prototype->setVariableByQName("localName","",c->getSystemState()->getBuiltinFunction(localName),CONSTANT_TRAIT);
-	c->setDeclaredMethodByQName("name",AS3,c->getSystemState()->getBuiltinFunction(name),NORMAL_METHOD,true);
-	c->prototype->setVariableByQName("name","",c->getSystemState()->getBuiltinFunction(name),CONSTANT_TRAIT);
+	c->setDeclaredMethodByQName("localName",AS3,c->getSystemState()->getBuiltinFunction(localName,0,Class<ASQName>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
+	c->prototype->setVariableByQName("localName","",c->getSystemState()->getBuiltinFunction(localName,0,Class<ASQName>::getClassUninitialized(c->getSystemState())),CONSTANT_TRAIT);
+	c->setDeclaredMethodByQName("name",AS3,c->getSystemState()->getBuiltinFunction(name,0,Class<ASQName>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
+	c->prototype->setVariableByQName("name","",c->getSystemState()->getBuiltinFunction(name,0,Class<ASQName>::getClassUninitialized(c->getSystemState())),CONSTANT_TRAIT);
 	c->setDeclaredMethodByQName("namespace",AS3,c->getSystemState()->getBuiltinFunction(_namespace),NORMAL_METHOD,true);
 	c->prototype->setVariableByQName("namespace","",c->getSystemState()->getBuiltinFunction(_namespace),CONSTANT_TRAIT);
 	c->setDeclaredMethodByQName("normalize",AS3,c->getSystemState()->getBuiltinFunction(_normalize),NORMAL_METHOD,true);
@@ -2932,7 +2932,7 @@ void XML::createTree(const pugi::xml_node& rootnode,bool fromXMLList)
 		{
 			if (this->getInstanceWorker()->currentCallContext && this->getInstanceWorker()->currentCallContext->exceptionthrown)
 				return;
-			//LOG(LOG_INFO,"rootfill:"<<node.name()<<" "<<node.value()<<" "<<node.type()<<" "<<parentNode.isNull());
+			//LOG(LOG_INFO,"rootfill:"<<node.name()<<"|"<<node.value()<<"|"<<node.type()<<"|"<<node.text()<<"|");
 			switch (node.type())
 			{
 				case pugi::node_null: // Empty (null) node handle
@@ -2956,6 +2956,8 @@ void XML::createTree(const pugi::xml_node& rootnode,bool fromXMLList)
 					fillNode(this,node);
 					break;
 				case pugi::node_pcdata: // Plain character data, i.e. 'text'
+					fillNode(this,node);
+					break;
 				case pugi::node_cdata: // Character data, i.e. '<![CDATA[text]]>'
 					fillNode(this,node);
 					done = true;
@@ -2987,7 +2989,7 @@ void XML::createTree(const pugi::xml_node& rootnode,bool fromXMLList)
 			if (node.type() == pugi::node_null)
 				break;
 		}
-		// only one elemnt node in root allowed
+		// only one element node in root allowed
 		if (node.next_sibling().type() != pugi::node_null)
 		{
 			createError<TypeError>(getWorker(),kXMLMarkupMustBeWellFormed);

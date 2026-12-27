@@ -41,6 +41,46 @@ class TextField;
 class AVM1TextField : public TextField, public AVM1DisplayObject
 {
 public:
+	using TextField::replaceText;
+	using TextField::setHtmlText;
+	using TextField::getText;
+	using TextField::getAntiAliasType;
+	using TextField::setAntiAliasType;
+	using TextField::getGridFitType;
+	using TextField::setGridFitType;
+	using TextField::getAutoSize;
+	using TextField::setAutoSize;
+	using TextField::getWordWrap;
+	using TextField::setWordWrap;
+	using TextField::getTextWidth;
+	using TextField::getTextHeight;
+	using TextField::getTextFormat;
+	using TextField::setTextFormat;
+	using TextField::getRestrict;
+	using TextField::setRestrict;
+	using TextField::setBackground;
+	using TextField::getBackgroundColor;
+	using TextField::setBackgroundColor;
+	using TextField::setBorder;
+	using TextField::getBorderColor;
+	using TextField::setBorderColor;
+	using TextField::getCondenseWhite;
+	using TextField::setCondenseWhite;
+	using TextField::getMaxChars;
+	using TextField::setMaxChars;
+	using TextField::getMultiline;
+	using TextField::setMultiline;
+	using TextField::setMouseWheelEnabled;
+	using TextField::setSelectable;
+	using TextField::getSharpness;
+	using TextField::setSharpness;
+	using TextField::getStyleSheet;
+	using TextField::setStyleSheet;
+	using TextField::getTextColor;
+	using TextField::setTextColor;
+	using TextField::getThickness;
+	using TextField::setThickness;
+
 	// NOTE: This is needed to prevent a warning about it being hidden
 	// by `TextField`'s native `length` getter.
 	using AVM1DisplayObject::getLength;
@@ -48,6 +88,15 @@ public:
 	AVM1TextField
 	(
 		AVM1Activation& act,
+		SWFMovie& _movie,
+		const Rect<Twips>& rect,
+		Optional<const tiny_string&> name = {}
+	);
+
+	AVM1TextField
+	(
+		GcContext& ctx,
+		const _NGC<AVM1Object>& proto,
 		SWFMovie& _movie,
 		const Rect<Twips>& rect,
 		Optional<const tiny_string&> name = {}

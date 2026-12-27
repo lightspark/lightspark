@@ -25,16 +25,20 @@
 #include "display_object/TextField.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/array.h"
+#include "scripting/avm1/object/display_object.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/Matrix.h"
+#include "scripting/avm1/toplevel/StyleSheet.h"
 #include "scripting/avm1/toplevel/TextField.h"
+#include "scripting/avm1/toplevel/TextFormat.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 #include "utils/optional.h"
 
 using namespace lightspark;
@@ -44,15 +48,35 @@ using namespace lightspark;
 AVM1TextField::AVM1TextField
 (
 	AVM1Activation& act,
-	SWFMovie& _movie
+	SWFMovie& _movie,
 	const Rect<Twips>& rect,
 	Optional<const tiny_string&> name
-) : TextField(act.getSys(), _movie, rect, name), AVM1DisplayObject
+) : AVM1TextField
 (
-	act,
-	*this,
-	act.getPrototypes().textField->proto
-) {}
+	act.getGcCtx(),
+	act.getPrototypes().textField->proto,
+	_movie,
+	rect,
+	name
+)
+{
+}
+
+AVM1TextField::AVM1TextField
+(
+	GcContext& ctx,
+	const _NGC<AVM1Object>& proto,
+	SWFMovie& _movie,
+	const Rect<Twips>& rect,
+	Optional<const tiny_string&> name
+) : TextField(_movie.getSys(), _movie, rect, name), AVM1DisplayObject
+(
+	ctx,
+	proto,
+	*this
+)
+{
+}
 
 template<size_t swfVersion, EnableIf
 <(
@@ -83,23 +107,30 @@ constexpr auto protoFlags =
 template<>
 constexpr auto protoFlags<false> = AVM1PropFlags(0);
 
-template<size_t swfVersion, bool dontEnumAndDel = true>
-constexpr auto protoFlags =
+template<size_t swfVersion = 0, bool dontEnumAndDel = true>
+constexpr auto protoFlagsVer =
 (
 	AVM1PropFlags::DontEnum |
-	AVM1PropFlags::DontDelete
+	AVM1PropFlags::DontDelete |
 	allowSWFVersion<swfVersion>()
 );
 
-#define TEXTFIELD_FUNC_PROTO(name, ...) \
-	AVM1_FUNCTION_TYPE_PROTO(AVM1TextField, name, propFlags<__VA_ARGS__>)
+template<bool dontEnumAndDel>
+constexpr auto protoFlagsVer<0, dontEnumAndDel> = protoFlags<dontEnumAndDel>;
+
+#define TEXTFIELD_FUNC_PROTO(name, ...) AVM1_FUNCTION_TYPE_PROTO \
+( \
+	AVM1TextField, \
+	name, \
+	protoFlagsVer<__VA_ARGS__> \
+)
 
 #define TEXTFIELD_PROP_PROTO(name, funcName, ...) AVM1_PROPERTY_TYPE_PROTO \
 ( \
 	AVM1TextField, \
 	name, \
 	funcName, \
-	propFlags<__VA_ARGS__> \
+	protoFlagsVer<__VA_ARGS__> \
 )
 
 #define TEXTFIELD_GETTER_PROTO(name, funcName, ...) AVM1_GETTER_TYPE_PROTO \
@@ -107,10 +138,10 @@ constexpr auto protoFlags =
 	AVM1TextField, \
 	name, \
 	funcName, \
-	propFlags<__VA_ARGS__> \
+	protoFlagsVer<__VA_ARGS__> \
 )
 
-using AVM1TextField;
+#define o(func) AVM1TextField::func
 
 static constexpr auto protoDecls =
 {
@@ -161,6 +192,7 @@ static constexpr auto protoDecls =
 	TEXTFIELD_PROP_PROTO(styleSheet, StyleSheet)
 };
 
+#undef o
 #undef TEXTFIELD_FUNC_PROTO
 #undef TEXTFIELD_PROP_PROTO
 #undef TEXTFIELD_GETTER_PROTO
@@ -172,7 +204,7 @@ GcPtr<AVM1SystemClass> AVM1TextField::createClass
 )
 {
 	auto _class = ctx.makeEmptyClass(superProto);
-	AVM1DisplayObject::defineInteractiveProto(ctx, _class);
+	AVM1DisplayObject::defineInteractiveProto(ctx, _class->proto);
 
 	ctx.definePropsOn(_class->proto, protoDecls);
 	return _class;
@@ -213,9 +245,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1TextField, AVM1TextField, setTextFormat)
 
 	AVM1_ARG_UNPACK_NAMED(unpacker);
 
-	NullableGcPtr<AVM1TextFormat> textFormat;
-	unpacker.unpackRev(textFormat);
-
+	auto textFormat = unpacker.unpackRev<_NGC<AVM1TextFormat>>();
 	size_t beginIndex;
 	size_t endIndex;
 	unpacker(beginIndex, -1)(endIndex, -1);
@@ -229,7 +259,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1TextField, AVM1TextField, setTextFormat)
 
 AVM1_FUNCTION_TYPE_BODY(AVM1TextField, AVM1TextField, removeTextField)
 {
-	removeDisplayObject(act, _this);
+	removeDisplayObject(act, *_this);
 	return AVM1Value::undefinedVal;
 }
 
@@ -238,16 +268,19 @@ AVM1_FUNCTION_TYPE_BODY(AVM1TextField, AVM1TextField, getNewTextFormat)
 	return NEW_GC_PTR(act.getGcCtx(), AVM1TextFormat
 	(
 		act,
-		_this->getNewTextFormat()
+		_this->getDefaultTextFormat()
 	));
 }
 
 AVM1_FUNCTION_TYPE_BODY(AVM1TextField, AVM1TextField, setNewTextFormat)
 {
-	NullableGcPtr<AVM1TextFormat> textFormat;
-	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(textFormat));
+	_NGC<AVM1TextFormat> textFormat;
+	AVM1_ARG_CHECK(AVM1_ARG_UNPACK(textFormat, [&](const auto& val)
+	{
+		return val.template is<AVM1Object>();
+	}));
 
-	_this->setNewTextFormat(*textFormat);
+	_this->setDefaultTextFormat(*textFormat);
 	return AVM1Value::undefinedVal;
 }
 
@@ -255,7 +288,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1TextField, AVM1TextField, replaceText)
 {
 	size_t from;
 	size_t to;
-	tiny_string text
+	tiny_string text;
 	AVM1_ARG_UNPACK(from, -1)(to, -1)(text);
 	_this->replaceText(from, to, text);
 	return AVM1Value::undefinedVal;
@@ -334,15 +367,13 @@ AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Scroll)
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, MaxScroll)
 {
-	return _this->getMaxScrollV();
+	return number_t(_this->getMaxScrollV());
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, BorderColor)
 {
 	return number_t(_this->getBorderColor().toUInt());
 }
-	return _this->getThickness();
-	_this->setThickness(value.toNumber(act));
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, BorderColor)
 {
@@ -373,18 +404,20 @@ AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, AutoSize)
 {
 	switch (_this->autoSize)
 	{
+		case AS_JUSTIFY:
 		case AS_NONE: return "none"; break;
 		case AS_LEFT: return "left"; break;
 		case AS_RIGHT: return "right"; break;
 		case AS_CENTER: return "center"; break;
 	}
+	return AVM1Value::undefinedVal;
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, AutoSize)
 {
 	if (value.is<bool>())
 	{
-		bool val = value.toBool(act, act.getSwfVersion());
+		bool val = value.toBool(act.getSwfVersion());
 		_this->setAutoSize(val ? AS_LEFT : AS_NONE);
 		return;
 	}
@@ -398,18 +431,17 @@ AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, AutoSize)
 		_this->setAutoSize(AS_CENTER);
 	else
 		_this->setAutoSize(AS_NONE);
+	#endif
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Text)
 {
-	Locker l(*_this->linemutex);
-	return _this->getText();
+	return _this->getTextLock();
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Text)
 {
 	_this->updateText(value.toString(act));
-	_this->legacy = false;
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Type)
@@ -420,7 +452,7 @@ AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Type)
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Type)
 {
 	auto type = value.toString(act);
-	if (type.caselessEquas("dynamic"))
+	if (type.caselessEquals("dynamic"))
 		_this->setReadOnly(true);
 	else if(type.caselessEquals("input"))
 		_this->setReadOnly(false);
@@ -430,13 +462,12 @@ AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Type)
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, HtmlText)
 {
-	return _this->getHtmlText();
+	return _this->toHtmlText();
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, HtmlText)
 {
 	_this->setHtmlText(value.toString(act));
-	_this->legacy = false;
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Variable)
@@ -493,12 +524,12 @@ AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, MaxChars)
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, EmbedFonts)
 {
-	return _this->getUseOutlines();
+	return _this->getEmbedFonts();
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, EmbedFonts)
 {
-	_this->setUseOutlines(value.toBool(act, act.getSwfVersion()));
+	_this->setEmbedFonts(value.toBool(act.getSwfVersion()));
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Html)
@@ -508,7 +539,7 @@ AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Html)
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Html)
 {
-	_this->setHTML(value.toBool(act, act.getSwfVersion()));
+	_this->setHTML(value.toBool(act.getSwfVersion()));
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Border)
@@ -518,7 +549,7 @@ AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Border)
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Border)
 {
-	_this->setBorder(value.toBool(act, act.getSwfVersion()));
+	_this->setBorder(value.toBool(act.getSwfVersion()));
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Background)
@@ -528,7 +559,7 @@ AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Background)
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Background)
 {
-	_this->setBackground(value.toBool(act, act.getSwfVersion()));
+	_this->setBackground(value.toBool(act.getSwfVersion()));
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, WordWrap)
@@ -538,17 +569,17 @@ AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, WordWrap)
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, WordWrap)
 {
-	_this->setWordWrap(value.toBool(act, act.getSwfVersion()));
+	_this->setWordWrap(value.toBool(act.getSwfVersion()));
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Password)
 {
-	return _this->password;
+	return _this->isPassword;
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Password)
 {
-	_this->setPassword(value.toBool(act, act.getSwfVersion()));
+	_this->setDisplayAsPassword(value.toBool(act.getSwfVersion()));
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Multiline)
@@ -558,7 +589,7 @@ AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Multiline)
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Multiline)
 {
-	_this->setMultiline(value.toBool(act, act.getSwfVersion()));
+	_this->setMultiline(value.toBool(act.getSwfVersion()));
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Selectable)
@@ -568,7 +599,7 @@ AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Selectable)
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Selectable)
 {
-	_this->setSelectable(value.toBool(act, act.getSwfVersion()));
+	_this->setSelectable(value.toBool(act.getSwfVersion()));
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Length)
@@ -593,9 +624,11 @@ AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, TextHeight)
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Restrict)
 {
-	if (_this->getRestirct().empty())
-		return AVM1Value::nullVal;
-	return _this->getRestrict();
+	return _this->getRestrict().transformOr
+	(
+		AVM1Value::nullVal,
+		[](const auto& str) { return str; }
+	);
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, Restrict)
@@ -619,7 +652,7 @@ AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, CondenseWhite)
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, CondenseWhite)
 {
-	_this->setCondenseWhite(value.toBool(act, act.getSwfVersion()));
+	_this->setCondenseWhite(value.toBool(act.getSwfVersion()));
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, MouseWheelEnabled)
@@ -629,18 +662,18 @@ AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, MouseWheelEnabled)
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, MouseWheelEnabled)
 {
-	_this->setMouseWheelEnabled(value.toBool(act, act.getSwfVersion()));
+	_this->setMouseWheelEnabled(value.toBool(act.getSwfVersion()));
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1TextField, AVM1TextField, StyleSheet)
 {
 	auto styleSheet = _this->getStyleSheet();
-	if (styleSheet.isNull())
+	if (styleSheet == nullptr)
 		return AVM1Value::undefinedVal;
 	return styleSheet->toAVM1Object(act);
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1TextField, AVM1TextField, StyleSheet)
 {
-	_this->setStyleSheet(value.as<AVM1StyleSheet>());
+	_this->setStyleSheet(value.as<AVM1StyleSheet>().getPtr());
 }

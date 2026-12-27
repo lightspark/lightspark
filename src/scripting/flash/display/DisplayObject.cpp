@@ -152,9 +152,11 @@ void DisplayObject::removeBroadcastEventListener()
 DisplayObject::DisplayObject(ASWorker* wrk, Class_base* c):EventDispatcher(wrk,c)
 	,tx(0)
 	,ty(0)
+	,tz(0)
 	,rotation(0)
 	,sx(1)
 	,sy(1)
+	,sz(1)
 	,blendMode(BLENDMODE_NORMAL)
 	,isLoadedRoot(false)
 	,inInitFrame(false)
@@ -191,6 +193,8 @@ DisplayObject::DisplayObject(ASWorker* wrk, Class_base* c):EventDispatcher(wrk,c
 	,placedByActionScript(false)
 	,skipFrame(false)
 	,name(UINT32_MAX)
+	,rotationX(0)
+	,rotationY(0)
 	,opaqueBackground(asAtomHandler::nullAtom)
 	,metaData(asAtomHandler::nullAtom)
 {
@@ -303,6 +307,8 @@ bool DisplayObject::destruct()
 	colorTransform = ColorTransformBase();
 	scalingGrid.reset();
 	currentScrollRect = RECT();
+	rotationX=0;
+	rotationY=0;
 	ASATOM_REMOVESTOREDMEMBER(opaqueBackground);
 	opaqueBackground=asAtomHandler::nullAtom;
 	ASATOM_REMOVESTOREDMEMBER(metaData);
@@ -2395,6 +2401,7 @@ void DisplayObject::setNameOnParent()
 	if( this->name != BUILTIN_STRINGS::EMPTY
 		&& !this->hasDefaultName
 		&& this->name != UINT32_MAX
+		&& getParent()
 	)
 	{
 		multiname objName(nullptr);
@@ -2427,6 +2434,11 @@ void DisplayObject::beforeConstruction(bool _explicit)
 	placedByActionScript |= _explicit;
 	if (needsActionScript3() && getParent() == nullptr && this != getSystemState()->mainClip)
 		getSystemState()->stage->addHiddenObject(this);
+	if(needsActionScript3()
+		&& _explicit
+		&& !this->hasDefaultName
+		&& this->name == UINT32_MAX)
+		this->name = getSystemState()->getNextInstanceName();
 }
 void DisplayObject::afterConstruction(bool _explicit)
 {

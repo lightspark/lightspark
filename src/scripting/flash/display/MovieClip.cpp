@@ -1618,13 +1618,13 @@ void MovieClip::constructionComplete(bool _explicit, bool forInitAction)
 }
 void MovieClip::beforeConstruction(bool _explicit)
 {
+	Sprite::beforeConstruction(_explicit);
 	if(state.last_FP == -1 && needsActionScript3())
 	{
 		if (!framecontainer)
 			framecontainer=new FrameContainer();
 		advanceFrame(true);
 	}
-	Sprite::beforeConstruction(_explicit);
 }
 
 void MovieClip::afterConstruction(bool _explicit)

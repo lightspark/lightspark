@@ -1164,7 +1164,10 @@ void ABCVm::handleEvent(std::pair<_NR<EventDispatcher>, _R<Event> > e)
 							ASATOM_DECREF(ev->args[i]);
 					}
 					else
+					{
+						ASATOM_INCREF(ev->obj); // will be decreffed in callFunction()
 						asAtomHandler::callFunction(ev->f,getWorker(),result,ev->obj,ev->args,ev->numArgs,true);
+					}
 					ASATOM_DECREF(result);
 				}
 				catch(ASObject* exception)

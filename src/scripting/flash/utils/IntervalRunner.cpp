@@ -44,10 +44,22 @@ IntervalRunner::IntervalRunner(IntervalRunner::INTERVALTYPE _type, uint32_t _id,
 
 IntervalRunner::~IntervalRunner()
 {
-	ASATOM_REMOVESTOREDMEMBER(callback);
-	ASATOM_REMOVESTOREDMEMBER(obj);
-	for(uint32_t i=0; i<argslen; i++)
-		ASATOM_REMOVESTOREDMEMBER(args[i]);
+	auto vm = getVm(getSys());
+	if (vm)
+	{
+		ASObject* o = asAtomHandler::getObject(callback);
+		if (o)
+			vm->addDeletableObject(o);
+		o = asAtomHandler::getObject(obj);
+		if (o)
+			vm->addDeletableObject(o);
+		for(uint32_t i=0; i<argslen; i++)
+		{
+			o = asAtomHandler::getObject(args[i]);
+			if (o)
+				vm->addDeletableObject(o);
+		}
+	}
 	delete[] args;
 }
 

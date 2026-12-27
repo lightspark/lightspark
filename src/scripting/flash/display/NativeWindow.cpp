@@ -43,9 +43,62 @@ NativeWindow::NativeWindow(ASWorker* wrk, Class_base* c)
 	subtype = SUBTYPE_NATIVEWINDOW;
 }
 
+void NativeWindow::finalize()
+{
+	ASATOM_REMOVESTOREDMEMBER(minSize);
+	minSize = asAtomHandler::nullAtom;
+	ASATOM_REMOVESTOREDMEMBER(maxSize);
+	maxSize = asAtomHandler::nullAtom;
+	bounds.reset();
+	EventDispatcher::finalize();
+}
+
+bool NativeWindow::destruct()
+{
+	window=nullptr;
+	width=0;
+	height=0;
+	x=0;
+	y=0;
+	closed=false;
+	systemChrome=BUILTIN_STRINGS::EMPTY;
+	ASATOM_REMOVESTOREDMEMBER(minSize);
+	minSize = asAtomHandler::nullAtom;
+	ASATOM_REMOVESTOREDMEMBER(maxSize);
+	maxSize = asAtomHandler::nullAtom;
+	bounds.reset();
+	return EventDispatcher::destruct();
+}
+
+void NativeWindow::prepareShutdown()
+{
+	if (preparedforshutdown)
+		return;
+	EventDispatcher::prepareShutdown();
+	if (bounds)
+		bounds->prepareShutdown();
+	ASATOM_PREPARESHUTDOWN(minSize);
+	ASATOM_PREPARESHUTDOWN(maxSize);
+}
+
+bool NativeWindow::countCylicMemberReferences(garbagecollectorstate& gcstate)
+{
+	bool ret = EventDispatcher::countCylicMemberReferences(gcstate);
+	ASObject* o = asAtomHandler::getObject(minSize);
+	if (o)
+		ret = o->countAllCylicMemberReferences(gcstate) || ret;
+	o = asAtomHandler::getObject(maxSize);
+	if (o)
+		ret = o->countAllCylicMemberReferences(gcstate) || ret;
+	if (bounds)
+		ret = bounds->countAllCylicMemberReferences(gcstate) || ret;
+	return ret;
+}
+
 void NativeWindow::sinit(Class_base* c)
 {
 	CLASS_SETUP(c, EventDispatcher, _constructor, CLASS_SEALED);
+	c->isReusable=true;
 	REGISTER_GETTER_SETTER_RESULTTYPE(c,width,Number);
 	REGISTER_GETTER_SETTER_RESULTTYPE(c,height,Number);
 	REGISTER_GETTER_SETTER_RESULTTYPE(c,x,Number);

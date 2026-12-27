@@ -34,6 +34,10 @@ private:
 public:
 	NativeWindow(ASWorker* wrk,Class_base* c);
 	static void sinit(Class_base* c);
+	void finalize() override;
+	bool destruct() override;
+	void prepareShutdown() override;
+	bool countCylicMemberReferences(garbagecollectorstate& gcstate) override;
 	ASFUNCTION_ATOM(_constructor);
 	ASPROPERTY_GETTER_SETTER(number_t, width);
 	ASPROPERTY_GETTER_SETTER(number_t, height);

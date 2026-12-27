@@ -24,10 +24,11 @@ using namespace lightspark;
 
 void NativeMenuItem::sinit(Class_base* c)
 {
-	CLASS_SETUP(c, EventDispatcher, _constructor, CLASS_SEALED | CLASS_FINAL);
-	REGISTER_GETTER_SETTER(c,label);
-	REGISTER_GETTER(c,isSeparator);
-	REGISTER_GETTER_SETTER(c,enabled);
+	CLASS_SETUP(c, EventDispatcher, _constructor, CLASS_SEALED);
+	REGISTER_GETTER_SETTER_RESULTTYPE(c,label,ASString);
+	REGISTER_GETTER_RESULTTYPE(c,isSeparator,Boolean);
+	REGISTER_GETTER_SETTER_RESULTTYPE(c,enabled,Boolean);
+	REGISTER_GETTER_SETTER_RESULTTYPE(c,data,ASObject);
 }
 
 void NativeMenuItem::addToMenu(std::vector<_R<NativeMenuItem> > &items, ContextMenu* menu)
@@ -74,6 +75,7 @@ bool NativeMenuItem::isReservedLabel()
 ASFUNCTIONBODY_GETTER_SETTER(NativeMenuItem,label)
 ASFUNCTIONBODY_GETTER(NativeMenuItem,isSeparator)
 ASFUNCTIONBODY_GETTER_SETTER(NativeMenuItem,enabled)
+ASFUNCTIONBODY_GETTER_SETTER(NativeMenuItem,data)
 
 ASFUNCTIONBODY_ATOM(NativeMenuItem,_constructor)
 {

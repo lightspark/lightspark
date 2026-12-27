@@ -1665,6 +1665,7 @@ class MouseEvent;
 class MovieClip;
 class Namespace;
 class NativeApplication;
+class NativeMenu;
 class NativeMenuItem;
 class NativeProcess;
 class NativeWindow;
@@ -1933,6 +1934,7 @@ template<> inline bool ASObject::is<EventDispatcher>() const
 		   || subtype == SUBTYPE_URLLOADER
 		   || subtype == SUBTYPE_URLSTREAM
 		   || subtype == SUBTYPE_XMLSOCKET
+		   || subtype == SUBTYPE_NATIVEMENU
 		;
 }
 template<> inline bool ASObject::is<ExtensionContext>() const { return subtype==SUBTYPE_EXTENSIONCONTEXT; }
@@ -1954,6 +1956,7 @@ template<> inline bool ASObject::is<GradientBevelFilter>() const { return subtyp
 template<> inline bool ASObject::is<GraphicsEndFill>() const { return subtype==SUBTYPE_GRAPHICSENDFILL; }
 template<> inline bool ASObject::is<GraphicsPath>() const { return subtype==SUBTYPE_GRAPHICSPATH; }
 template<> inline bool ASObject::is<GraphicsSolidFill>() const { return subtype==SUBTYPE_GRAPHICSSOLIDFILL; }
+template<> inline bool ASObject::is<GroupElement>() const { return subtype == SUBTYPE_GROUPELEMENT; }
 template<> inline bool ASObject::is<HttpStatusEvent>() const { return subtype==SUBTYPE_HTTPSTATUSEVENT; }
 template<> inline bool ASObject::is<IFunction>() const { return type==T_FUNCTION; }
 template<> inline bool ASObject::is<IndexBuffer3D>() const { return subtype==SUBTYPE_INDEXBUFFER3D; }
@@ -1990,6 +1993,7 @@ template<> inline bool ASObject::is<MovieClip>() const { return subtype==SUBTYPE
 template<> inline bool ASObject::is<Null>() const { return type==T_NULL; }
 template<> inline bool ASObject::is<Namespace>() const { return type==T_NAMESPACE; }
 template<> inline bool ASObject::is<NativeApplication>() const { return subtype == SUBTYPE_NATIVEAPPLICATION; }
+template<> inline bool ASObject::is<NativeMenu>() const { return subtype == SUBTYPE_NATIVEMENU; }
 template<> inline bool ASObject::is<NativeMenuItem>() const { return subtype == SUBTYPE_NATIVEMENUITEM; }
 template<> inline bool ASObject::is<NativeProcess>() const { return subtype == SUBTYPE_NATIVEPROCESS; }
 template<> inline bool ASObject::is<NativeWindow>() const { return subtype==SUBTYPE_NATIVEWINDOW; }

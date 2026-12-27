@@ -53,7 +53,10 @@ public:
 class NativeProcess: public EventDispatcher
 {
 public:
-	NativeProcess(ASWorker* wrk,Class_base* c):EventDispatcher(wrk,c),isSupported(false)
+	NativeProcess(ASWorker* wrk,Class_base* c)
+		:EventDispatcher(wrk,c)
+		,isSupported(false)
+		,running(false)
 	{
 		subtype=SUBTYPE_NATIVEPROCESS;
 	}
@@ -61,6 +64,7 @@ public:
 	ASFUNCTION_ATOM(_constructor);
 	ASFUNCTION_ATOM(start);
 	ASPROPERTY_GETTER(bool,isSupported);
+	ASPROPERTY_GETTER(bool,running);
 };
 class NativeProcessStartupInfo: public ASObject
 {

@@ -98,8 +98,10 @@ void NativeProcess::sinit(Class_base* c)
 	CLASS_SETUP(c, EventDispatcher, _constructor, CLASS_SEALED);
 	c->setDeclaredMethodByQName("start", "", c->getSystemState()->getBuiltinFunction(start), NORMAL_METHOD, true);
 	REGISTER_GETTER_RESULTTYPE(c,isSupported,Boolean);
+	REGISTER_GETTER_RESULTTYPE(c,running,Boolean);
 }
 ASFUNCTIONBODY_GETTER(NativeProcess,isSupported)
+ASFUNCTIONBODY_GETTER(NativeProcess,running)
 
 ASFUNCTIONBODY_ATOM(NativeProcess,_constructor)
 {

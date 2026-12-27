@@ -50,6 +50,7 @@
 #include "scripting/flash/display/LoaderInfo.h"
 #include "scripting/flash/display/MorphShape.h"
 #include "scripting/flash/display/MovieClip.h"
+#include "scripting/flash/display/NativeMenu.h"
 #include "scripting/flash/display/NativeWindow.h"
 #include "scripting/flash/display/Screen.h"
 #include "scripting/flash/display/Shape.h"
@@ -125,6 +126,7 @@ void ABCVm::registerClassesFlashDisplay(Global* builtin)
 	
 	if(m_sys->flashMode==SystemState::AIR)
 	{
+		builtin->registerBuiltin("NativeMenu","flash.display",Class<NativeMenu>::getRef(m_sys));
 		builtin->registerBuiltin("NativeWindow","flash.display",Class<NativeWindow>::getRef(m_sys));
 		builtin->registerBuiltin("Screen","flash.display",Class<Screen>::getRef(m_sys));
 		builtin->registerBuiltin("StageAspectRatio","flash.display",Class<StageAspectRatio>::getRef(m_sys));

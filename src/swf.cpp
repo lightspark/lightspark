@@ -1636,9 +1636,9 @@ void ParseThread::parseSWFHeader(RootMovieClip *root, UI8 ver)
 
 	version=ver;
 	root->applicationDomain->version=version;
-	if (backgroundWorkerFileLength)
+	if (backgroundWorkerFileLength && fileType==FT_UNKNOWN)
 	{
-		// it seems that swf files used for background worker don't contain the swf header
+		// it seems that swf files used for background worker are allowed to _not_ contain the swf header
 		root->fileLength = backgroundWorkerFileLength;
 		root->loaderInfo->setBytesTotal(backgroundWorkerFileLength);
 	}
@@ -1702,33 +1702,29 @@ void ParseThread::execute()
 	tls_set(parse_thread_tls,this);
 	try
 	{
-		if (backgroundWorkerFileLength)
+		UI8 Signature[4];
+		f >> Signature[0] >> Signature[1] >> Signature[2] >> Signature[3];
+		fileType=recognizeFile(Signature[0],Signature[1],Signature[2],Signature[3]);
+		if(fileType==FT_UNKNOWN && !backgroundWorkerFileLength)
+			throw ParseException("Not a supported file");
+		else if(backgroundWorkerFileLength || fileType==FT_PNG || fileType==FT_JPEG || fileType==FT_GIF)
 		{
-			if (loader && !loader->needsActionScript3())
-				loader->setContent(parsedObject);
-			// it seems that background worker swf files don't contain an swf header (?)
-			// so we skip magic bytes and length and treat data as uncompressed swf
-			parseSWF(sys->getSwfVersion());
+			f.putback(Signature[3]).putback(Signature[2]).
+				putback(Signature[1]).putback(Signature[0]);
+			if (backgroundWorkerFileLength)
+			{
+				if (loader && !loader->needsActionScript3())
+					loader->setContent(parsedObject);
+				parseSWF(Signature[3]);
+			}
+			else
+				parseBitmap();
 		}
 		else
 		{
-			UI8 Signature[4];
-			f >> Signature[0] >> Signature[1] >> Signature[2] >> Signature[3];
-			fileType=recognizeFile(Signature[0],Signature[1],Signature[2],Signature[3]);
-			if(fileType==FT_UNKNOWN)
-				throw ParseException("Not a supported file");
-			else if(fileType==FT_PNG || fileType==FT_JPEG || fileType==FT_GIF)
-			{
-				f.putback(Signature[3]).putback(Signature[2]).
-						putback(Signature[1]).putback(Signature[0]);
-				parseBitmap();
-			}
-			else
-			{
-				parseSWF(Signature[3]);
-				if (loader && !loader->needsActionScript3())
-					loader->setContent(parsedObject);
-			}
+			parseSWF(Signature[3]);
+			if (loader && !loader->needsActionScript3())
+				loader->setContent(parsedObject);
 		}
 	}
 	catch(ParseException& e)

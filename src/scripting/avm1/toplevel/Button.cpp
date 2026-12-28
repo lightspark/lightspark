@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -24,30 +24,40 @@
 #include "display_object/InteractiveObject.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/display_object.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
+#include "scripting/avm1/toplevel/Button.h"
+#include "scripting/avm1/toplevel/MovieClip.h"
+#include "swf_movie.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 #include "utils/optional.h"
 
 using namespace lightspark;
 
 // Based on Ruffle's `avm1::globals::button` crate.
 
+AVM1Button::AVM1Button(AVM1Activation& act, SWFMovie& _movie) : AVM1Button
+(
+	act.getGcCtx(),
+	act.getPrototypes().button->proto,
+	_movie
+)
+{
+}
+
 AVM1Button::AVM1Button
 (
-	AVM1Activation& act,
-	const GcPtr<Button>& clip
-) : AVM1DisplayObject
-(
-	act,
-	clip,
-	act.getPrototypes().button->proto
-) {}
-
+	GcContext& ctx,
+	const _NGC<AVM1Object>& proto,
+	SWFMovie& _movie
+) : Button(_movie.getSys(), _movie), AVM1DisplayObject(ctx, proto, *this)
+{
+}
 
 constexpr auto protoFlags =
 (
@@ -57,7 +67,9 @@ constexpr auto protoFlags =
 );
 
 #define BUTTON_PROP_PROTO(name, funcName) \
-	AVM1_PROPERTY_TYPE_PROTO(Button, name, funcName, protoFlags)
+	AVM1_PROPERTY_REF_TYPE_PROTO(Button, name, funcName, protoFlags)
+
+#define o(func) AVM1Button::func
 
 static constexpr auto protoDecls =
 {
@@ -65,32 +77,32 @@ static constexpr auto protoDecls =
 	AVM1Decl("useHandCursor", true),
 	// NOTE: `getDepth()` is defined in `AVM1DisplayObject`.
 	BUTTON_PROP_PROTO(blendMode, BlendMode),
-	// NOTE: `filters` is defined in `AVM1DisplayObject`.
 	BUTTON_PROP_PROTO(cacheAsBitmap, CacheAsBitmap),
-	BUTTON_PROP_PROTO(scrollRect, ScrollRect),
+	// NOTE: `filters` is defined in `AVM1DisplayObject`.
 	BUTTON_PROP_PROTO(scale9Grid, Scale9Grid),
 	// NOTE: `tabEnabled` isn't a builtin property of `Button`.
 	// NOTE: `tabIndex` is defined in `AVM1DisplayObject`.
 };
 
+#undef o
 #undef BUTTON_PROP_PROTO
 
-GcPtr<AVM1SystemClass> AVM1Button::createClass
+_GC<AVM1SystemClass> AVM1Button::createClass
 (
 	AVM1DeclContext& ctx,
-	const GcPtr<AVM1Object>& superProto
+	const _GC<AVM1Object>& superProto
 )
 {
 	auto _class = ctx.makeEmptyClass(superProto);
-	AVM1DisplayObject::defineInteractiveProto(ctx, _class, true);
+	AVM1DisplayObject::defineInteractiveProto(ctx, _class->proto);
 
 	ctx.definePropsOn(_class->proto, protoDecls);
 	return _class;
 }
 
-AVM1_GETTER_TYPE_BODY(Button, AVM1Button, BlendMode)
+BUTTON_GETTER_BODY(BlendMode)
 {
-	switch (_this->getBlendMode())
+	switch (_this.getBlendMode())
 	{
 		case BLENDMODE_LAYER: return "layer"; break;
 		case BLENDMODE_MULTIPLY: return "multiply"; break;
@@ -109,70 +121,52 @@ AVM1_GETTER_TYPE_BODY(Button, AVM1Button, BlendMode)
 	}
 }
 
-AVM1_SETTER_TYPE_BODY(Button, AVM1Button, BlendMode)
+BUTTON_SETTER_BODY(BlendMode)
 {
 	(void)value.toBlendMode().andThen([&](const auto& blendMode)
 	{
-		_this->setBlendMode(blendMode);
+		_this.setBlendMode(blendMode);
 		return makeOptional(blendMode);
 	}).orElse([&]
 	{
 		// Don't do anything, if `value` isn't a valid blend mode.
 		LOG(LOG_ERROR, "setBlendMode(): Unknown blend mode " << value);
-		return {};
+		return nullOpt;
 	});
 }
 
-AVM1_GETTER_TYPE_BODY(Button, AVM1Button, CacheAsBitmap)
+BUTTON_GETTER_BODY(CacheAsBitmap)
 {
-	return _this->getCacheAsBitmap();
+	return _this.getCachedBitmapPreference();
 }
 
-AVM1_SETTER_TYPE_BODY(Button, AVM1Button, CacheAsBitmap)
+BUTTON_SETTER_BODY(CacheAsBitmap)
 {
-	_this->setCacheAsBitmap(value.toBool(act.getSwfVersion()));
+	_this.setCachedBitmapPreference(value.toBool(act.getSwfVersion()));
 }
 
-AVM1_GETTER_TYPE_BODY(Button, AVM1Button, ScrollRect)
+BUTTON_GETTER_BODY(Scale9Grid)
 {
-	const auto& undefVal = AVM1Value::undefinedVal;
-	auto scrollRect = _this->getNextScrollRect();
+	const auto& scalingGrid = _this.getScalingGrid();
+	return scalingGrid.isValid() ? AVM1MovieClip::makeRect
+	(
+		act,
+		scalingGrid
+	) : AVM1Value::undefinedVal;
+}
 
-	return scrollRect.transformOr(undefVal, [&](const auto& rect)
+BUTTON_SETTER_BODY(Scale9Grid)
+{
+	auto obj = value.as<AVM1Object>();
+	if (obj.isNull())
 	{
-		return makeRect(act, rect);
-	});
-}
-
-AVM1_SETTER_TYPE_BODY(Button, AVM1Button, ScrollRect)
-{
-	if (!value.is<AVM1Object>())
-	{
-		_this->setNextScrollRect({});
+		_this.setScalingGrid(RectTwips());
 		return;
 	}
 
-	_this->setNextScrollRect(objToRect(act, value.toObject(*this)));
-}
-
-AVM1_GETTER_TYPE_BODY(Button, AVM1Button, Scale9Grid)
-{
-	const auto& undefVal = AVM1Value::undefinedVal;
-	auto scalingGrid = _this->getScalingGrid();
-
-	return scalingGrid.transformOr(undefVal, [&](const auto& rect)
-	{
-		return makeRect(act, rect);
-	});
-}
-
-AVM1_SETTER_TYPE_BODY(Button, AVM1Button, Scale9Grid)
-{
-	if (!value.is<AVM1Object>())
-	{
-		_this->setScalingGrid({});
-		return;
-	}
-
-	_this->setScalingGrid(objToRect(act, value.toObject(*this)));
+	_this.setScalingGrid(AVM1MovieClip::objectToRect
+	(
+		act,
+		obj
+	).valueOr(RectTwips()));
 }

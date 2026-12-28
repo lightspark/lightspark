@@ -21,18 +21,23 @@
 #include <sstream>
 
 #include "backends/audio.h"
+#include "backends/request.h"
 #include "display_object/MovieClip.h"
 #include "gc/context.h"
 #include "scripting/avm1/activation.h"
+#include "scripting/avm1/arg_unpack.h"
+#include "scripting/avm1/clamp.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/array.h"
 #include "scripting/avm1/object/object.h"
 #include "scripting/avm1/prop.h"
 #include "scripting/avm1/prop_decl.h"
 #include "scripting/avm1/runtime.h"
+#include "scripting/avm1/toplevel/toplevel.h"
 #include "scripting/avm1/toplevel/Sound.h"
+#include "swf.h"
+#include "swf_movie.h"
 #include "tiny_string.h"
-#include "utils/array.h"
 #include "utils/optional.h"
 
 using namespace lightspark;
@@ -42,7 +47,7 @@ using namespace lightspark;
 SoundState::~SoundState()
 {
 	if (type == Type::Loading)
-		queuedPlays.~std::vector<QueuedPlay>();
+		queuedPlays.~vector<QueuedPlay>();
 }
 
 SoundState& SoundState::operator=(const SoundState& other)
@@ -51,9 +56,10 @@ SoundState& SoundState::operator=(const SoundState& other)
 	switch (type)
 	{
 		case Type::Loading:
-			new(&queuedPlays) std::vector<QueuedPlay>(other.queuedPlays);
+			new (&queuedPlays) std::vector<QueuedPlay>(other.queuedPlays);
 			break;
-		case Type::Loaded: sound = other.sound;
+		case Type::Loaded: tag = other.tag; break;
+		default: break;
 	}
 	return *this;
 }
@@ -61,33 +67,43 @@ SoundState& SoundState::operator=(const SoundState& other)
 AVM1Sound::AVM1Sound
 (
 	AVM1Activation& act,
-	NullableGcPtr<MovieClip> _clip
-) : AVM1Object
+	DisplayObject* _clip
+) : AVM1Sound(act.getGcCtx(), act.getPrototypes().sound->proto, _clip)
+{
+}
+
+AVM1Sound::AVM1Sound
 (
-	act,
-	act.getPrototypes().sound->proto
-),
-soundInstance(nullptr),
+	GcContext& ctx,
+	const _NGC<AVM1Object>& proto,
+	DisplayObject* _clip
+) :
+AVM1Object(ctx, proto),
+stream(nullptr),
 clip(_clip),
-soundPos(0),
 isStreaming(false)
 {
 }
 
-Sound* AVM1Sound::getSound() const
+DefineSoundTag* AVM1Sound::getTag() const
 {
 	return state.visit(makeVisitor
 	(
-		[](Sound* sound) { return sound; },
-		[](const auto&) { return nullptr; }
+		[](DefineSoundTag& tag) { return &tag; },
+		[](const auto&) -> DefineSoundTag* { return nullptr; }
 	));
+}
+
+TimeSpec AVM1Sound::getPosition() const
+{
+	return stream != nullptr ? stream->getPlayedTime() : soundPos;
 }
 
 void AVM1Sound::play(SystemState* sys, const QueuedPlay& play)
 {
-	auto sound = state.visit(makeVisitor
+	auto tag = state.visit(makeVisitor
 	(
-		[](const auto&)
+		[](const auto&) -> DefineSoundTag*
 		{
 			LOG
 			(
@@ -98,41 +114,45 @@ void AVM1Sound::play(SystemState* sys, const QueuedPlay& play)
 			);
 			return nullptr;
 		},
-		[&](const std::vector<QueuedPlay>& queuedPlays)
+		[&](std::vector<QueuedPlay>& queuedPlays) -> DefineSoundTag*
 		{
 			queuedPlays.push_back(play);
 			return nullptr;
 		},
-		[](Sound* sound) { return sound; }
+		[](DefineSoundTag& tag) { return &tag; }
 	));
 
-	if (sound == nullptr)
+	if (tag == nullptr)
 		return;
 
 	// NOTE: Streaming MP3s can only have a single instance active.
-	if (isStreaming && soundInstance != nullptr)
-		sys->stopSound(soundInstance);
+	if (isStreaming && stream != nullptr)
+	{
+		#if 1
+		sys->audioManager->removeStream(*stream);
+		#else
+		sys->stopSound(*stream);
+		#endif
+		stream = nullptr;
+	}
 
-	auto _soundInstance = sys->startSound
-	(
-		sound,
-		SoundInfo
-		{
-			.sync = Sync::NoMultiple,
-			.inSample =
-			(
-				play.startOffset > 0 ?
-				Optional<size_t>(play.startOffset * 44100) :
-				Optional<size_t>()
-			),
-			.numLoops = play.loops
-		},
-		{},
-		clip,
-		play.soundObj
-	);
+	auto _stream = sys->startSound(*tag, SoundInfo
+	{
+		.sync = Sync::NoMultiple,
+		.inSample =
+		(
+			play.startOffset > 0 ?
+			Optional<size_t>(play.startOffset * 44100) :
+			Optional<size_t>()
+		),
+		.numLoops = play.loops
+	}, {}, clip);
 
-	soundInstance = _soundInstance != nullptr ? _soundInstance : soundInstance;
+	if (_stream != nullptr)
+	{
+		stream = _stream;
+		soundPos = _stream->getPlayedTime();
+	}
 }
 
 void AVM1Sound::setIsLoading()
@@ -141,20 +161,19 @@ void AVM1Sound::setIsLoading()
 	state = std::vector<QueuedPlay>();
 }
 
-void AVM1Sound::loadSound(AVM1Activation& act, Sound* sound)
+void AVM1Sound::loadSound(AVM1Activation& act, const DefineSoundTag& tag)
 {
-
 	state.visit(makeVisitor
 	(
 		[&](const std::vector<QueuedPlay>& queuedPlays)
 		{
-			for (auto _play : queuedPlays)
+			for (const auto& _play : queuedPlays)
 				play(act.getSys(), _play);
 		},
 		[](const auto&) {}
 	));
 
-	state = sound;
+	state = tag;
 
 	if (hasProp(act, "position") && hasProp(act, "duration"))
 		return;
@@ -165,15 +184,17 @@ void AVM1Sound::loadSound(AVM1Activation& act, Sound* sound)
 		AVM1PropFlags::DontEnum |
 		AVM1PropFlags::DontDelete
 	);
+
+	#define o(func) AVM1Sound::func
 	addProp
 	(
 		"position",
 		NEW_GC_PTR(act.getGcCtx(), AVM1FunctionObject
 		(
 			act,
-			AVM1_TYPE_GETTER(Position),
-			funcProto,
-			nullptr
+			AVM1_TYPE_GETTER(AVM1Sound, Position),
+			nullptr,
+			funcProto
 		)),
 		NullGc,
 		propFlags
@@ -184,13 +205,14 @@ void AVM1Sound::loadSound(AVM1Activation& act, Sound* sound)
 		NEW_GC_PTR(act.getGcCtx(), AVM1FunctionObject
 		(
 			act,
-			AVM1_TYPE_GETTER(Duration),
-			funcProto,
-			nullptr
+			AVM1_TYPE_GETTER(AVM1Sound, Duration),
+			nullptr,
+			funcProto
 		)),
 		NullGc,
 		propFlags
 	);
+	#undef o
 }
 
 void AVM1Sound::loadID3(AVM1Activation& act, const Span<uint8_t>& bytes)
@@ -201,7 +223,7 @@ const SoundTransform& AVM1Sound::getTransform(SystemState* sys) const
 {
 	return
 	(
-		!clip.isNull() ?
+		clip != nullptr ?
 		clip->getSoundTransform() :
 		sys->getSoundTransform()
 	);
@@ -211,10 +233,22 @@ SoundTransform& AVM1Sound::getTransform(SystemState* sys)
 {
 	return
 	(
-		!clip.isNull() ?
+		clip != nullptr ?
 		clip->getSoundTransform() :
 		sys->getSoundTransform()
 	);
+}
+
+void AVM1Sound::setTransform
+(
+	SystemState* sys,
+	const SoundTransform& transform
+)
+{
+	if (clip != nullptr)
+		clip->setSoundTransform(transform);
+	else
+		sys->setSoundTransform(transform);
 }
 
 template<bool requiresSWF6 = false>
@@ -232,22 +266,24 @@ constexpr auto protoFlags<true> =
 	AVM1PropFlags::Version6
 );
 
-using AVM1Sound;
+#define o(func) AVM1Sound::func
 
 static constexpr auto protoDecls =
 {
-	AVM1_PROPERTY_FUNC_TYPE_PROTO(AVM1Sound, Pan, protoFlags),
-	AVM1_PROPERTY_FUNC_TYPE_PROTO(AVM1Sound, Transform, protoFlags),
-	AVM1_PROPERTY_FUNC_TYPE_PROTO(AVM1Sound, Volume, protoFlags),
-	AVM1_FUNCTION_TYPE_PROTO(AVM1Sound, stop, protoFlags),
-	AVM1_FUNCTION_TYPE_PROTO(AVM1Sound, attachSound, protoFlags),
-	AVM1_FUNCTION_TYPE_PROTO(AVM1Sound, start, protoFlags),
+	AVM1_PROPERTY_FUNC_TYPE_PROTO(AVM1Sound, Pan, protoFlags<>),
+	AVM1_PROPERTY_FUNC_TYPE_PROTO(AVM1Sound, Transform, protoFlags<>),
+	AVM1_PROPERTY_FUNC_TYPE_PROTO(AVM1Sound, Volume, protoFlags<>),
+	AVM1_FUNCTION_TYPE_PROTO(AVM1Sound, stop, protoFlags<>),
+	AVM1_FUNCTION_TYPE_PROTO(AVM1Sound, attachSound, protoFlags<>),
+	AVM1_FUNCTION_TYPE_PROTO(AVM1Sound, start, protoFlags<>),
 	AVM1_PROPERTY_FUNC_TYPE_PROTO(AVM1Sound, Duration, protoFlags<true>),
 	AVM1_PROPERTY_FUNC_TYPE_PROTO(AVM1Sound, Position, protoFlags<true>),
-	AVM1_FUNCTION_TYPE_PROTO(AVM1Sound, loadSound, protoFlags)<true>,
+	AVM1_FUNCTION_TYPE_PROTO(AVM1Sound, loadSound, protoFlags<true>),
 	AVM1_FUNCTION_TYPE_PROTO(AVM1Sound, getBytesLoaded, protoFlags<true>),
-	AVM1_FUNCTION_TYPE_PROTO(AVM1Sound, getBytesTotal, protoFlags<true>),
+	AVM1_FUNCTION_TYPE_PROTO(AVM1Sound, getBytesTotal, protoFlags<true>)
 };
+
+#undef o
 
 GcPtr<AVM1SystemClass> AVM1Sound::createClass
 (
@@ -262,32 +298,25 @@ GcPtr<AVM1SystemClass> AVM1Sound::createClass
 
 AVM1_FUNCTION_BODY(AVM1Sound, ctor)
 {
+	auto th = _this->as<AVM1Sound>();
+	if (th == nullptr || args.empty())
+		return _this;
+
 	// The 1st argument is the `MovieClip` that "owns" all sounds started
 	// by this object. `Sound.{setTransform,stop}()`, etc. will affect
 	// all sounds owned by this clip, in that case.
-	NullableGcPtr<MovieClip> clip;
-	AVM1_ARG_UNPACK(clip);
-
-	if (!clip.isNull())
-	{
-		act.resolveTargetClip
-		(
-			act.getTargetOrRootClip(),
-			clip,
-			false
-		);
-	}
-
-	return _this.constCast() = NEW_GC_PTR(act.getGcCtx(), AVM1Sound
+	th->clip = act.resolveTargetClip
 	(
-		act,
-		clip
-	));
+		act.getTargetOrRootClip(),
+		args[0],
+		false
+	);
+	return _this;
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Sound, AVM1Sound, Pan)
 {
-	return _this->getTransform(act.getSys()).getPan();
+	return number_t(_this->getTransform(act.getSys()).getPan());
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1Sound, AVM1Sound, Pan)
@@ -303,17 +332,17 @@ AVM1_GETTER_TYPE_BODY(AVM1Sound, AVM1Sound, Transform)
 
 	// NOTE: For some reason, `lr` means "right to left", and `rl` means
 	// "left to right".
-	obj->setProp(act, "ll", transform.leftToLeft);
-	obj->setProp(act, "lr", transform.rightToLeft);
-	obj->setProp(act, "rl", transform.leftToRight);
-	obj->setProp(act, "rr", transform.rightToRight);
+	obj->setProp(act, "ll", number_t(transform.leftToLeft));
+	obj->setProp(act, "lr", number_t(transform.rightToLeft));
+	obj->setProp(act, "rl", number_t(transform.leftToRight));
+	obj->setProp(act, "rr", number_t(transform.rightToRight));
 	return obj;
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1Sound, AVM1Sound, Transform)
 {
-	auto& transform = _this->getTransform(act.getSys());
-	auto obj = value.toObject();
+	auto transform = _this->getTransform(act.getSys());
+	auto obj = value.toObject(act);
 
 	if (obj->hasOwnProp(act, "ll"))
 		transform.leftToLeft = obj->getProp(act, "ll").toInt32(act);
@@ -326,52 +355,53 @@ AVM1_SETTER_TYPE_BODY(AVM1Sound, AVM1Sound, Transform)
 		transform.rightToLeft = obj->getProp(act, "lr").toInt32(act);
 	if (obj->hasOwnProp(act, "rr"))
 		transform.rightToRight = obj->getProp(act, "rr").toInt32(act);
+	_this->setTransform(act.getSys(), transform);
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Sound, AVM1Sound, Volume)
 {
-	return _this->getTransform(act.getSys()).getVolume();
+	return number_t(_this->getTransform(act.getSys()).volume);
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1Sound, AVM1Sound, Volume)
 {
 	auto volume = clampToInt<int32_t>(value.toNumber(act));
-	_this->getTransform(act.getSys()).setVolume(volume);
+	_this->getTransform(act.getSys()).volume = volume;
 }
 
 AVM1_FUNCTION_TYPE_BODY(AVM1Sound, AVM1Sound, stop)
 {
 	auto clip = _this->getClip();
 
-	if (args.empty() && clip.isNull())
+	if (args.empty() && clip == nullptr)
 	{
 		// Usage 1: If there's no owner, and no name, it acts like
 		// `stopAllSounds()`.
 		act.getSys()->audioManager->stopAllSounds();
-		return AVM1Value:undefinedVal;
+		return AVM1Value::undefinedVal;
 	}
 	else if (args.empty())
 	{
 		// Usage 2: Stop all sounds owned by a given clip.
 		act.getSys()->stopSoundsOwnedBy(clip);
-		setSoundInstance(NullGc);
-		return AVM1Value:undefinedVal;
+		_this->setStream(nullptr);
+		return AVM1Value::undefinedVal;
 	}
 
 	// Usage 3: Stop all instances of a specific sound, using the `name`
 	// argument.
 	tiny_string name;
 	AVM1_ARG_UNPACK(name);
-	auto movie =
+	auto& movie =
 	(
-		!clip.isNull() ?
+		clip != nullptr ?
 		clip->getMovie() :
-		act.getBaseClip()->getAVM1Root()->getMovie()
+		act.getBaseClip().getAVM1Root().getMovie()
 	);
 
 	auto tag = dynamic_cast<DefineSoundTag*>
 	(
-		movie->dictionaryLookupByName(name)
+		movie.dictionaryLookupByName(name)
 	);
 
 	if (tag != nullptr)
@@ -389,27 +419,25 @@ AVM1_FUNCTION_TYPE_BODY(AVM1Sound, AVM1Sound, stop)
 		);
 	}
 
-	return AVM1Value:undefinedVal;
+	return AVM1Value::undefinedVal;
 }
 
 AVM1_FUNCTION_TYPE_BODY(AVM1Sound, AVM1Sound, attachSound)
 {
-	AVM1Value nameVal;
+	tiny_string name;
 	AVM1_ARG_UNPACK(name);
 
-	auto name = nameVal.toString(act);
 	auto clip = _this->getClip();
-
-	auto movie =
+	auto& movie =
 	(
-		!clip.isNull() ?
+		clip != nullptr ?
 		clip->getMovie() :
-		act.getBaseClip()->getAVM1Root()->getMovie()
+		act.getBaseClip().getAVM1Root().getMovie()
 	);
 
 	auto tag = dynamic_cast<DefineSoundTag*>
 	(
-		movie->dictionaryLookupByName(name)
+		movie.dictionaryLookupByName(name)
 	);
 
 	if (tag == nullptr)
@@ -420,14 +448,14 @@ AVM1_FUNCTION_TYPE_BODY(AVM1Sound, AVM1Sound, attachSound)
 			"Sound.attachSound(): "
 			"Sound \"" << name << "\" not found."
 		);
-		return AVM1Value:undefinedVal;
+		return AVM1Value::undefinedVal;
 	}
 
-	_this->loadSound(act, tag);
+	_this->loadSound(act, *tag);
 	_this->setIsStreaming(false);
 	_this->setDuration(tag->getDurationInMS());
-	_this->setPos(0);
-	return AVM1Value:undefinedVal;
+	_this->setPos(TimeSpec());
+	return AVM1Value::undefinedVal;
 }
 
 AVM1_FUNCTION_TYPE_BODY(AVM1Sound, AVM1Sound, start)
@@ -443,7 +471,7 @@ AVM1_FUNCTION_TYPE_BODY(AVM1Sound, AVM1Sound, start)
 		.loops = loops
 	});
 
-	return AVM1Value:undefinedVal;
+	return AVM1Value::undefinedVal;
 }
 
 AVM1_GETTER_TYPE_BODY(AVM1Sound, AVM1Sound, Duration)
@@ -451,7 +479,7 @@ AVM1_GETTER_TYPE_BODY(AVM1Sound, AVM1Sound, Duration)
 	const auto& undefVal = AVM1Value::undefinedVal;
 	return _this->getDuration().transformOr(undefVal, [](auto val)
 	{
-		return val;
+		return number_t(val);
 	});
 }
 
@@ -466,7 +494,7 @@ AVM1_SETTER_TYPE_BODY(AVM1Sound, AVM1Sound, Duration)
 
 AVM1_GETTER_TYPE_BODY(AVM1Sound, AVM1Sound, Position)
 {
-	return _this->getPosition();
+	return _this->getPosition().toFloatMs();
 }
 
 AVM1_SETTER_TYPE_BODY(AVM1Sound, AVM1Sound, Position)
@@ -486,17 +514,17 @@ AVM1_FUNCTION_TYPE_BODY(AVM1Sound, AVM1Sound, loadSound)
 
 	// NOTE: Streaming MP3s can only have a single active instance
 	// (Earlier `attachSound()` instances will continue to play).
-	if (isStreaming && _this->getSoundInstance() != nullptr)
-		act.getSys()->stopSound(_this->getSoundInstance());
+	if (isStreaming && _this->getStream() != nullptr)
+		act.getSys()->stopSound(_this->getStream());
 
 	_this->setIsStreaming(isStreaming);
 	_this->setIsLoading();
 
 	act.getSys()->loaderManager->loadSound
 	(
-		sys,
+		act.getSys(),
 		_this,
-		RequestMethod(url),
+		Request(url),
 		isStreaming
 	);
 	return AVM1Value::undefinedVal;

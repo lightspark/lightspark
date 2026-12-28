@@ -20,7 +20,6 @@
 #ifndef SCRIPTING_AVM1_TOPLEVEL_SOUND_H
 #define SCRIPTING_AVM1_TOPLEVEL_SOUND_H 1
 
-#include "backends/colortransformbase.h"
 #include "gc/ptr.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/object.h"
@@ -36,13 +35,14 @@ class AVM1DeclContext;
 class AVM1Sound;
 class AVM1SystemClass;
 class AVM1Value;
+class DefineSoundTag;
 class MovieClip;
-class Sound;
+class SoundTransform;
 class SystemState;
 
 struct QueuedPlay
 {
-	GcPtr<AVM1Sound> soundObj;
+	_GC<AVM1Sound> soundObj;
 	number_t startOffset;
 	size_t loops;
 };
@@ -67,15 +67,18 @@ private:
 	{
 		std::vector<QueuedPlay> queuedPlays;
 		// The sound that's attached to this object.
-		Sound* sound;
+		DefineSoundTag* tag;
 	};
 public:
 	SoundState() : type(Type::Empty) {}
 	SoundState
 	(
 		const std::vector<QueuedPlay>& _queuedPlays
-	) : type(Type::Loading) queuedPlays(_queuedPlays) {}
-	SoundState(Sound* _sound) : type(Type::Loaded), sound(_sound) {}
+	) : type(Type::Loading), queuedPlays(_queuedPlays) {}
+
+	SoundState(const DefineSoundTag& _tag) :
+	type(Type::Loaded),
+	tag(const_cast<DefineSoundTag*>(&_tag)) {}
 
 	~SoundState();
 	SoundState& operator=(const SoundState& other);
@@ -87,7 +90,19 @@ public:
 		{
 			case Type::Empty: return visitor(EmptySound {}); break;
 			case Type::Loading: return visitor(queuedPlays); break;
-			case Type::Loaded: return visitor(sound); break;
+			case Type::Loaded: return visitor(*tag); break;
+			default: assert(false); break;
+		}
+	}
+
+	template<typename V>
+	constexpr auto visit(V&& visitor) const
+	{
+		switch (type)
+		{
+			case Type::Empty: return visitor(EmptySound {}); break;
+			case Type::Loading: return visitor(queuedPlays); break;
+			case Type::Loaded: return visitor(*tag); break;
 			default: assert(false); break;
 		}
 	}
@@ -99,13 +114,13 @@ private:
 	SoundState state;
 
 	// The instance of the last played sound.
-	SoundInstance* soundInstance;
+	AudioStream* stream;
 
 	// NOTE: `Sound`s in AVM1 are tied to a specific `MovieClip`.
-	NullableGcPtr<MovieClip> clip;
+	DisplayObject* clip;
 
-	// The position of the last playing sound, in milliseconds.
-	size_t soundPos;
+	// The position of the last playing sound, in `TimeSpec` form.
+	TimeSpec soundPos;
 
 	// The duration of the currently attached sound, in milliseconds.
 	Optional<size_t> duration;
@@ -116,10 +131,12 @@ private:
 	// NOTE: A streaming sound can only have a single active instance.
 	bool isStreaming;
 public:
+	AVM1Sound(AVM1Activation& act, DisplayObject* _clip = nullptr);
 	AVM1Sound
 	(
-		AVM1Activation& act,
-		NullableGcPtr<MovieClip> _clip = NullGc
+		GcContext& ctx,
+		const _NGC<AVM1Object>& proto,
+		DisplayObject* _clip = nullptr
 	);
 
 	static GcPtr<AVM1SystemClass> createClass
@@ -129,22 +146,28 @@ public:
 	);
 
 	const Optional<size_t>& getDuration() const { return duration; }
-	void getDuration(const Optional<size_t>& _duration) { duration = _duration; }
-	Sound* getSound() const;
-	SoundInstance* getSoundInstance() const { return soundInstance; }
-	void setSoundInstance(SoundInstance* instance) { soundInstance = instance; }
-	NullableGcPtr<MovieClip> getClip() const { return clip; }
-	size_t getPos() const { return soundPos; }
-	void setPos(size_t pos) { soundPos = pos; }
+	void setDuration(const Optional<size_t>& _duration) { duration = _duration; }
+	DefineSoundTag* getTag() const;
+	AudioStream* getStream() const { return stream; }
+	void setStream(AudioStream* _stream) { stream = _stream; }
+	DisplayObject* getClip() const { return clip; }
+	TimeSpec getPosition() const;
+	const TimeSpec& getPos() const { return soundPos; }
+	void setPos(const TimeSpec& pos) { soundPos = pos; }
 	bool getIsStreaming() const { return isStreaming; }
 	void setIsStreaming(bool _isStreaming) { isStreaming = _isStreaming; }
 
 	void play(SystemState* sys, const QueuedPlay& play);
 	void setIsLoading();
-	void loadSound(AVM1Activation& act, Sound* sound);
+	void loadSound(AVM1Activation& act, const DefineSoundTag& tag);
 	void loadID3(AVM1Activation& act, const Span<uint8_t>& bytes);
 	const SoundTransform& getTransform(SystemState* sys) const;
 	SoundTransform& getTransform(SystemState* sys);
+	void setTransform
+	(
+		SystemState* sys,
+		const SoundTransform& transform
+	);
 
 	AVM1_FUNCTION_DECL(ctor);
 	// NOTE: These aren't properties.

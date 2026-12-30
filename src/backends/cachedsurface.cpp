@@ -167,6 +167,13 @@ void nanoVGSetupFont(SystemState* sys, TextData& tData)
 	}
 #endif
 }
+int nanoVGSetupFontCFF(EngineData* engineData,DefineFont4Tag* tag)
+{
+	NVGcontext* nvgctxt = engineData ? engineData->nvgcontext : nullptr;
+	if (nvgctxt)
+		return nvgCreateFontMem(nvgctxt,tag->getFontName(),tag->getFontData(),tag->getFontDataLen(),0);
+	return -2;
+}
 void nanoVGgetTextBounds(SystemState* sys, TextData& tData, const FormatText& format, const tiny_string& text, number_t& tw, number_t& th)
 {
 	if (tData.nanoVGFontID==-1)
@@ -185,7 +192,7 @@ void nanoVGgetTextBounds(SystemState* sys, TextData& tData, const FormatText& fo
 		nvgTextAlign(nvgctxt,NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
 		nvgFontSize(nvgctxt,format.fontSize*TWIPS_FACTOR);
 		nvgFontFaceId(nvgctxt,tData.nanoVGFontID);
-		nvgTextLetterSpacing(nvgctxt,format.letterspacing + format.fontSize >= 0 ? format.letterspacing : 0);
+		nvgTextLetterSpacing(nvgctxt,format.letterspacing*TWIPS_FACTOR);
 		nvgTextBounds(nvgctxt,0,0,text.raw_buf(),nullptr,bounds);
 		tw = bounds[2]-bounds[0];
 		th = bounds[3]-bounds[1];
@@ -193,6 +200,23 @@ void nanoVGgetTextBounds(SystemState* sys, TextData& tData, const FormatText& fo
 	if (sys->getRenderThread())
 		sys->getRenderThread()->mutexRendering.unlock();
 }
+void nanoVGgetTextMetrics(SystemState* sys, int nanoVGFontID, float fontSize,float& ascent, float& descent)
+{
+	assert(nanoVGFontID >=0);
+	if (sys->getRenderThread())
+		sys->getRenderThread()->mutexRendering.lock();
+	NVGcontext* nvgctxt = sys->getEngineData() ? sys->getEngineData()->nvgcontext : nullptr;
+	if (nvgctxt)
+	{
+		nvgResetTransform(nvgctxt);
+		nvgFontSize(nvgctxt,fontSize*TWIPS_FACTOR);
+		nvgFontFaceId(nvgctxt,nanoVGFontID);
+		nvgTextMetrics(nvgctxt,&ascent,&descent,nullptr);
+	}
+	if (sys->getRenderThread())
+		sys->getRenderThread()->mutexRendering.unlock();
+}
+
 FORCE_INLINE bool isRepeating(FILL_STYLE_TYPE type)
 {
 	return type == FILL_STYLE_TYPE::NON_SMOOTHED_REPEATING_BITMAP || type == FILL_STYLE_TYPE::REPEATING_BITMAP;

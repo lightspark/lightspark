@@ -147,7 +147,9 @@ public:
 	void appendFormatText(const char* text, const FormatText& format, uint32_t swfversion, bool condensewhite);
 	void appendLineBreak(bool needsadditionalbreak, bool emptyline, FormatText format);
 	void appendTextToLastLine(const tiny_string& text);
+	void appendEmptyParagraph(const tiny_string& text,const FormatText& format);
 	void setNeedsNewLineToLastLine();
+	bool lastLineEmpty() const;
 	void clear();
 	bool isWhitespaceOnly(bool multiline) const;
 	void getTextSizes(SystemState* sys, const FormatText& format, FontTag* ef, const tiny_string& text, number_t& tw, number_t& th);

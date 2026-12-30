@@ -164,10 +164,28 @@ void TextData::appendTextToLastLine(const tiny_string& text)
 	textlines.back().text += text;
 }
 
+void TextData::appendEmptyParagraph(const tiny_string& text, const FormatText& format)
+{
+	textline line;
+	line.format = format;
+	line.autosizeposition=0;
+	line.textwidth=UINT32_MAX;
+	line.needsnewline=true;
+	line.text=text;
+	textlines.push_back(line);
+}
+
 void TextData::setNeedsNewLineToLastLine()
 {
 	if (!textlines.empty())
 		textlines.back().needsnewline=true;
+}
+
+bool TextData::lastLineEmpty() const
+{
+	if (!textlines.empty())
+		return textlines.back().text.empty();
+	return false;
 }
 
 void TextData::clear()
@@ -226,6 +244,7 @@ bool TextData::TextIsEqual(const std::vector<tiny_string>& lines, const vector<F
 }
 extern int nanoVGdefaultFontID;
 extern void nanoVGSetupFont(SystemState* sys, TextData& tData);
+extern int nanoVGSetupFontCFF(EngineData* engineData,DefineFont4Tag* tag);
 FontTag* TextData::checkEmbeddedFont(DisplayObject* d)
 {
 	ApplicationDomain* currentDomain=d->loadedFrom;
@@ -253,8 +272,17 @@ FontTag* TextData::checkEmbeddedFont(DisplayObject* d)
 			}
 		}
 	}
-	else if (nanoVGFontID==-1) // no system font found, fallback to default font
-		nanoVGFontID = nanoVGdefaultFontID;
+	else
+	{
+		if (nanoVGFontID==-2)
+		{
+			DefineFont4Tag* fontCFF = (fontID != UINT32_MAX ? currentDomain->getEmbeddedFontCFFByID(fontID) : currentDomain->getEmbeddedFontCFF(d->getSystemState()->getStringFromUniqueId(fontname)));
+			if (fontCFF)
+				nanoVGFontID = nanoVGSetupFontCFF(d->getSystemState()->getEngineData(), fontCFF);
+		}
+		if (nanoVGFontID==-1) // no system font found, fallback to default font
+			nanoVGFontID = nanoVGdefaultFontID;
+	}
 	this->embeddedFont=embeddedfont;
 	return embeddedfont;
 }

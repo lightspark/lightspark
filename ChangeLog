@@ -2,6 +2,7 @@ lightspark: An open source flash player implementation
 
 Version NEXT:
 
+	* improved support for advanced text engine
 	* partially implement Screen and NativeMenu classes (Adobe AIR)
 	* improved support for NativeWindow class (Adobe AIR)
 

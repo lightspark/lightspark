@@ -1375,9 +1375,24 @@ DefineFont4Tag::DefineFont4Tag(RECORDHEADER h, std::istream& in, RootMovieClip* 
 	in >> FontName;
 
 	if(FontFlagsHasFontData)
-		LOG(LOG_NOT_IMPLEMENTED,"DefineFont4Tag with FontData");
-	ignore(in,dest-in.tellg());
+	{
+		fontDataLen=dest-in.tellg();
+		fontData=new uint8_t[fontDataLen];
+		in.read((char*)fontData,fontDataLen);
+		root->applicationDomain->registerEmbeddedFontCFF(FontName,this);
+	}
+	else
+	{
+		fontData=nullptr;
+		fontDataLen=0;
+	}
 }
+DefineFont4Tag::~DefineFont4Tag()
+{
+	if (fontData)
+		delete[] fontData;
+}
+
 ASObject* DefineFont4Tag::instance(Class_base* c, ASObject* prevInstance, bool temporary)
 {
 	tiny_string fontname = FontName;
@@ -1391,8 +1406,22 @@ ASObject* DefineFont4Tag::instance(Class_base* c, ASObject* prevInstance, bool t
 
 	ASFont* ret=new (retClass->memoryAccount) ASFont(loadedFrom->getInstanceWorker(),retClass);
 	LOG(LOG_NOT_IMPLEMENTED,"DefineFont4Tag::instance doesn't handle all font properties");
-	ret->SetFont(fontname,FontFlagsBold,FontFlagsItalic,FontFlagsHasFontData,false);
+	ret->SetFont(fontname,FontFlagsBold,FontFlagsItalic,true,FontFlagsHasFontData);
 	return ret;
+}
+
+const char* DefineFont4Tag::getFontName() const
+{
+	return FontName;
+}
+
+uint8_t* DefineFont4Tag::getFontData() const
+{
+	return fontData;
+}
+uint32_t DefineFont4Tag::getFontDataLen() const
+{
+	return fontDataLen;
 }
 
 BitmapTag::BitmapTag(RECORDHEADER h,RootMovieClip* root):DictionaryTag(h,root),bitmap(_MR(new BitmapContainer(root->getSystemState()->tagsMemory,true)))
@@ -3612,7 +3641,7 @@ void SymbolClassTag::execute(RootMovieClip* root) const
 	bool isSysRoot = root == root->getSystemState()->mainClip;
 	for(int i=0;i<NumSymbols;i++)
 	{
-		LOG(LOG_CALLS,"Binding " << Tags[i] << ' ' << Names[i]);
+		LOG(LOG_TRACE,"Binding " << Tags[i] << ' ' << Names[i]);
 		tiny_string className((const char*)Names[i],true);
 		if(Tags[i]==0)
 		{
@@ -3636,7 +3665,7 @@ void SymbolClassTag::execute(RootMovieClip* root) const
 			// prevents a crash with Ruffle's
 			// `avm2/doabc_and_symbolclass_script_init_goto` test.
 			if (tag == nullptr)
-				return;
+				continue;
 			root->applicationDomain->addBinding(className, tag);
 			getVm(root->getSystemState())->addEvent(NullRef, _MR(new (root->getSystemState()->unaccountedMemory) BindClassEvent(root->getInstanceWorker(),tag,className)));
 		}

@@ -658,10 +658,16 @@ private:
 	bool FontFlagsItalic:1;
 	bool FontFlagsBold:1;
 	STRING FontName;
+	uint8_t* fontData;
+	uint32_t fontDataLen;
 public:
 	DefineFont4Tag(RECORDHEADER h, std::istream& in,RootMovieClip* root);
+	~DefineFont4Tag();
 	int getId() const override { return FontID; }
 	ASObject* instance(Class_base* c=nullptr,ASObject* prevInstance=nullptr, bool temporary=false) override;
+	const char* getFontName() const;
+	uint8_t* getFontData() const;
+	uint32_t getFontDataLen() const;
 };
 
 class DefineTextTag: public TextTag

@@ -2445,10 +2445,19 @@ void TextField::HtmlTextParser::parseTextAndFormating(const tiny_string& html,
 	{
 		textdata->clear();
 		doc.traverse(*this);
-		if (textdata->getLineCount() == 0 && !formatStack.empty() && formatStack.back().paragraph)
+
+		if (textdata->getLineCount() == 0
+			&& !formatStack.empty()
+			&& (formatStack.back().paragraph || formatStack.back().bullet)
+			)
 			textdata->appendFormatText("",formatStack.back(),swfversion,condenseWhite);
+		bool needsadditionalline = rooted.endsWith("\n</p>")
+								   || rooted.endsWith("\n</li>")
+			;
 		formatStack.erase(formatStack.begin(), formatStack.end());
-		textdata->checklastline(rooted.endsWith("\n</p>") || rooted.endsWith("\n</li>"));
+		textdata->checklastline(needsadditionalline);
+		if (needslinebreak)
+			textdata->setNeedsNewLineToLastLine();
 	}
 	else
 	{
@@ -2465,12 +2474,13 @@ bool TextField::HtmlTextParser::for_each(pugi::xml_node &node)
 	if (!textdata)
 		return true;
 
-	int currentDepth = depth();
+	currentDepth = depth();
 	tiny_string name = node.name();
 	name = name.lowercase();
 	tiny_string v = node.value();
 	tiny_string newtext;
 	tiny_string parentname = node.parent().name();
+	parentname = parentname.lowercase();
 	if (currentDepth < prevDepth)
 	{
 		intextformat=false;
@@ -3126,7 +3136,7 @@ _NR<DisplayObject> StaticText::hitTestImpl(const Vector2f& globalPoint, const Ve
 	{
 		return NullRef;
 	}
-	else if (this->tokens->hitTest(getSystemState(),Vector2f(localPoint.x-xmin,localPoint.y-ymin),scaling))
+	else if (this->tokens->hitTest(getSystemState(),Vector2f(localPoint.x-xmin,localPoint.y-ymin),scaling,needsActionScript3()))
 	{
 		incRef();
 		return _MNR(this);

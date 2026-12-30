@@ -92,11 +92,13 @@ private:
 		std::vector<FormatText> formatStack;
 		tiny_string prevName;
 		int prevDepth;
+		int currentDepth;
 		uint32_t swfversion;
 		bool condenseWhite;
 		bool multiline;
 		bool mergetext;
 		bool intextformat;
+		bool needslinebreak;
 		ApplicationDomain* appdomain;
 
 		uint32_t parseFontSize(const char *s, uint32_t currentFontSize);
@@ -106,11 +108,13 @@ private:
 		:textdata(nullptr)
 		,formatStack()
 		,prevDepth(-1)
+		,currentDepth(-1)
 		,swfversion(_swfversion)
 		,condenseWhite(_condenseWhite)
 		,multiline(_multiline)
 		,mergetext(false)
 		,intextformat(false)
+		,needslinebreak(false)
 		,appdomain(_appdomain)
 		{}
 		//Stores the text and formating into a TextData object

@@ -17,9 +17,12 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 **************************************************************************/
 
+#include "scripting/abc.h"
 #include "scripting/flash/errors/flasherrors.h"
+#include "scripting/flash/display/RootMovieClip.h"
 #include "scripting/flash/text/flashtextengine.h"
 #include "scripting/flash/text/flashtext.h"
+#include "scripting/flash/geom/Rectangle.h"
 #include "scripting/toplevel/Number.h"
 #include "scripting/toplevel/Integer.h"
 #include "scripting/toplevel/UInteger.h"
@@ -36,6 +39,9 @@
 using namespace std;
 using namespace lightspark;
 
+extern void nanoVGgetTextMetrics(SystemState* sys, int nanoVGFontID, float fontSize,float& ascent, float& descent);
+extern void nanoVGSetupFont(SystemState* sys, TextData& tData);
+
 ContentElement::ContentElement(ASWorker* wrk, Class_base* c)
 	:ASObject(wrk,c,T_OBJECT,SUBTYPE_CONTENTELEMENT)
 	,textBlockBeginIndex(-1)
@@ -48,6 +54,7 @@ void ContentElement::sinit(Class_base* c)
 	CLASS_SETUP(c, ASObject, _constructorNotInstantiatable, CLASS_SEALED);
 	c->isReusable=true;
 	REGISTER_GETTER_RESULTTYPE(c,rawText,ASString);
+	REGISTER_GETTER_SETTER_RESULTTYPE(c,textRotation,ASString);
 	REGISTER_GETTER_SETTER(c,elementFormat);
 	REGISTER_GETTER_RESULTTYPE(c,groupElement,GroupElement);
 	REGISTER_GETTER_RESULTTYPE(c,textBlockBeginIndex,Integer);
@@ -104,7 +111,8 @@ bool ContentElement::countCylicMemberReferences(garbagecollectorstate& gcstate)
 }
 ASFUNCTIONBODY_GETTER_SETTER(ContentElement,elementFormat)
 ASFUNCTIONBODY_GETTER(ContentElement,rawText)
-ASFUNCTIONBODY_GETTER_NOT_IMPLEMENTED(ContentElement,groupElement)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ContentElement,textRotation)
+ASFUNCTIONBODY_GETTER(ContentElement,groupElement)
 ASFUNCTIONBODY_GETTER(ContentElement,textBlockBeginIndex)
 ASFUNCTIONBODY_GETTER(ContentElement,textBlock)
 
@@ -138,6 +146,8 @@ void ElementFormat::sinit(Class_base* c)
 	c->isReusable=true;
 	c->setVariableAtomByQName("GRAPHIC_ELEMENT",nsNameAndKind(),asAtomHandler::fromUInt((uint32_t)0xFDEF),CONSTANT_TRAIT);
 	c->setDeclaredMethodByQName("clone","",c->getSystemState()->getBuiltinFunction(_clone,0,Class<ElementFormat>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
+	c->setDeclaredMethodByQName("getFontMetrics","",c->getSystemState()->getBuiltinFunction(getFontMetrics,0,Class<FontMetrics>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
+
 
 	REGISTER_GETTER_SETTER_RESULTTYPE(c,alignmentBaseline,ASString);
 	REGISTER_GETTER_SETTER_RESULTTYPE(c,alpha,Number);
@@ -205,24 +215,24 @@ bool ElementFormat::countCylicMemberReferences(garbagecollectorstate& gcstate)
 		ret = fontDescription->countAllCylicMemberReferences(gcstate) || ret;
 	return ret;
 }
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,alignmentBaseline)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,alpha)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,baselineShift)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,breakOpportunity)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,color)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,digitCase)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,digitWidth)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,dominantBaseline)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,fontDescription)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,fontSize)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,kerning)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,ligatureLevel)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,locale)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,locked)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,textRotation)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,trackingLeft)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,trackingRight)
-ASFUNCTIONBODY_GETTER_SETTER(ElementFormat,typographicCase)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,alignmentBaseline)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,alpha)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,baselineShift)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,breakOpportunity)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,color)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,digitCase)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,digitWidth)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,dominantBaseline)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,fontDescription)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,fontSize)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,kerning)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,ligatureLevel)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,locale)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,locked)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,textRotation)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,trackingLeft)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,trackingRight)
+ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(ElementFormat,typographicCase)
 
 ASFUNCTIONBODY_ATOM(ElementFormat,_constructor)
 {
@@ -236,7 +246,7 @@ ASFUNCTIONBODY_ATOM(ElementFormat, _clone)
 {
 	ElementFormat* th=asAtomHandler::as<ElementFormat>(obj);
 
-	ElementFormat* newformat = Class<ElementFormat>::getInstanceS(wrk);
+	ElementFormat* newformat = Class<ElementFormat>::getInstanceSNoArgs(wrk);
 	newformat->fontDescription = th->fontDescription;
 	newformat->fontSize = th->fontSize;
 	newformat->color = th->color;
@@ -257,7 +267,24 @@ ASFUNCTIONBODY_ATOM(ElementFormat, _clone)
 	newformat->locked = false;
 	ret = asAtomHandler::fromObject(newformat);
 }
-
+ASFUNCTIONBODY_ATOM(ElementFormat, getFontMetrics)
+{
+	ElementFormat* th=asAtomHandler::as<ElementFormat>(obj);
+	FontMetrics* fm = Class<FontMetrics>::getInstanceSNoArgs(wrk);
+	Rectangle* rc = Class<Rectangle>::getInstanceSNoArgs(wrk);
+	LOG(LOG_NOT_IMPLEMENTED,"ElementFormat.getFontMetrics does not fill all properties");
+	if (th->fontDescription)
+	{
+		float ascent=0,descent=0;
+		th->fontDescription->getAscentAndDescent(th->fontSize,ascent,descent);
+		rc->x = 0;
+		rc->y = -ascent/TWIPS_FACTOR;
+		rc->width = th->fontSize;
+		rc->height = (ascent+descent)/TWIPS_FACTOR;
+	}
+	fm->emBox =_MR(rc);
+	ret = asAtomHandler::fromObjectNoPrimitive(fm);
+}
 void ElementFormat::fillFormat(FormatText& format)
 {
 	if (this->fontDescription)
@@ -270,6 +297,19 @@ void FontLookup::sinit(Class_base* c)
 	CLASS_SETUP_NO_CONSTRUCTOR(c, ASObject, CLASS_FINAL | CLASS_SEALED);
 	c->setVariableAtomByQName("DEVICE",nsNameAndKind(),asAtomHandler::fromString(c->getSystemState(),"device"),CONSTANT_TRAIT);
 	c->setVariableAtomByQName("EMBEDDED_CFF",nsNameAndKind(),asAtomHandler::fromString(c->getSystemState(),"embeddedCFF"),CONSTANT_TRAIT);
+}
+
+FontDescription::FontDescription(ASWorker* wrk, Class_base* c)
+	:ASObject(wrk,c,T_OBJECT,SUBTYPE_FONTDESCRIPTION)
+	,cffHinting("horizontalStem")
+	,fontLookup("device")
+	,fontPosture("normal")
+	,fontWeight("normal")
+	,locked(false)
+	,renderingMode("cff")
+	,fontName("_serif")
+{
+	embeddedfont = ABCVm::getCurrentApplicationDomain(wrk->currentCallContext)->getEmbeddedFont(fontName);
 }
 
 void FontDescription::sinit(Class_base* c)
@@ -554,6 +594,25 @@ ASFUNCTIONBODY_ATOM(FontDescription,_setRenderingMode)
 	}
 }
 
+void FontDescription::getAscentAndDescent(float fontSize,float& ascent, float& descent)
+{
+	if (embeddedfont)
+	{
+		ascent = embeddedfont->getAscent()*fontSize;
+		descent = embeddedfont->getDescent()*fontSize;
+	}
+	else
+	{
+		TextData tData;
+		tData.fontname = getSystemState()->getUniqueStringId(this->fontName);
+		tData.fontSize = fontSize;
+		tData.isBold = this->fontWeight == "bold";
+		tData.isItalic = this->fontPosture == "italic";
+		nanoVGSetupFont(getSystemState(),tData);
+		nanoVGgetTextMetrics(getSystemState(), tData.nanoVGFontID, fontSize,ascent,descent);
+	}
+}
+
 ASFUNCTIONBODY_ATOM(FontDescription,_getCffHinting)
 {
     FontDescription* th=asAtomHandler::as<FontDescription>(obj);
@@ -591,6 +650,10 @@ void FontWeight::sinit(Class_base* c)
 	CLASS_SETUP_NO_CONSTRUCTOR(c, ASObject, CLASS_FINAL | CLASS_SEALED);
 	c->setVariableAtomByQName("BOLD",nsNameAndKind(),asAtomHandler::fromString(c->getSystemState(),"bold"),CONSTANT_TRAIT);
 	c->setVariableAtomByQName("NORMAL",nsNameAndKind(),asAtomHandler::fromString(c->getSystemState(),"normal"),CONSTANT_TRAIT);
+}
+
+FontMetrics::FontMetrics(ASWorker* wrk, Class_base* c):ASObject(wrk,c)
+{
 }
 
 void FontMetrics::sinit(Class_base* c)
@@ -659,10 +722,18 @@ ASFUNCTIONBODY_ATOM(EastAsianJustifier,_constructor)
 }
 
 
-TextBlock::TextBlock(ASWorker* wrk, Class_base *c): ASObject(wrk,c,T_OBJECT,SUBTYPE_TEXTBLOCK)
-	,applyNonLinearFontScaling(true),baselineFontSize(12),baselineZero("roman"),bidiLevel(0)
-	,content(asAtomHandler::nullAtom),firstInvalidLine(asAtomHandler::nullAtom),firstLine(asAtomHandler::nullAtom),lastLine(asAtomHandler::nullAtom)
+TextBlock::TextBlock(ASWorker* wrk, Class_base *c)
+	:ASObject(wrk,c,T_OBJECT,SUBTYPE_TEXTBLOCK)
+	,applyNonLinearFontScaling(true)
+	,baselineFontSize(12)
+	,baselineZero("roman")
+	,bidiLevel(0)
+	,content(asAtomHandler::nullAtom)
+	,firstInvalidLine(asAtomHandler::nullAtom)
+	,firstLine(asAtomHandler::nullAtom)
+	,lastLine(asAtomHandler::nullAtom)
 	,lineRotation("rotate0")
+	,userData(asAtomHandler::nullAtom)
 {
 }
 
@@ -702,7 +773,8 @@ void TextBlock::finalize()
 	lastLine = asAtomHandler::nullAtom;
 	textJustifier.reset();
 	tabStops.reset();
-	userData.reset();
+	ASATOM_REMOVESTOREDMEMBER(userData);
+	userData = asAtomHandler::nullAtom;
 }
 
 bool TextBlock::destruct()
@@ -724,7 +796,8 @@ bool TextBlock::destruct()
 	textJustifier.reset();
 	tabStops.reset();
 	textLineCreationResult="";
-	userData.reset();
+	ASATOM_REMOVESTOREDMEMBER(userData);
+	userData = asAtomHandler::nullAtom;
 	return ASObject::destruct();
 }
 
@@ -734,19 +807,11 @@ void TextBlock::prepareShutdown()
 		return;
 	ASObject::prepareShutdown();
 
-	ASObject* o;
-	o = asAtomHandler::getObject(content);
-	if (o)
-		o->prepareShutdown();
-	o = asAtomHandler::getObject(firstInvalidLine);
-	if (o)
-		o->prepareShutdown();
-	o = asAtomHandler::getObject(firstLine);
-	if (o)
-		o->prepareShutdown();
-	o = asAtomHandler::getObject(lastLine);
-	if (o)
-		o->prepareShutdown();
+	ASATOM_PREPARESHUTDOWN(content);
+	ASATOM_PREPARESHUTDOWN(firstInvalidLine);
+	ASATOM_PREPARESHUTDOWN(firstLine);
+	ASATOM_PREPARESHUTDOWN(lastLine);
+	ASATOM_PREPARESHUTDOWN(userData);
 }
 
 bool TextBlock::countCylicMemberReferences(garbagecollectorstate& gcstate)
@@ -763,6 +828,9 @@ bool TextBlock::countCylicMemberReferences(garbagecollectorstate& gcstate)
 	if (o)
 		ret = o->countAllCylicMemberReferences(gcstate) || ret;
 	o = asAtomHandler::getObject(lastLine);
+	if (o)
+		ret = o->countAllCylicMemberReferences(gcstate) || ret;
+	o = asAtomHandler::getObject(userData);
 	if (o)
 		ret = o->countAllCylicMemberReferences(gcstate) || ret;
 	return ret;
@@ -782,7 +850,7 @@ ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(TextBlock, lineRotation)
 ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(TextBlock, textJustifier)
 ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(TextBlock, tabStops)
 ASFUNCTIONBODY_GETTER_NOT_IMPLEMENTED(TextBlock, textLineCreationResult)
-ASFUNCTIONBODY_GETTER_SETTER_NOT_IMPLEMENTED(TextBlock, userData)
+ASFUNCTIONBODY_GETTER_SETTER(TextBlock, userData)
 
 ASFUNCTIONBODY_ATOM(TextBlock,_constructor)
 {
@@ -797,28 +865,6 @@ ASFUNCTIONBODY_ATOM(TextBlock,_constructor)
 
 	if (argslen > 1)
 		LOG(LOG_NOT_IMPLEMENTED, "TextBlock constructor ignores some parameters");
-}
-
-bool TextBlock::fillTextLine(TextLine* textLine, bool fitSomething, _NR<TextLine> previousLine)
-{
-	tiny_string linetext = asAtomHandler::toString(asAtomHandler::as<TextElement>(content)->text,getInstanceWorker());
-	FormatText format;
-	if (asAtomHandler::as<ContentElement>(content)->elementFormat)
-		asAtomHandler::as<ContentElement>(content)->elementFormat->fillFormat(format);
-	uint32_t startpos = 0;
-	if (previousLine)
-		startpos += previousLine->textBlockBeginIndex + previousLine->getText().numChars();
-	if (linetext.numChars() <= startpos)
-		linetext.clear();
-	else
-		linetext = linetext.substr(startpos,linetext.numChars()-startpos);
-	if (fitSomething && linetext.empty())
-		linetext = " ";
-	textLine->setText(linetext.raw_buf(),true,&format);
-	textLine->checkEmbeddedFont(textLine);
-	textLine->textBlockBeginIndex = startpos;
-	textLine->rawTextLength=textLine->getText().numChars();
-	return textLine->rawTextLength>0;
 }
 
 void TextBlock::setcontent_cb(asAtom oldvalue)
@@ -844,6 +890,12 @@ void TextBlock::setcontent_cb(asAtom oldvalue)
 		newcontent->as<ContentElement>()->textBlock = asAtomHandler::fromObjectNoPrimitive(this);
 		ASATOM_ADDSTOREDMEMBER(newcontent->as<ContentElement>()->textBlock);
 	}
+	ASObject* line = asAtomHandler::getObject(this->firstLine);
+	while (line)
+	{
+		line->as<TextLine>()->validity="invalid";
+		line = asAtomHandler::getObject(line->as<TextLine>()->nextLine);
+	}
 }
 ASFUNCTIONBODY_ATOM(TextBlock, createTextLine)
 {
@@ -868,19 +920,20 @@ ASFUNCTIONBODY_ATOM(TextBlock, createTextLine)
 		asAtomHandler::setNull(ret);
 		return;
 	}
-	if (!asAtomHandler::is<TextElement>(th->content))
+	if (!asAtomHandler::is<TextElement>(th->content)
+		&& !asAtomHandler::is<GroupElement>(th->content))
 	{
-		LOG(LOG_NOT_IMPLEMENTED,"TextBlock.createTextLine support for content other than TextElement not yet implemented:"<<asAtomHandler::toDebugString(th->content));
+		LOG(LOG_NOT_IMPLEMENTED,"TextBlock.createTextLine support for content not yet implemented:"<<asAtomHandler::toDebugString(th->content));
 		asAtomHandler::setNull(ret);
 		return;
 	}
-	if (asAtomHandler::isNull(asAtomHandler::as<TextElement>(th->content)->text))
+	if (asAtomHandler::as<ContentElement>(th->content)->isEmpty())
 	{
 		asAtomHandler::setNull(ret);
 		return;
 	}
 	TextLine* textLine = Class<TextLine>::getInstanceS(wrk, th);
-	if (!th->fillTextLine(textLine, fitSomething, previousLine))
+	if (!asAtomHandler::as<ContentElement>(th->content)->fillTextLine(textLine, fitSomething, previousLine))
 	{
 		textLine->decRef();
 		// it's not in the specs but it seems that we have to return null if we are at the end of the content
@@ -888,7 +941,14 @@ ASFUNCTIONBODY_ATOM(TextBlock, createTextLine)
 		th->textLineCreationResult="complete";
 		return;
 	}
-	
+	if (width < (int)textLine->textWidth)
+	{
+		textLine->decRef();
+		th->textLineCreationResult="insufficientWidth";
+		asAtomHandler::setNull(ret);
+		return;
+	}
+	textLine->checkEmbeddedFont(textLine);
 	textLine->previousLine = previousLine.isNull() ? asAtomHandler::nullAtom : asAtomHandler::fromObject(previousLine.getPtr());
 	ASATOM_ADDSTOREDMEMBER(textLine->previousLine);
 		
@@ -936,7 +996,6 @@ ASFUNCTIONBODY_ATOM(TextBlock, createTextLine)
 		previousLine->nextLine = asAtomHandler::fromObjectNoPrimitive(textLine);
 		ASATOM_ADDSTOREDMEMBER(previousLine->nextLine);
 	}
-	
 	th->textLineCreationResult="success";
 	ret = asAtomHandler::fromObject(textLine);
 }
@@ -990,7 +1049,7 @@ ASFUNCTIONBODY_ATOM(TextBlock, recreateTextLine)
 		createError<ArgumentError>(wrk,kInvalidArgumentError,"previousLine");
 		return;
 	}
-	if (!th->fillTextLine(textLine.getPtr(), fitSomething, previousLine))
+	if (!asAtomHandler::as<ContentElement>(th->content)->fillTextLine(textLine.getPtr(), fitSomething, previousLine))
 	{
 		// it's not in the specs but it seems that we have to return null if we are at the end of the content
 		asAtomHandler::setNull(ret);
@@ -1040,6 +1099,7 @@ ASFUNCTIONBODY_ATOM(TextBlock, recreateTextLine)
 		ASATOM_ADDSTOREDMEMBER(previousLine->nextLine);
 	}
 
+	textLine->checkEmbeddedFont(textLine.getPtr());
 	textLine->incRef();
 	textLine->validity = "valid";
 	
@@ -1213,9 +1273,31 @@ ASFUNCTIONBODY_ATOM(TextElement, replaceText)
 	}
 }
 
+bool TextElement::fillTextLine(TextLine* textLine, bool fitSomething, _NR<TextLine> previousLine)
+{
+	tiny_string linetext = asAtomHandler::toString(text,getInstanceWorker());
+	tiny_string fulltext = textLine->getText();
+	FormatText format;
+	if (elementFormat)
+		elementFormat->fillFormat(format);
+	uint32_t startpos = 0;
+	if (previousLine)
+		startpos += previousLine->textBlockBeginIndex + previousLine->getText().numChars();
+	if (fulltext.numChars() + linetext.numChars() <= startpos)
+		linetext.clear();
+	else
+		linetext = linetext.substr(startpos,linetext.numChars()-startpos);
+	if (fitSomething && linetext.empty() && fulltext.empty())
+		linetext = " ";
+	textLine->appendText(linetext.raw_buf(),false,&format);
+	textLine->textBlockBeginIndex = startpos;
+	textLine->rawTextLength=textLine->getText().numChars();
+
+	return textLine->rawTextLength>0;
+}
+
 GroupElement::GroupElement(ASWorker* wrk, Class_base* c)
 	: ContentElement(wrk,c)
-	,elementCount(0)
 {
 	subtype=SUBTYPE_GROUPELEMENT;
 }
@@ -1224,16 +1306,33 @@ void GroupElement::sinit(Class_base* c)
 {
 	CLASS_SETUP(c, ContentElement, _constructor, CLASS_FINAL | CLASS_SEALED);
 	c->isReusable=true;
+	c->setDeclaredMethodByQName("getElementAt","",c->getSystemState()->getBuiltinFunction(getElementAt,1,Class<ContentElement>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
 	c->setDeclaredMethodByQName("replaceElements","",c->getSystemState()->getBuiltinFunction(replaceElements),NORMAL_METHOD,true);
-	REGISTER_GETTER_RESULTTYPE(c, elementCount, Integer);
+	c->setDeclaredMethodByQName("elementCount","",c->getSystemState()->getBuiltinFunction(getElementCount,0,Class<Integer>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
+	c->setDeclaredMethodByQName("splitTextElement","",c->getSystemState()->getBuiltinFunction(splitTextElement,2,Class<TextElement>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
+
 }
 void GroupElement::finalize()
 {
+	for (uint32_t i = 0; i < elements.size(); i++)
+	{
+		ContentElement* o = elements[i];
+		if (o)
+			o->removeStoredMember();
+	}
+	elements.clear();
 	ContentElement::finalize();
 }
 
 bool GroupElement::destruct()
 {
+	for (uint32_t i = 0; i < elements.size(); i++)
+	{
+		ContentElement* o = elements[i];
+		if (o)
+			o->removeStoredMember();
+	}
+	elements.clear();
 	return ContentElement::destruct();
 }
 
@@ -1241,31 +1340,198 @@ void GroupElement::prepareShutdown()
 {
 	if (preparedforshutdown)
 		return;
+	for (uint32_t i = 0; i < elements.size(); i++)
+	{
+		ContentElement* o = elements[i];
+		if (o)
+			o->prepareShutdown();
+	}
 	ContentElement::prepareShutdown();
 }
 
 bool GroupElement::countCylicMemberReferences(garbagecollectorstate& gcstate)
 {
 	bool ret = ContentElement::countCylicMemberReferences(gcstate);
+	for (uint32_t i = 0; i < elements.size(); i++)
+	{
+		ContentElement* o = elements[i];
+		if (o)
+			ret = o->countAllCylicMemberReferences(gcstate) || ret;
+	}
 	return ret;
 }
 
-ASFUNCTIONBODY_GETTER_NOT_IMPLEMENTED(GroupElement, elementCount)
 
 ASFUNCTIONBODY_ATOM(GroupElement,_constructor)
 {
-	//GroupElement* th=static_cast<GroupElement*>(obj);
-	LOG(LOG_NOT_IMPLEMENTED, "GroupElement constructor not implemented");
+	GroupElement* th=asAtomHandler::as<GroupElement>(obj);
+	_NR<Vector> elements;
+	_NR<EventDispatcher> eventMirror;
+	ARG_CHECK(ARG_UNPACK(elements,NullRef)(th->elementFormat,NullRef)(eventMirror,NullRef)(th->textRotation,"rotate0"))
+	if (elements)
+	{
+		for (uint32_t i = 0; i < elements->size(); i++)
+		{
+			ASObject* o = asAtomHandler::getObject(elements->at(i));
+			if (o && o->is<ContentElement>())
+			{
+				o->incRef();
+				o->addStoredMember();
+				th->elements.push_back(o->as<ContentElement>());
+			}
+		}
+	}
+	if (eventMirror)
+		LOG(LOG_NOT_IMPLEMENTED, "GroupElement constructor param 'eventMirror' not implemented");
 }
-
+ASFUNCTIONBODY_ATOM(GroupElement,getElementCount)
+{
+	GroupElement* th=asAtomHandler::as<GroupElement>(obj);
+	ret = asAtomHandler::fromInt(th->elements.size());
+}
+ASFUNCTIONBODY_ATOM(GroupElement,getElementAt)
+{
+	GroupElement* th=asAtomHandler::as<GroupElement>(obj);
+	int index;
+	ARG_CHECK(ARG_UNPACK(index))
+	if (index < 0 || (uint32_t)index >= th->elements.size())
+	{
+		createError<RangeError>(wrk,kParamRangeError);
+		return;
+	}
+	ContentElement* e = th->elements.at(index);
+	if (e)
+	{
+		e->incRef();
+		ret = asAtomHandler::fromObjectNoPrimitive(e);
+	}
+	else
+		ret = asAtomHandler::nullAtom;
+}
 ASFUNCTIONBODY_ATOM(GroupElement,replaceElements)
 {
-	//GroupElement* th=static_cast<GroupElement*>(obj);
-	LOG(LOG_NOT_IMPLEMENTED, "GroupElement.replaceElements not implemented");
+	GroupElement* th=asAtomHandler::as<GroupElement>(obj);
+	int beginIndex,endIndex;
+	_NR<Vector> newElements;
+	ARG_CHECK(ARG_UNPACK(beginIndex)(endIndex)(newElements,NullRef))
+	if (newElements.isNull() && beginIndex==endIndex)
+	{
+		ret = asAtomHandler::nullAtom;
+		return;
+	}
+	if (beginIndex < 0
+		|| (uint32_t)beginIndex > th->elements.size()
+		|| endIndex < 0
+		|| (uint32_t)endIndex > th->elements.size())
+	{
+		createError<RangeError>(wrk,kParamRangeError);
+		return;
+	}
+	if (!newElements.isNull())
+	{
+		for (uint32_t i = 0; i < newElements->size(); i++)
+		{
+			if (asAtomHandler::isNull(newElements->at(i))
+				|| newElements->at(i).uintval==obj.uintval
+				|| !asAtomHandler::is<ContentElement>(newElements->at(i))
+				|| asAtomHandler::is<TextBlock>(asAtomHandler::as<ContentElement>(newElements->at(i))->textBlock)
+				)
+			{
+				createError<ArgumentError>(wrk,kInvalidArgumentError,"newElements");
+				return;
+			}
+		}
+	}
+	ApplicationDomain* appdomain = wrk->rootClip->applicationDomain.getPtr();
+	Template<Vector>::getInstanceS(wrk,ret,Class<ContentElement>::getClass(th->getSystemState()),appdomain);
+	Vector* v = asAtomHandler::as<Vector>(ret);
+	v->ensureLength(endIndex-beginIndex);
+	uint32_t resindex=0;
+	for (int32_t i = beginIndex; i < endIndex; i++)
+	{
+		ContentElement* o = th->elements[beginIndex];
+		if (o)
+		{
+			o->groupElement.reset();
+			o->incRef();
+			v->set(resindex++,asAtomHandler::fromObject(o));
+			o->removeStoredMember();
+		}
+		th->elements.erase(th->elements.begin()+beginIndex);
+	}
+	if (!newElements.isNull())
+	{
+		for (uint32_t i = 0; i < newElements->size(); i++)
+		{
+			th->elements.insert(th->elements.begin()+beginIndex+i,asAtomHandler::as<ContentElement>(newElements->at(i)));
+			ASATOM_ADDSTOREDMEMBER(newElements->at(i));
+		}
+	}
+}
+ASFUNCTIONBODY_ATOM(GroupElement,splitTextElement)
+{
+	GroupElement* th=asAtomHandler::as<GroupElement>(obj);
+	int elementIndex,splitIndex;
+	ARG_CHECK(ARG_UNPACK(elementIndex)(splitIndex))
+	if (elementIndex < 0 || (uint32_t)elementIndex >= th->elements.size())
+	{
+		createError<RangeError>(wrk,kParamRangeError);
+		return;
+	}
+	ContentElement* c = th->elements.at(elementIndex);
+	if (!c->is<TextElement>())
+	{
+		createError<ArgumentError>(wrk,kInvalidParamError);
+		return;
+	}
+	tiny_string s = asAtomHandler::toString(c->as<TextElement>()->text,wrk);
+	if (splitIndex < 0 || (uint32_t)splitIndex >= s.numChars())
+	{
+		createError<RangeError>(wrk,kParamRangeError);
+		return;
+	}
+	TextElement* res = Class<TextElement>::getInstanceSNoArgs(wrk);
+	res->text = asAtomHandler::fromString(wrk->getSystemState(),s.substr(splitIndex,UINT32_MAX));
+	res->textBlock = c->textBlock;
+	ASATOM_ADDSTOREDMEMBER(res->textBlock);
+	ret = asAtomHandler::fromObjectNoPrimitive(res);
+
+	c->as<TextElement>()->text = asAtomHandler::fromString(wrk->getSystemState(),s.substr(0,splitIndex));
+	res->incRef();
+	res->addStoredMember();
+	th->elements.insert(th->elements.begin()+elementIndex+1,res);
+}
+bool GroupElement::fillTextLine(TextLine* textLine, bool fitSomething, _NR<TextLine> previousLine)
+{
+	for (auto it = elements.begin(); it != elements.end(); it++)
+	{
+		if (*it)
+			(*it)->fillTextLine(textLine,fitSomething,previousLine);
+	}
+	textLine->updateSizes();
+	return true;
+}
+
+bool GroupElement::isEmpty()
+{
+	bool ret=true;
+	for (auto it = elements.begin(); it != elements.end(); it++)
+	{
+		if (*it && !(*it)->isEmpty())
+		{
+			ret = false;
+			break;
+		}
+	}
+	return ret;
 }
 
 TextLine::TextLine(ASWorker* wrk, Class_base* c, TextBlock* owner)
-  : DisplayObjectContainer(wrk,c), TextData(), TokenContainer(this)
+	:DisplayObjectContainer(wrk,c)
+	,TextData()
+	,TokenContainer(this)
+	,textMetricsAscent(0)
+	,textMetricsDescent(0)
 	,textBlock(asAtomHandler::nullAtom),nextLine(asAtomHandler::nullAtom),previousLine(asAtomHandler::nullAtom),userData(asAtomHandler::nullAtom)
 	,hasGraphicElement(false),hasTabs(false),rawTextLength(0),specifiedWidth(0),textBlockBeginIndex(0)
 {
@@ -1283,6 +1549,10 @@ void TextLine::sinit(Class_base* c)
 	CLASS_SETUP_NO_CONSTRUCTOR(c, DisplayObjectContainer, CLASS_FINAL | CLASS_SEALED);
 	c->isReusable=true;
 	c->setVariableAtomByQName("MAX_LINE_WIDTH",nsNameAndKind(),asAtomHandler::fromUInt((uint32_t)MAX_LINE_WIDTH),CONSTANT_TRAIT);
+
+	c->setDeclaredMethodByQName("getAtomBidiLevel","",c->getSystemState()->getBuiltinFunction(getAtomBidiLevel,1,Class<Integer>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
+	c->setDeclaredMethodByQName("getAtomBounds","",c->getSystemState()->getBuiltinFunction(getAtomBounds,1,Class<Integer>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
+	c->setDeclaredMethodByQName("getAtomIndexAtCharIndex","",c->getSystemState()->getBuiltinFunction(getAtomIndexAtCharIndex,1,Class<Integer>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
 	c->setDeclaredMethodByQName("getBaselinePosition","",c->getSystemState()->getBuiltinFunction(getBaselinePosition,1,Class<Number>::getClassUninitialized(c->getSystemState())),NORMAL_METHOD,true);
 	c->setDeclaredMethodByQName("flushAtomData","",c->getSystemState()->getBuiltinFunction(flushAtomData),NORMAL_METHOD,true);
 	c->setDeclaredMethodByQName("descent","",c->getSystemState()->getBuiltinFunction(getDescent,0,Class<Number>::getClassUninitialized(c->getSystemState())),GETTER_METHOD,true);
@@ -1384,8 +1654,8 @@ ASFUNCTIONBODY_GETTER(TextLine, nextLine)
 ASFUNCTIONBODY_GETTER(TextLine, previousLine)
 ASFUNCTIONBODY_GETTER_SETTER(TextLine, validity)
 ASFUNCTIONBODY_GETTER_SETTER_ATOMTYPE(TextLine, userData,asAtomHandler::nullAtom)
-ASFUNCTIONBODY_GETTER_NOT_IMPLEMENTED(TextLine, hasGraphicElement)
-ASFUNCTIONBODY_GETTER_NOT_IMPLEMENTED(TextLine, hasTabs)
+ASFUNCTIONBODY_GETTER(TextLine, hasGraphicElement)
+ASFUNCTIONBODY_GETTER(TextLine, hasTabs)
 ASFUNCTIONBODY_GETTER(TextLine, rawTextLength)
 ASFUNCTIONBODY_GETTER(TextLine, specifiedWidth)
 ASFUNCTIONBODY_GETTER_NOT_IMPLEMENTED(TextLine, textBlockBeginIndex)
@@ -1426,28 +1696,74 @@ ASFUNCTIONBODY_ATOM(TextLine, getTabIndex)
 	ret = asAtomHandler::fromInt(-1);
 }
 
+ASFUNCTIONBODY_ATOM(TextLine, getAtomBidiLevel)
+{
+	// TextLine* th=asAtomHandler::as<TextLine>(obj);
+	LOG(LOG_NOT_IMPLEMENTED,"TextLine.getAtomBidiLevel always returns 0");
+	asAtomHandler::setInt(ret,0);
+}
+
+ASFUNCTIONBODY_ATOM(TextLine, getAtomBounds)
+{
+	TextLine* th=asAtomHandler::as<TextLine>(obj);
+	int atomIndex;
+	ARG_CHECK(ARG_UNPACK(atomIndex));
+	if (atomIndex<0 || (uint32_t)atomIndex>th->getText().numChars())
+	{
+		createError<RangeError>(wrk,kParamRangeError);
+		return;
+	}
+	int x=0,y=0,w=0,h=0;
+	uint32_t charpos=0;
+	for (auto it = th->textlines.begin(); it != th->textlines.end(); it++)
+	{
+		if (charpos+(*it).text.numChars() < (uint32_t)atomIndex)
+		{
+			x+=(*it).textwidth;
+			y+=(*it).height;
+			charpos+=(*it).text.numChars();
+		}
+		else
+		{
+			tiny_string s = (*it).text.substr(0,atomIndex-charpos);
+			number_t textwidth,textheight;
+			th->getTextSizes(wrk->getSystemState(),(*it).format,th->embeddedFont,s,textwidth,textheight);
+			x+=textwidth;
+			s = (*it).text.substr(atomIndex-charpos,1);
+			th->getTextSizes(wrk->getSystemState(),(*it).format,th->embeddedFont,s,textwidth,textheight);
+			w=textwidth;
+			h=textheight;
+			break;
+		}
+	}
+	Rectangle* rc = Class<Rectangle>::getInstanceSNoArgs(wrk);
+	rc->x=x/TWIPS_FACTOR;
+	rc->y=y/TWIPS_FACTOR;
+	rc->width=w/TWIPS_FACTOR;
+	rc->height=h/TWIPS_FACTOR;
+	LOG(LOG_NOT_IMPLEMENTED,"TextLine.getAtomBounds rectangle is based on charIndex, not atomIndex:"<<atomIndex<<" "<<rc->getRect());
+	ret = asAtomHandler::fromObjectNoPrimitive(rc);
+}
+
+ASFUNCTIONBODY_ATOM(TextLine, getAtomIndexAtCharIndex)
+{
+	//TextLine* th=asAtomHandler::as<TextLine>(obj);
+	int charIndex;
+	ARG_CHECK(ARG_UNPACK(charIndex));
+	LOG(LOG_NOT_IMPLEMENTED,"TextLine.getAtomIndexAtCharIndex always returns the charIndex:"<<charIndex);
+	asAtomHandler::setInt(ret,charIndex);
+}
+
 ASFUNCTIONBODY_ATOM(TextLine, getDescent)
 {
 	TextLine* th=asAtomHandler::as<TextLine>(obj);
-	if (th->embeddedFont)
-		asAtomHandler::setInt(ret,th->embeddedFont->getAscent());
-	else
-	{
-		LOG(LOG_NOT_IMPLEMENTED,"TextLine.descent without embedded font");
-		asAtomHandler::setInt(ret,0);
-	}
+	asAtomHandler::setInt(ret,th->textMetricsDescent/TWIPS_FACTOR);
 }
 
 ASFUNCTIONBODY_ATOM(TextLine, getAscent)
 {
 	TextLine* th=asAtomHandler::as<TextLine>(obj);
-	if (th->embeddedFont)
-		asAtomHandler::setInt(ret,th->embeddedFont->getAscent());
-	else
-	{
-		LOG(LOG_NOT_IMPLEMENTED,"TextLine.ascent without embedded font");
-		asAtomHandler::setInt(ret,th->textHeight);
-	}
+	asAtomHandler::setInt(ret,th->textMetricsAscent/TWIPS_FACTOR);
 }
 
 ASFUNCTIONBODY_ATOM(TextLine, getTextWidth)
@@ -1480,6 +1796,20 @@ void TextLine::updateSizes()
 	getTextSizes(getSystemState(),format,nullptr,this->getText(), w, h);
 	textWidth = w;
 	textHeight = h;
+	if (embeddedFont)
+	{
+		textMetricsAscent = embeddedFont->getAscent()*format.fontSize;
+		textMetricsDescent = embeddedFont->getDescent()*format.fontSize;
+	}
+	else
+	{
+		float a=0,d=0;
+		nanoVGgetTextMetrics(getSystemState(), this->nanoVGFontID, format.fontSize,a,d);
+		textMetricsAscent = a;
+		textMetricsDescent = d;
+	}
+	width=textWidth;
+	height=textHeight;
 }
 
 string TextLine::toDebugString() const

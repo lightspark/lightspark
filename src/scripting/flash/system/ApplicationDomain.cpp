@@ -264,6 +264,29 @@ void ApplicationDomain::registerEmbeddedFont(const tiny_string fontname, FontTag
 	embeddedfontsByID[tag->getId()] = tag;
 }
 
+void ApplicationDomain::registerEmbeddedFontCFF(const tiny_string fontname, DefineFont4Tag* tag)
+{
+	if (!fontname.empty())
+	{
+		auto it = embeddedfontsCFF.find(fontname);
+		if (it == embeddedfontsCFF.end())
+		{
+			embeddedfontsCFF[fontname] = tag;
+			// it seems that adobe allows fontnames to be lowercased and stripped of spaces and numbers
+			tiny_string tmp = fontname.lowercase();
+			tiny_string fontnamenormalized;
+			for (auto it = tmp.begin();it != tmp.end(); it++)
+			{
+				if (*it == ' ' || (*it >= '0' &&  *it <= '9'))
+					continue;
+				fontnamenormalized += *it;
+			}
+			embeddedfontsCFF[fontnamenormalized] = tag;
+		}
+	}
+	embeddedfontsCFFByID[tag->getId()] = tag;
+}
+
 FontTag* ApplicationDomain::getEmbeddedFont(const tiny_string& fontname) const
 {
 	auto it = embeddedfonts.find(fontname);
@@ -279,6 +302,25 @@ FontTag* ApplicationDomain::getEmbeddedFontByID(uint32_t fontID) const
 {
 	auto it = embeddedfontsByID.find(fontID);
 	if (it != embeddedfontsByID.end())
+		return it->second;
+	return nullptr;
+}
+
+DefineFont4Tag* ApplicationDomain::getEmbeddedFontCFF(const tiny_string& fontname) const
+{
+	auto it = embeddedfontsCFF.find(fontname);
+	if (it != embeddedfontsCFF.end())
+		return it->second;
+	it = embeddedfontsCFF.find(fontname.lowercase());
+	if (it != embeddedfontsCFF.end())
+		return it->second;
+	return nullptr;
+}
+
+DefineFont4Tag* ApplicationDomain::getEmbeddedFontCFFByID(uint32_t fontID) const
+{
+	auto it = embeddedfontsCFFByID.find(fontID);
+	if (it != embeddedfontsCFFByID.end())
 		return it->second;
 	return nullptr;
 }

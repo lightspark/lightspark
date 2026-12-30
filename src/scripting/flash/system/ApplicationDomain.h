@@ -31,6 +31,7 @@ class Global;
 class DefineScalingGridTag;
 class DictionaryTag;
 class FontTag;
+class DefineFont4Tag;
 
 class ApplicationDomain: public ASObject
 {
@@ -48,6 +49,8 @@ private:
 	std::map < QName, DictionaryTag* > classesToBeBound;
 	std::map < tiny_string,FontTag* > embeddedfonts;
 	std::map < uint32_t,FontTag* > embeddedfontsByID;
+	std::map < tiny_string,DefineFont4Tag* > embeddedfontsCFF;
+	std::map < uint32_t,DefineFont4Tag* > embeddedfontsCFFByID;
 	Mutex scalinggridsmutex;
 	std::unordered_map < uint32_t, RECT > scalinggrids;
 	URLInfo origin;
@@ -86,8 +89,11 @@ public:
 	DictionaryTag* dictionaryLookup(int id);
 	DictionaryTag* dictionaryLookupByName(uint32_t nameID, bool recursive=false);
 	void registerEmbeddedFont(const tiny_string fontname, FontTag *tag);
+	void registerEmbeddedFontCFF(const tiny_string fontname, DefineFont4Tag *tag);
 	FontTag* getEmbeddedFont(const tiny_string& fontname) const;
 	FontTag* getEmbeddedFontByID(uint32_t fontID) const;
+	DefineFont4Tag* getEmbeddedFontCFF(const tiny_string& fontname) const;
+	DefineFont4Tag* getEmbeddedFontCFFByID(uint32_t fontID) const;
 	void addToScalingGrids(const DefineScalingGridTag* r);
 	RECT* ScalingGridsLookup(int id);
 	void addBinding(const tiny_string& name, DictionaryTag *tag);

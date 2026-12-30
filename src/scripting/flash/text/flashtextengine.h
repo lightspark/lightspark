@@ -27,7 +27,7 @@
 
 namespace lightspark
 {
-
+class Rectangle;
 class ElementFormat;
 class GroupElement;
 class ContentElement: public ASObject
@@ -40,10 +40,19 @@ public:
 	void prepareShutdown() override;
 	bool countCylicMemberReferences(garbagecollectorstate& gcstate) override;
 	ASPROPERTY_GETTER(tiny_string,rawText);
+	ASPROPERTY_GETTER_SETTER(tiny_string,textRotation);
 	ASPROPERTY_GETTER_SETTER(_NR<ElementFormat>,elementFormat);
 	ASPROPERTY_GETTER(_NR<GroupElement>,groupElement);
 	ASPROPERTY_GETTER(int,textBlockBeginIndex);
 	ASPROPERTY_GETTER_ATOM(textBlock);
+	virtual bool fillTextLine(TextLine* textLine, bool fitSomething, _NR<TextLine> previousLine)
+	{
+		return false;
+	}
+	virtual bool isEmpty()
+	{
+		return true;
+	}
 };
 
 class FontDescription;
@@ -58,6 +67,7 @@ public:
 	bool countCylicMemberReferences(garbagecollectorstate& gcstate) override;
 	ASFUNCTION_ATOM(_constructor);
 	ASFUNCTION_ATOM(_clone);
+	ASFUNCTION_ATOM(getFontMetrics);
 	ASPROPERTY_GETTER_SETTER(tiny_string,alignmentBaseline);
 	ASPROPERTY_GETTER_SETTER(number_t,alpha);
 	ASPROPERTY_GETTER_SETTER(number_t,baselineShift);
@@ -96,11 +106,10 @@ private:
 	tiny_string fontWeight;
 	bool locked;
 	tiny_string renderingMode;
-
+	FontTag* embeddedfont;
 public:
 	tiny_string fontName;
-	FontDescription(ASWorker* wrk,Class_base* c):ASObject(wrk,c,T_OBJECT,SUBTYPE_FONTDESCRIPTION),
-		cffHinting("horizontalStem"), fontLookup("device"), fontPosture("normal"), fontWeight("normal"),locked(false), renderingMode("cff"), fontName("_serif") {}
+	FontDescription(ASWorker* wrk,Class_base* c);
 	static void sinit(Class_base* c);
 	bool destruct() override;
 	ASFUNCTION_ATOM(_constructor);
@@ -128,6 +137,8 @@ public:
 
 	ASFUNCTION_ATOM(_getRenderingMode);
 	ASFUNCTION_ATOM(_setRenderingMode);
+
+	void getAscentAndDescent(float fontSize,float& ascent, float& descent);
 };
 
 class FontPosture: public ASObject
@@ -146,9 +157,10 @@ public:
 class FontMetrics: public ASObject
 {
 public:
-	FontMetrics(ASWorker* wrk,Class_base* c):ASObject(wrk,c) {}
+	FontMetrics(ASWorker* wrk,Class_base* c);
 	static void sinit(Class_base* c);
 	ASFUNCTION_ATOM(_constructor);
+	ASPROPERTY_GETTER(_NR<Rectangle>,emBox);
 };
 
 class Kerning: public ASObject
@@ -199,7 +211,6 @@ class TextLine;
 class TextBlock: public ASObject
 {
 private:
-	bool fillTextLine(TextLine* textLine, bool fitSomething, _NR<TextLine> previousLine);
 	void setcontent_cb(asAtom oldvalue);
 public:
 	TextBlock(ASWorker* wrk,Class_base* c);
@@ -217,15 +228,15 @@ public:
 	ASPROPERTY_GETTER_SETTER(number_t,baselineFontSize);
 	ASPROPERTY_GETTER_SETTER(tiny_string,baselineZero);
 	ASPROPERTY_GETTER_SETTER(int,bidiLevel);
-	ASPROPERTY_GETTER_SETTER(asAtom, content);
-	ASPROPERTY_GETTER(asAtom, firstInvalidLine );
-	ASPROPERTY_GETTER(asAtom, firstLine);
-	ASPROPERTY_GETTER(asAtom, lastLine);
+	ASPROPERTY_GETTER_SETTER_ATOM(content);
+	ASPROPERTY_GETTER_ATOM(firstInvalidLine );
+	ASPROPERTY_GETTER_ATOM(firstLine);
+	ASPROPERTY_GETTER_ATOM(lastLine);
 	ASPROPERTY_GETTER_SETTER(tiny_string,lineRotation);
 	ASPROPERTY_GETTER_SETTER(_NR<TextJustifier>, textJustifier);
 	ASPROPERTY_GETTER_SETTER(_NR<Vector>, tabStops);
 	ASPROPERTY_GETTER(tiny_string, textLineCreationResult);
-	ASPROPERTY_GETTER_SETTER(_NR<ASObject>, userData);
+	ASPROPERTY_GETTER_SETTER_ATOM(userData);
 };
 
 class TextElement: public ContentElement
@@ -245,10 +256,17 @@ public:
 	ASFUNCTION_ATOM(_constructor);
 	ASFUNCTION_ATOM(replaceText);
 	ASPROPERTY_GETTER_SETTER(asAtom,text);
-	
+	bool fillTextLine(TextLine* textLine, bool fitSomething, _NR<TextLine> previousLine) override;
+	bool isEmpty() override
+	{
+		return asAtomHandler::isNull(text);
+	}
+
 };
 class GroupElement: public ContentElement
 {
+private:
+	vector<ContentElement*> elements;
 public:
 	GroupElement(ASWorker* wrk,Class_base* c);
 	static void sinit(Class_base* c);
@@ -258,12 +276,18 @@ public:
 	bool countCylicMemberReferences(garbagecollectorstate& gcstate) override;
 	ASFUNCTION_ATOM(_constructor);
 	ASFUNCTION_ATOM(replaceElements);
-	ASPROPERTY_GETTER(int,elementCount);
+	ASFUNCTION_ATOM(getElementAt);
+	ASFUNCTION_ATOM(getElementCount);
+	ASFUNCTION_ATOM(splitTextElement);
+	bool fillTextLine(TextLine* textLine, bool fitSomething, _NR<TextLine> previousLine) override;
+	bool isEmpty() override;
 };
 class TextLine: public DisplayObjectContainer, public TextData, public TokenContainer
 {
 private:
 	tokensVector tokens;
+	int textMetricsAscent;
+	int textMetricsDescent;
 
 	// Much of the rendering/bounds checking/hit testing code is
 	// similar to TextField and should be shared
@@ -285,6 +309,9 @@ public:
 	ASPROPERTY_GETTER(asAtom, previousLine);
 	ASPROPERTY_GETTER_SETTER(tiny_string,validity);
 	ASPROPERTY_GETTER_SETTER(asAtom,userData);
+	ASFUNCTION_ATOM(getAtomBidiLevel);
+	ASFUNCTION_ATOM(getAtomBounds);
+	ASFUNCTION_ATOM(getAtomIndexAtCharIndex);
 	ASFUNCTION_ATOM(getDescent);
 	ASFUNCTION_ATOM(getAscent);
 	ASFUNCTION_ATOM(getTextWidth);

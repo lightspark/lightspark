@@ -83,13 +83,13 @@ private:
 
 	TimeSpec time;
 public:
-	static constexpr size_t secPerMin = 60;
-	static constexpr size_t minPerHour = 60;
-	static constexpr size_t hoursPerDay = 24;
-	static constexpr size_t msPerSec = 1000;
-	static constexpr size_t msPerMin = msPerSec * secPerMin;
-	static constexpr size_t msPerHour = msPerMin * minPerHour;
-	static constexpr size_t msPerDay = msPerHour * hoursPerDay;
+	static constexpr int32_t secPerMin = 60;
+	static constexpr int32_t minPerHour = 60;
+	static constexpr int32_t hoursPerDay = 24;
+	static constexpr int32_t msPerSec = 1000;
+	static constexpr int32_t msPerMin = msPerSec * secPerMin;
+	static constexpr int32_t msPerHour = msPerMin * minPerHour;
+	static constexpr int32_t msPerDay = msPerHour * hoursPerDay;
 
 	AVM1DateImpl() : time(invalidTime) {}
 	AVM1DateImpl(const TimeSpec& _time) : time(_time) {}

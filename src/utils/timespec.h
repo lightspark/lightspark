@@ -29,6 +29,7 @@ namespace lightspark
 
 class TimeSpec
 {
+	friend class AVM1DateImpl;
 	struct DontNormalizeTag {};
 private:
 	uint64_t sec;

@@ -192,7 +192,6 @@ size_t AVM1DateImpl::getSeconds() const
 
 size_t AVM1DateImpl::getMilliseconds() const
 {
-	auto _time = time.toFloatMs();
 	return remEuclidInt(time.toFloatMs(), msPerSec);
 }
 

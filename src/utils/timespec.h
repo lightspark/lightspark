@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2024  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2024, 2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -20,21 +20,23 @@
 #ifndef UTILS_TIMESPEC_H
 #define UTILS_TIMESPEC_H 1
 
-#include "utils/type_traits.h"
 #include <ctime>
+
+#include "utils/type_traits.h"
 
 namespace lightspark
 {
 
 class TimeSpec
 {
+	friend class AVM1DateImpl;
 	struct DontNormalizeTag {};
 private:
 	uint64_t sec;
 	uint64_t nsec;
 	constexpr TimeSpec(uint64_t secs, uint64_t nsecs, DontNormalizeTag) : sec(secs), nsec(nsecs) {}
 public:
-
+	static constexpr uint64_t msPerSec = 1000;
 	static constexpr uint64_t usPerSec = 1000000;
 	static constexpr uint64_t nsPerSec = 1000000000;
 	static constexpr uint64_t nsPerMs = 1000000;
@@ -44,7 +46,8 @@ public:
 	constexpr TimeSpec(uint64_t secs, uint64_t nsecs) : sec(secs+(nsecs/nsPerSec)), nsec(nsecs%nsPerSec) {}
 
 	static constexpr TimeSpec fromFloat(float secs) { return fromNs(secs * nsPerSec); }
-	static constexpr TimeSpec fromFloatUs(float secs) { return fromUs(secs * usPerSec); }
+	static constexpr TimeSpec fromFloatMs(float ms) { return fromNs(ms * nsPerMs); }
+	static constexpr TimeSpec fromFloatUs(float us) { return fromNs(us * nsPerUs); }
 	static constexpr TimeSpec fromSec(uint64_t sec) { return TimeSpec(sec, 0); }
 	static constexpr TimeSpec fromMs(uint64_t ms) { return fromNs(ms * nsPerMs); }
 	static constexpr TimeSpec fromUs(uint64_t us) { return fromNs(us * nsPerUs); }
@@ -120,6 +123,34 @@ public:
 
 	constexpr double toFloat() const { return sec + nsec / double(nsPerSec); }
 	constexpr double toSFloat() const { return int64_t(sec) + int64_t(nsec) / double(nsPerSec); }
+	constexpr double toFloatMs() const
+	{
+		return sec * msPerSec + nsec / double(nsPerMs);
+	}
+
+	constexpr double toSFloatMs() const
+	{
+		return
+		(
+			int64_t(sec) * msPerSec +
+			int64_t(nsec) / double(nsPerMs)
+		);
+	}
+
+	constexpr double toFloatUs() const
+	{
+		return sec * usPerSec + nsec / double(nsPerUs);
+	}
+
+	constexpr double toSFloatUs() const
+	{
+		return
+		(
+			int64_t(sec) * usPerSec +
+			int64_t(nsec) / double(nsPerUs)
+		);
+	}
+
 	constexpr uint64_t toMs() const { return toNs() / nsPerMs; }
 	constexpr uint64_t toUs() const { return toNs() / nsPerUs; }
 	constexpr uint64_t toNs() const { return (sec * nsPerSec) + nsec; }

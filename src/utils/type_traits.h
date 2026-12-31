@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2024-2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2024-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -54,6 +54,8 @@ template<bool B, typename T, typename F>
 using CondT = typename std::conditional<B, T, F>::type;
 template<typename T>
 using UnderlyingType = typename std::underlying_type<T>::type;
+template<typename...>
+using VoidT = void;
 
 template<typename T, typename U>
 using IsSame = std::is_same<T, U>;
@@ -64,9 +66,19 @@ using IsPtr = std::is_pointer<T>;
 template<typename T>
 using IsRef = std::is_reference<T>;
 template<typename T>
+using IsLValRef = std::is_lvalue_reference<T>;
+template<typename T>
+using IsRValRef = std::is_rvalue_reference<T>;
+template<typename T>
 using IsArray = std::is_array<T>;
 template<typename T>
 using IsEnum = std::is_enum<T>;
+template<typename T>
+using IsArith = std::is_arithmetic<T>;
+template<typename T>
+using IsFloat = std::is_floating_point<T>;
+template<typename T>
+using IsInt = std::is_integral<T>;
 
 template<typename T>
 using HasDtor = std::is_destructible<T>;
@@ -103,6 +115,30 @@ using HasTrivialMoveCtor = std::is_trivially_move_constructible<T>;
 template<typename T>
 using HasNothrowMoveCtor = std::is_nothrow_move_constructible<T>;
 
+template<typename T, typename... Args>
+using HasAssign = std::is_assignable<T, Args...>;
+template<typename T, typename... Args>
+using HasTrivialAssign = std::is_trivially_assignable<T, Args...>;
+template<typename T, typename... Args>
+using HasNothrowAssign = std::is_nothrow_assignable<T, Args...>;
+
+template<typename T>
+using HasCopyAssign = std::is_copy_assignable<T>;
+template<typename T>
+using HasTrivialCopyAssign = std::is_trivially_copy_assignable<T>;
+template<typename T>
+using HasNothrowCopyAssign = std::is_nothrow_copy_assignable<T>;
+
+template<typename T>
+using HasMoveAssign = std::is_move_assignable<T>;
+template<typename T>
+using HasTrivialMoveAssign = std::is_trivially_move_assignable<T>;
+template<typename T>
+using HasNothrowMoveAssign = std::is_nothrow_move_assignable<T>;
+
+template<typename T, typename U>
+using CanConvert = std::is_convertible<T, U>;
+
 template<typename T, template<typename...> class U>
 struct IsSpecializationOf : std::false_type {};
 
@@ -129,6 +165,17 @@ std::false_type isIterableImpl(...);
 
 template<typename T>
 using IsIterable = decltype(isIterableImpl<T>(0));
+
+template<typename T, typename U>
+struct CVOfImpl { using type = RemoveCV<U>; };
+template<typename T, typename U>
+struct CVOfImpl<const T, U> { using type = const RemoveCV<U>; };
+template<typename T, typename U>
+struct CVOfImpl<volatile T, U> { using type = volatile RemoveCV<U>; };
+template<typename T, typename U>
+struct CVOfImpl<const volatile T, U> { using type = const volatile RemoveCV<U>; };
+template<typename T, typename U>
+using CVOf = typename CVOfImpl<T, U>::type;
 
 template<typename T>
 struct Neg : BoolConstant<!T::value> {};

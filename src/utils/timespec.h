@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2024  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2024, 2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -20,8 +20,9 @@
 #ifndef UTILS_TIMESPEC_H
 #define UTILS_TIMESPEC_H 1
 
-#include "utils/type_traits.h"
 #include <ctime>
+
+#include "utils/type_traits.h"
 
 namespace lightspark
 {
@@ -44,7 +45,7 @@ public:
 	constexpr TimeSpec(uint64_t secs, uint64_t nsecs) : sec(secs+(nsecs/nsPerSec)), nsec(nsecs%nsPerSec) {}
 
 	static constexpr TimeSpec fromFloat(float secs) { return fromNs(secs * nsPerSec); }
-	static constexpr TimeSpec fromFloatUs(float secs) { return fromUs(secs * usPerSec); }
+	static constexpr TimeSpec fromFloatUs(float us) { return fromNs(us * nsPerUs); }
 	static constexpr TimeSpec fromSec(uint64_t sec) { return TimeSpec(sec, 0); }
 	static constexpr TimeSpec fromMs(uint64_t ms) { return fromNs(ms * nsPerMs); }
 	static constexpr TimeSpec fromUs(uint64_t us) { return fromNs(us * nsPerUs); }

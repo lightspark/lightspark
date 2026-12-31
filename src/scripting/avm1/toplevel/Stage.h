@@ -1,7 +1,7 @@
 /**************************************************************************
     Lightspark, a free flash player implementation
 
-    Copyright (C) 2025  mr b0nk 500 (b0nk@b0nk.xyz)
+    Copyright (C) 2025-2026  mr b0nk 500 (b0nk@b0nk.xyz)
 
     This program is free software: you can redistribute it and/or modify
     it under the terms of the GNU Lesser General Public License as published by
@@ -20,6 +20,7 @@
 #ifndef SCRIPTING_AVM1_TOPLEVEL_STAGE_H
 #define SCRIPTING_AVM1_TOPLEVEL_STAGE_H 1
 
+#include "gc/ptr.h"
 #include "scripting/avm1/function.h"
 #include "scripting/avm1/object/object.h"
 
@@ -28,6 +29,7 @@
 namespace lightspark
 {
 
+class AsBroadcasterFuncs;
 class AVM1DeclContext;
 
 class AVM1Stage : public AVM1Object
@@ -40,16 +42,12 @@ public:
 		const GcPtr<AVM1Object>& arrayProto
 	);
 
-	AVM1_FUNCTION_DECL(getAlign);
-	AVM1_FUNCTION_DECL(setAlign);
-	AVM1_FUNCTION_DECL(getHeight);
-	AVM1_FUNCTION_DECL(getScaleMode);
-	AVM1_FUNCTION_DECL(setScaleMode);
-	AVM1_FUNCTION_DECL(getDisplayState);
-	AVM1_FUNCTION_DECL(setDisplayState);
-	AVM1_FUNCTION_DECL(getShowMenu);
-	AVM1_FUNCTION_DECL(setShowMenu);
-	AVM1_FUNCTION_DECL(getWidth);
+	AVM1_PROPERTY_DECL(Align);
+	AVM1_GETTER_DECL(Height);
+	AVM1_PROPERTY_DECL(ScaleMode);
+	AVM1_PROPERTY_DECL(DisplayState);
+	AVM1_PROPERTY_OPT_DECL(ShowMenu);
+	AVM1_GETTER_DECL(Width);
 };
 
 }

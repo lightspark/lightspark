@@ -122,6 +122,34 @@ public:
 
 	constexpr double toFloat() const { return sec + nsec / double(nsPerSec); }
 	constexpr double toSFloat() const { return int64_t(sec) + int64_t(nsec) / double(nsPerSec); }
+	constexpr double toFloatMs() const
+	{
+		return sec * msPerSec + nsec / double(nsPerMs);
+	}
+
+	constexpr double toSFloatMs() const
+	{
+		return
+		(
+			int64_t(sec) * msPerSec +
+			int64_t(nsec) / double(nsPerMs)
+		);
+	}
+
+	constexpr double toFloatUs() const
+	{
+		return sec * usPerSec + nsec / double(nsPerUs);
+	}
+
+	constexpr double toSFloatUs() const
+	{
+		return
+		(
+			int64_t(sec) * usPerSec +
+			int64_t(nsec) / double(nsPerUs)
+		);
+	}
+
 	constexpr uint64_t toMs() const { return toNs() / nsPerMs; }
 	constexpr uint64_t toUs() const { return toNs() / nsPerUs; }
 	constexpr uint64_t toNs() const { return (sec * nsPerSec) + nsec; }

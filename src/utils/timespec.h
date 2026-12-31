@@ -35,7 +35,7 @@ private:
 	uint64_t nsec;
 	constexpr TimeSpec(uint64_t secs, uint64_t nsecs, DontNormalizeTag) : sec(secs), nsec(nsecs) {}
 public:
-
+	static constexpr uint64_t msPerSec = 1000;
 	static constexpr uint64_t usPerSec = 1000000;
 	static constexpr uint64_t nsPerSec = 1000000000;
 	static constexpr uint64_t nsPerMs = 1000000;
@@ -45,6 +45,7 @@ public:
 	constexpr TimeSpec(uint64_t secs, uint64_t nsecs) : sec(secs+(nsecs/nsPerSec)), nsec(nsecs%nsPerSec) {}
 
 	static constexpr TimeSpec fromFloat(float secs) { return fromNs(secs * nsPerSec); }
+	static constexpr TimeSpec fromFloatMs(float ms) { return fromNs(ms * nsPerMs); }
 	static constexpr TimeSpec fromFloatUs(float us) { return fromNs(us * nsPerUs); }
 	static constexpr TimeSpec fromSec(uint64_t sec) { return TimeSpec(sec, 0); }
 	static constexpr TimeSpec fromMs(uint64_t ms) { return fromNs(ms * nsPerMs); }
